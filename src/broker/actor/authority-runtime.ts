@@ -3,12 +3,12 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
   guardApplicationDatabase,
-  type ActorClass,
   type Database,
   type InstrumentationEvent,
   type JsonObject,
   type Logger,
   type SolidObjectsRuntime,
+  StateMigrationError,
 } from "solid-objects";
 import { sqlite } from "solid-objects/database/sqlite";
 import { recoveryBatch } from "./turn-state.ts";
@@ -243,28 +243,27 @@ const actorSequenceMismatch: Refusal = {
 };
 
 async function storedActorRefusal(check: {
+  readonly runtime: SolidObjectsRuntime;
+  readonly broker: object;
   readonly database: Database;
-  readonly actor: ActorClass;
   readonly actorId: string;
 }): Promise<Refusal | undefined> {
-  const { database, actor, actorId } = check;
-  const supported = actor.stateVersion ?? 1;
-  const { row, latest } = await database.connection(async (connection) => ({
-    row: await connection.get(
-      "SELECT state_version, state FROM solid_instances WHERE actor_type = ? AND actor_id = ?",
-      [actor.actorType, actorId],
-    ),
-    latest: await latestSequence(connection),
-  }));
-  const version = row === undefined ? supported : integer(row, "state_version");
-  if (version > supported)
-    return {
-      kind: "refused",
-      reason: "incompatible-state-version",
-      detail: `stored state version ${String(version)} is newer than code version ${String(supported)}`,
-    };
-  const sequence =
-    row === undefined ? 0 : integer(JSON.parse(text(row, "state")), "sequence");
+  const { runtime, broker, database, actorId } = check;
+  let states: Readonly<Record<string, unknown>>;
+  try {
+    states = await runtime.reconciliation.statesFor({
+      actorType: "ClovingAuthority",
+      actorIds: [actorId],
+      authorizationContext: broker,
+    });
+  } catch (error) {
+    if (error instanceof StateMigrationError)
+      return refused("incompatible-state-version", error);
+    throw error;
+  }
+  const state = states[actorId];
+  const sequence = state === undefined ? 0 : integer(state, "sequence");
+  const latest = await database.connection(latestSequence);
   return sequence === latest ? undefined : actorSequenceMismatch;
 }
 
@@ -384,7 +383,7 @@ export function authorityRuntime(
       releaseEarlierOwners({ runtime, broker, timing }),
     retryDeliveryCallbacks: () => retryDeliveryCallbacks({ runtime, broker }),
     storedActorRefusal: (actorId) =>
-      storedActorRefusal({ database, actor: ClovingAuthority, actorId }),
+      storedActorRefusal({ runtime, broker, database, actorId }),
     condition: () => condition({ runtime, broker, database, watchdog }),
     subscribe: sequenceSubscriber({ realtime: runtime.realtime, broker }),
   };

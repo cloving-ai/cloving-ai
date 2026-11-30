@@ -119,6 +119,25 @@ await test("CLV-042 an actor sequence that differs from the event history is ref
   );
 });
 
+await test("CLV-042 actor state without a sequence after events were recorded reads as sequence 0 and is refused as an actor sequence mismatch before any turn", async () => {
+  const directory = await mismatchedSequence([
+    "UPDATE solid_instances SET state = json_remove(state, '$.sequence') WHERE actor_type = 'ClovingAuthority'",
+  ]);
+  await refusedBeforeAnyTurn(directory);
+});
+
+await test("CLV-042 actor state without a sequence before any event was recorded reads as sequence 0 and opens", async () => {
+  const directory = await temporaryDirectory();
+  await (await openedAuthority(directory)).close();
+  alterDatabase(
+    directory,
+    "UPDATE solid_instances SET state = json_remove(state, '$.sequence') WHERE actor_type = 'ClovingAuthority'",
+  );
+  const authority = await openedAuthority(directory);
+  assert.equal((await authority.state()).sequence, 0);
+  await authority.close();
+});
+
 await test("CLV-052 an opening whose epoch turn is longer than the lease in each attempt is refused and releases the authority, and the next opening applies the stranded turn once and leaves no message", async () => {
   const directory = await temporaryDirectory();
   await (await openedAuthority(directory)).close();
