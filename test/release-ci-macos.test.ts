@@ -26,7 +26,7 @@ await test("#829 a pull request runs only the macOS platform tests, and other ev
   );
 });
 
-await test("coverage joins the macOS platform artifact and the six Linux shard artifacts of Node 26.9.0", async () => {
+await test("coverage joins the macOS platform artifact and the eight Linux shard artifacts of Node 26.9.0", async () => {
   const workflow = await releaseWorkflow();
   const coverage = job(workflow, "coverage");
   assert.deepEqual(coverage.needs, ["quality_macos", "quality_linux_node"]);
@@ -48,7 +48,7 @@ await test("coverage joins the macOS platform artifact and the six Linux shard a
     step.run?.startsWith("node tools/check-shard-coverage.ts"),
   )?.run;
   const artifacts = ["macos-26.9.0-platform"];
-  for (const shard of ["1", "2", "3", "4", "5", "6"])
+  for (const shard of ["1", "2", "3", "4", "5", "6", "7", "8"])
     artifacts.push(`linux-26.9.0-${shard}`);
   assert.equal(
     command,

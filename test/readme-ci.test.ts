@@ -8,7 +8,7 @@ const readme = readFileSync(join(import.meta.dirname, "../README.md"), "utf8");
 await test("#829 the README documents the Linux and macOS shards of a pull request and of main", () => {
   assert.match(
     readme,
-    /A pull request runs six duration-balanced Linux shards on Node 26\.9\.0\. A push to `main` runs four shards on each supported Node version\./,
+    /A pull request runs eight duration-balanced Linux shards on Node 26\.9\.0\. A push to `main` runs four shards on each supported Node version\./,
   );
   assert.match(
     readme,
