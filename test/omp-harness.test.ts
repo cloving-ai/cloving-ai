@@ -232,30 +232,41 @@ await test("native omp turns keep Pi session recovery without Pi-only resume", a
   );
 });
 
-for (const turn of [true, false])
-  await test(`omp 19 ${turn ? "stays usable as a custom text harness" : "is refused as a native harness"}`, () =>
-    withDoctor(async (scene) => {
-      const program = await scene.program(
-        "omp",
-        'if (process.argv[2] === "--version") console.log("omp/19.0.0"); else process.exit(7);',
-      );
-      const file = privateSettingsPath(scene.environment, scene.repository);
-      await mkdir(dirname(file), { recursive: true });
-      await writeFile(
-        file,
-        JSON.stringify({
-          version: 1,
-          harness: {
-            name: "omp",
-            kind: "file",
-            path: program,
-            ...(turn ? { turn: [program, "{prompt}"] } : {}),
-          },
-        }),
-      );
-      const result = initCli(scene, {
-        arguments: ["--local", "--harness", program],
-      });
-      if (turn) assert.doesNotMatch(result.stderr, /harness-unusable/);
-      else assert.match(result.stderr, /harness-unusable/);
-    }));
+async function savedOmp19(
+  scene: Parameters<Parameters<typeof withDoctor>[0]>[0],
+  selection: "custom-text" | "native",
+): Promise<string> {
+  const program = await scene.program(
+    "omp",
+    'if (process.argv[2] === "--version") console.log("omp/19.0.0"); else process.exit(7);',
+  );
+  const file = privateSettingsPath(scene.environment, scene.repository);
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(
+    file,
+    JSON.stringify({
+      version: 1,
+      harness: {
+        name: "omp",
+        kind: "file",
+        path: program,
+        ...(selection === "custom-text" ? { turn: [program, "{prompt}"] } : {}),
+      },
+    }),
+  );
+  return initCli(scene, { arguments: ["--local", "--harness", program] })
+    .stderr;
+}
+
+await test("omp 19 stays usable as a custom text harness", () =>
+  withDoctor(async (scene) => {
+    assert.doesNotMatch(
+      await savedOmp19(scene, "custom-text"),
+      /harness-unusable/,
+    );
+  }));
+
+await test("omp 19 is refused as a native harness", () =>
+  withDoctor(async (scene) => {
+    assert.match(await savedOmp19(scene, "native"), /harness-unusable/);
+  }));
