@@ -1038,6 +1038,8 @@
     "test/bundle-sweep-fixture.ts": "test",
     "test/bundle-sweep-limits.test.ts": "test",
     "test/bundle-sweep.test.ts": "test",
+    "test/candidate-package-cache.test.ts": "test",
+    "test/candidate-package-cache.ts": "test",
     "test/candidate-package-fixture.ts": "test",
     "test/channel-journal.test.ts": "test",
     "test/channel-message.test.ts": "test",

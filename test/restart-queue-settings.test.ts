@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { record, type Fields } from "../src/protocol.ts";
@@ -15,8 +15,6 @@ import {
 } from "./self-host-fixture.ts";
 import { call, runCli } from "./service-fixture.ts";
 import { writeQueueWorkflow } from "./workflow-folder-fixture.ts";
-
-await rm(join(candidatePackageRoot, "dist/package.json"), { force: true });
 
 await test("CLV-352 the emitted start program includes restart settings validation", () => {
   assert.equal(

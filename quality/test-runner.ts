@@ -1,4 +1,6 @@
-import { availableParallelism } from "node:os";
+import { mkdtempSync, rmSync } from "node:fs";
+import { availableParallelism, tmpdir } from "node:os";
+import { join } from "node:path";
 import { run } from "node:test";
 import type { TestEvent } from "node:test/reporters";
 import { parseTestConcurrency } from "./test-execution.ts";
@@ -25,6 +27,10 @@ const report =
     : reportTests;
 const reporter = (source: AsyncIterable<TestEvent>): AsyncGenerator<string> =>
   report(progressFile ? withProgress(source, progressFile) : source);
+const candidatePackages = mkdtempSync(
+  join(tmpdir(), "cloving-candidate-packages-"),
+);
+process.env["CLOVING_CANDIDATE_PACKAGES"] = candidatePackages;
 const controller = new AbortController();
 const interrupt = (): void => {
   process.exitCode = 1;
@@ -50,4 +56,5 @@ try {
 } finally {
   process.off("SIGINT", interrupt);
   process.off("SIGTERM", interrupt);
+  rmSync(candidatePackages, { recursive: true, force: true });
 }
