@@ -22,6 +22,7 @@ const metadataNames = new Set([
   ".gitignore",
   ".npmrc",
   "LICENSE",
+  ".github/dependabot.yml",
   ".github/workflows/ci.yml",
   "assets/watch-fonts/barlow-latin-400-normal.woff2",
   "assets/watch-fonts/barlow-latin-500-normal.woff2",
