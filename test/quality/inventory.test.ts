@@ -6,22 +6,38 @@ import { test } from "node:test";
 import { inspectInventory } from "../../quality/inventory.ts";
 import { withFiles } from "./files-fixture.ts";
 
-await test("CLV-097 admits only the exact CI workflow metadata path", async () => {
+await test("CLV-097 admits only the exact GitHub metadata paths", async () => {
+  const admitted = [".github/dependabot.yml", ".github/workflows/ci.yml"];
   await withFiles(
-    { "src/main.ts": "export {};", ".github/workflows/ci.yml": "{}" },
+    {
+      "src/main.ts": "export {};",
+      ...Object.fromEntries(admitted.map((path) => [path, "{}"])),
+    },
     async (directory) => {
       const inventory = await inspectInventory(directory, {});
-      assert.deepEqual(inventory.metadata, [".github/workflows/ci.yml"]);
+      assert.deepEqual(inventory.metadata, admitted);
       assert.deepEqual(inventory.sources, ["src/main.ts"]);
     },
   );
+  for (const path of admitted)
+    await withFiles(
+      { "src/main.ts": "export {};", [path]: "{}" },
+      async (directory) => {
+        const inventory = await inspectInventory(directory, {});
+        assert.deepEqual(inventory.metadata, [path]);
+      },
+    );
 });
 
 await test("CLV-097 rejects other YAML paths and spellings", async () => {
   for (const path of [
     "ci.yml",
+    "dependabot.yml",
+    ".github/dependabot.yaml",
     ".github/workflows/ci.yaml",
+    ".github/workflows/dependabot.yml",
     ".github/workflows/other.yml",
+    "nested/.github/dependabot.yml",
     "nested/.github/workflows/ci.yml",
     "src/config.yaml",
   ])

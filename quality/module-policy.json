@@ -1,5 +1,6 @@
 {
   "roles": {
+    ".github/dependabot.yml": "metadata",
     ".github/workflows/ci.yml": "metadata",
     "eslint.config.mjs": "configuration",
     "node:assert/strict": "stdlib",
