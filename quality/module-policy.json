@@ -1807,6 +1807,7 @@
     "test/quality/sleep-policy.test.ts": "test",
     "test/quality/source-files.test.ts": "test",
     "test/quality/staging.test.ts": "test",
+    "test/quality/static-checks-setting.test.ts": "test",
     "test/quality/static-project.test.ts": "test",
     "test/quality/structural-bypasses.test.ts": "test",
     "test/quality/structure-fixture.ts": "test",
