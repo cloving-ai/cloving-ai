@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { spawn } from "node:child_process";
+import { spawn, type SpawnOptions } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,10 +12,35 @@ function fields(value: unknown): Record<string, unknown> {
   return { ...value };
 }
 
+interface Waiter {
+  readonly resolve: (reply: Record<string, unknown>) => void;
+  readonly reject: (error: Error) => void;
+  readonly method: string;
+}
+
+function pipeClosed(method: string): Error {
+  return new Error(`Chrome closed the DevTools pipe during ${method}`);
+}
+
+function pipeWaiters(streams: readonly (Readable | Writable)[]) {
+  const pending = new Map<number, Waiter>();
+  const state = { closed: false };
+  const closePipe = (): void => {
+    state.closed = true;
+    for (const waiter of pending.values())
+      waiter.reject(pipeClosed(waiter.method));
+  };
+  for (const stream of streams) {
+    stream.once("close", closePipe);
+    stream.on("error", closePipe);
+  }
+  return { pending, closed: () => state.closed };
+}
+
 function protocol(input: Writable, output: Readable) {
   let sequence = 0;
   let buffered = "";
-  const pending = new Map<number, (reply: Record<string, unknown>) => void>();
+  const { pending, closed } = pipeWaiters([input, output]);
   output.setEncoding("utf8");
   output.on("data", (chunk: string) => {
     buffered += chunk;
@@ -23,7 +48,8 @@ function protocol(input: Writable, output: Readable) {
     while (boundary >= 0) {
       const reply = fields(JSON.parse(buffered.slice(0, boundary)));
       buffered = buffered.slice(boundary + 1);
-      if (typeof reply["id"] === "number") pending.get(reply["id"])?.(reply);
+      if (typeof reply["id"] === "number")
+        pending.get(reply["id"])?.resolve(reply);
       boundary = buffered.indexOf("\0");
     }
   });
@@ -33,10 +59,14 @@ function protocol(input: Writable, output: Readable) {
     try {
       const reply = await new Promise<Record<string, unknown>>(
         (resolve, reject) => {
+          if (closed()) {
+            reject(pipeClosed(method));
+            return;
+          }
           timer = setTimeout(() => {
             reject(new Error(`Chrome timed out: ${method}`));
           }, testMilliseconds(15_000));
-          pending.set(id, resolve);
+          pending.set(id, { resolve, reject, method });
           input.write(JSON.stringify({ id, method, ...options }) + "\0");
         },
       );
@@ -76,25 +106,87 @@ export function browserArguments(directory: string): string[] {
   ];
 }
 
-export async function realBrowser() {
+export function browserSpawnOptions(platform: string) {
+  return {
+    detached: platform !== "win32",
+    env: { ...process.env, NODE_V8_COVERAGE: undefined },
+    stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"],
+  } satisfies SpawnOptions;
+}
+
+interface BrowserProcess {
+  readonly pid?: number | undefined;
+  readonly exitCode: number | null;
+  readonly signalCode: NodeJS.Signals | null;
+  readonly stdio: readonly ({ destroy(): unknown } | null | undefined)[];
+  once(event: "exit", listener: () => void): unknown;
+  kill(signal: NodeJS.Signals): boolean;
+}
+
+function killProcessGroup(child: BrowserProcess): void {
+  if (child.pid !== undefined && process.platform !== "win32")
+    try {
+      process.kill(-child.pid, "SIGKILL");
+      return;
+    } catch {
+      // The group is gone already; the direct kill below is enough.
+    }
+  child.kill("SIGKILL");
+}
+
+export async function stopBrowserProcess(
+  child: BrowserProcess,
+  stop: {
+    readonly waitMilliseconds: number;
+    readonly killGroup?: (child: BrowserProcess) => void;
+  },
+): Promise<void> {
+  const { waitMilliseconds, killGroup = killProcessGroup } = stop;
+  const exited = new Promise<boolean>((resolve) => {
+    if (child.exitCode !== null || child.signalCode !== null) resolve(true);
+    else
+      child.once("exit", () => {
+        resolve(true);
+      });
+  });
+  killGroup(child);
+  for (const stream of child.stdio) stream?.destroy();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => {
+      resolve(false);
+    }, waitMilliseconds);
+  });
+  try {
+    if (!(await Promise.race([exited, late])))
+      throw new Error(
+        `Chrome (pid ${String(child.pid)}) did not exit within ${String(waitMilliseconds)} ms after SIGKILL`,
+      );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function realBrowser(signal?: AbortSignal) {
   const directory = await mkdtemp(join(tmpdir(), "cloving-watch-chrome-"));
   const executable = browserExecutable(
     process.platform,
     process.env["CLOVING_TEST_BROWSER"],
   );
-  const child = spawn(executable, browserArguments(directory), {
-    env: { ...process.env, NODE_V8_COVERAGE: undefined },
-    stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"],
-  });
-  const exited = new Promise<void>((resolve) => {
-    child.once("close", () => {
-      resolve();
-    });
-  });
+  const child = spawn(
+    executable,
+    browserArguments(directory),
+    browserSpawnOptions(process.platform),
+  );
   await once(child, "spawn").catch(async (error: unknown) => {
     await rm(directory, { recursive: true, force: true });
     throw error;
   });
+  const stop = (): void => {
+    killProcessGroup(child);
+  };
+  signal?.addEventListener("abort", stop, { once: true });
+  if (signal?.aborted) stop();
   const input = child.stdio[3];
   const output = child.stdio[4];
   assert.ok(input instanceof Writable && output instanceof Readable);
@@ -102,8 +194,10 @@ export async function realBrowser() {
   return {
     command,
     async [Symbol.asyncDispose]() {
-      child.kill("SIGKILL");
-      await exited;
+      signal?.removeEventListener("abort", stop);
+      await stopBrowserProcess(child, {
+        waitMilliseconds: testMilliseconds(10_000),
+      });
       await rm(directory, { recursive: true, force: true, maxRetries: 3 });
     },
     page: (viewport: { readonly width: number; readonly height: number }) =>

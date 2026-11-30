@@ -136,6 +136,8 @@ async function phoneBoard(lifetimeMilliseconds: number) {
   };
 }
 
+const browserTest = { timeout: testMilliseconds(60_000) };
+
 const helpers = `
 const until = (check, label) => new Promise((resolve, reject) => {
   const timeout = setTimeout(() => { clearInterval(timer); reject(new Error(label)); }, ${String(testMilliseconds(8000))});
@@ -149,12 +151,15 @@ const button = (text) => [...document.querySelectorAll("button")].find((item) =>
 const code = () => document.querySelector("svg.phone-qr");
 `;
 
-await test("CLV-188 Connect a phone shows the QR code, and Cancel removes it", async () => {
-  await using board = await phoneBoard(600_000);
-  await using browser = await realBrowser();
-  const page = await browser.page({ width: 900, height: 800 });
-  await page.navigate(board.url);
-  const result = await page.evaluate(`(async () => {
+await test(
+  "CLV-188 Connect a phone shows the QR code, and Cancel removes it",
+  browserTest,
+  async ({ signal }) => {
+    await using board = await phoneBoard(600_000);
+    await using browser = await realBrowser(signal);
+    const page = await browser.page({ width: 900, height: 800 });
+    await page.navigate(board.url);
+    const result = await page.evaluate(`(async () => {
     ${helpers}
     (await until(() => button("Connect a phone"), "no connect button")).click();
     const shown = await until(code, "no QR code");
@@ -166,32 +171,37 @@ await test("CLV-188 Connect a phone shows the QR code, and Cancel removes it", a
     const cancelled = await (await fetch("phone.json")).json();
     return { text, box, stage: pairing.pairing?.stage ?? null, cancelled: cancelled.pairing };
   })()`);
-  assert.match(String(result["text"]), /Scan with your phone camera/);
-  assert.match(String(result["text"]), /\d+:\d\d left/);
-  assert.equal(result["box"], "0 0 45 45");
-  assert.equal(result["stage"], "open");
-  assert.equal(result["cancelled"], null);
-  assert.deepEqual(board.actions, [
-    "/actions/phone/pair",
-    "/actions/phone/cancel",
-  ]);
-});
+    assert.match(String(result["text"]), /Scan with your phone camera/);
+    assert.match(String(result["text"]), /\d+:\d\d left/);
+    assert.equal(result["box"], "0 0 45 45");
+    assert.equal(result["stage"], "open");
+    assert.equal(result["cancelled"], null);
+    assert.deepEqual(board.actions, [
+      "/actions/phone/pair",
+      "/actions/phone/cancel",
+    ]);
+  },
+);
 
-await test("CLV-188 the QR code goes away at the expiry, and the button comes back", async () => {
-  await using board = await phoneBoard(1500);
-  await using browser = await realBrowser();
-  const page = await browser.page({ width: 900, height: 800 });
-  await page.navigate(board.url);
-  const result = await page.evaluate(`(async () => {
+await test(
+  "CLV-188 the QR code goes away at the expiry, and the button comes back",
+  browserTest,
+  async ({ signal }) => {
+    await using board = await phoneBoard(1500);
+    await using browser = await realBrowser(signal);
+    const page = await browser.page({ width: 900, height: 800 });
+    await page.navigate(board.url);
+    const result = await page.evaluate(`(async () => {
     ${helpers}
     (await until(() => button("Connect a phone"), "no connect button")).click();
     await until(code, "no QR code");
     await until(() => !code() && button("Connect a phone"), "QR code stays after the expiry");
     return { ended: true };
   })()`);
-  assert.equal(result["ended"], true);
-  assert.deepEqual(board.actions, ["/actions/phone/pair"]);
-});
+    assert.equal(result["ended"], true);
+    assert.deepEqual(board.actions, ["/actions/phone/pair"]);
+  },
+);
 
 function flowAnswer(
   exchange: { readonly path: string; readonly response: ServerResponse },
@@ -283,12 +293,15 @@ async function flowBoard(start: PhoneFlow["phase"] = "idle") {
   };
 }
 
-await test("CLV-189 the request shows the name and the code, and Accept shows Connected after the check", async () => {
-  await using board = await flowBoard();
-  await using browser = await realBrowser();
-  const page = await browser.page({ width: 900, height: 800 });
-  await page.navigate(board.url);
-  const result = await page.evaluate(`(async () => {
+await test(
+  "CLV-189 the request shows the name and the code, and Accept shows Connected after the check",
+  browserTest,
+  async ({ signal }) => {
+    await using board = await flowBoard();
+    await using browser = await realBrowser(signal);
+    const page = await browser.page({ width: 900, height: 800 });
+    await page.navigate(board.url);
+    const result = await page.evaluate(`(async () => {
     ${helpers}
     const panel = () => document.querySelector(".phone")?.textContent ?? "";
     (await until(() => button("Connect a phone"), "no connect button")).click();
@@ -304,22 +317,27 @@ await test("CLV-189 the request shows the name and the code, and Accept shows Co
     await until(() => !panel().includes("Connected: Pixel 8a"), "a removed phone still shows Connected");
     return { asked, done };
   })()`);
-  assert.match(
-    String(result["asked"]),
-    /Connect "Pixel 8a" \(android\)\? Code 482913/,
-  );
-  assert.match(String(result["done"]), /Connected: Pixel 8a/);
-});
+    assert.match(
+      String(result["asked"]),
+      /Connect "Pixel 8a" \(android\)\? Code 482913/,
+    );
+    assert.match(String(result["done"]), /Connected: Pixel 8a/);
+  },
+);
 
-await test("CLV-190 after a lost registration the page shows the button and asks to connect the phones again", async () => {
-  await using board = await flowBoard("lost");
-  await using browser = await realBrowser();
-  const page = await browser.page({ width: 900, height: 800 });
-  await page.navigate(board.url);
-  const result = await page.evaluate(`(async () => {
+await test(
+  "CLV-190 after a lost registration the page shows the button and asks to connect the phones again",
+  browserTest,
+  async ({ signal }) => {
+    await using board = await flowBoard("lost");
+    await using browser = await realBrowser(signal);
+    const page = await browser.page({ width: 900, height: 800 });
+    await page.navigate(board.url);
+    const result = await page.evaluate(`(async () => {
     ${helpers}
     await until(() => document.querySelector(".phone")?.textContent?.includes("Connect your phones again."), "no reconnect text");
     return { button: Boolean(button("Connect a phone")) };
   })()`);
-  assert.equal(result["button"], true);
-});
+    assert.equal(result["button"], true);
+  },
+);
