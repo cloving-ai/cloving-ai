@@ -22,8 +22,9 @@ function entryContent(path: string, entry: Stats): Buffer {
   return Buffer.alloc(0);
 }
 
-function errorCode(error: unknown): unknown {
-  return error instanceof Error && "code" in error ? error.code : undefined;
+function errorCode(error: unknown): string | undefined {
+  if (!(error instanceof Error) || !("code" in error)) return undefined;
+  return typeof error.code === "string" ? error.code : undefined;
 }
 
 export function candidatePackageKey(
