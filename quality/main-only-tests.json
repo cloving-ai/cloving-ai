@@ -19,6 +19,7 @@
       "test/quality/coverage-volume.test.ts",
       "test/quality/project.test.ts",
       "test/quality/quality-output.test.ts",
+      "test/quality/static-checks-setting.test.ts",
       "test/quality/worker-hooks.test.ts"
     ],
     "triggers": [

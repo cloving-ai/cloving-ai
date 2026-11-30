@@ -14,6 +14,7 @@ import { parseCheckTimeFactor } from "../quality/test-execution.ts";
 import {
   checkTimeWarnings,
   parseChangedPaths,
+  parseStaticChecks,
   parseTestCoverage,
   parseTestSet,
   parseTestShard,
@@ -37,6 +38,9 @@ const changed =
     : { changedPaths: parseChangedPaths(readFileSync(changedFile, "utf8")) };
 const coverage = selected
   ? parseTestCoverage(process.env["CLOVING_TEST_COVERAGE"])
+  : "on";
+const staticChecks = selected
+  ? parseStaticChecks(process.env["CLOVING_STATIC_CHECKS"])
   : "on";
 const timings: CheckTiming[] = [];
 const commandOptions = { timings };
@@ -68,7 +72,8 @@ async function checkQualityShard(test: {
   readonly shard: string;
   readonly index: number;
 }): Promise<void> {
-  const sources = test.index === 1 ? await shardSources() : [];
+  const sources =
+    test.index === 1 && staticChecks === "on" ? await shardSources() : [];
   const generated = await inspectGenerated(process.cwd());
   const result = await checkProjectTestShard(process.cwd(), {
     timeFactor,
@@ -88,7 +93,7 @@ async function checkQualityShard(test: {
     stepExports: {},
   });
   const completed = [...sources, ...result.completed];
-  if (test.index === 1) assertCheckCoverage(completed);
+  if (test.index === 1 && staticChecks === "on") assertCheckCoverage(completed);
   const report = {
     ...result,
     completed,
