@@ -262,6 +262,7 @@ Cloving develops itself through `develop`, a private copy of the develop templat
 - **Agent turns after a restart.** A Claude Code or Codex turn in work resumes its recorded session, at most two times for each turn. A turn of another agent, or a turn with no recorded session, cannot resume. It ends with `claude-turn-interrupted`, and `develop` starts the turn again one time in the same work tree.
 - **Commands after a restart.** A command in work does not start again. It fails with `command-interrupted`, because it can have written data.
 - **One computer, one code host.** A service runs for one repository on one computer. GitHub and GitHub Enterprise are the only supported code hosts.
+- **Platforms.** Cloving runs on macOS and Linux on arm64 and x64. Windows is unsupported. See [Install](#install) for the supported Node.js versions.
 
 ## Reference
 
