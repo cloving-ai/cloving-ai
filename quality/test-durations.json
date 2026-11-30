@@ -84,6 +84,7 @@
   "test/bundle-retention.test.ts": 0.2,
   "test/bundle-sweep-limits.test.ts": 1,
   "test/bundle-sweep.test.ts": 1.1,
+  "test/candidate-package-cache.test.ts": 1.2,
   "test/channel-journal.test.ts": 1.4,
   "test/channel-message.test.ts": 0.2,
   "test/check-clean.test.ts": 3.7,

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { privateSettingsPath } from "../src/cli/project-settings.ts";
@@ -21,8 +21,6 @@ import {
   withLaneReloadProbe,
   laneReloadDiagnostics,
 } from "./queue-lane-reload-fixture.ts";
-
-await rm(join(candidatePackageRoot, "dist/package.json"), { force: true });
 
 const harness = `
 import { appendFileSync, existsSync } from "node:fs";

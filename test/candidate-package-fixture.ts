@@ -3,6 +3,7 @@ import {
   copyFileSync,
   cpSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -11,6 +12,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { record } from "../src/protocol.ts";
+import {
+  candidatePackageKey,
+  sharedCandidatePackage,
+} from "./candidate-package-cache.ts";
 import { candidateProgram as installedProgram } from "../tools/workflow-candidate-program.ts";
 import { createWorkflowCandidateAnalyzer } from "../tools/workflow-candidate-source.ts";
 import { admitWorkflowCandidate as installedAdmission } from "../tools/admit-workflow.ts";
@@ -19,33 +24,81 @@ import { testMilliseconds } from "./test-timing.ts";
 
 const product = join(import.meta.dirname, "..");
 const childTimeout = testMilliseconds(30_000);
-const directory = realpathSync(
-  mkdtempSync(join(tmpdir(), "cloving-candidate-package-")),
+const files = ["package.json", "tsconfig.json", "tsconfig.build.json"];
+const folders = ["src", "tools", "templates"];
+
+function buildCandidatePackage(directory: string): void {
+  for (const name of files)
+    copyFileSync(join(product, name), join(directory, name));
+  for (const name of folders)
+    cpSync(join(product, name), join(directory, name), { recursive: true });
+  symlinkSync(join(product, "node_modules"), join(directory, "node_modules"));
+  execFileSync(
+    process.execPath,
+    [
+      join(product, "node_modules/typescript/bin/tsc"),
+      "--project",
+      "tsconfig.build.json",
+    ],
+    {
+      cwd: directory,
+      timeout: childTimeout,
+      encoding: "utf8",
+      stdio: "pipe",
+      env: { ...process.env, NODE_V8_COVERAGE: undefined },
+    },
+  );
+  rmSync(join(directory, "dist/package.json"), { force: true });
+}
+
+async function candidatePackage(cache: string | undefined): Promise<string> {
+  if (cache)
+    return await sharedCandidatePackage({
+      cache: realpathSync(cache),
+      key: candidatePackageKey(product, {
+        files,
+        folders,
+        runtime: JSON.stringify([
+          process.version,
+          product,
+          readFileSync(
+            join(product, "node_modules/typescript/package.json"),
+            "utf8",
+          ),
+        ]),
+      }),
+      build: buildCandidatePackage,
+      waitMilliseconds: childTimeout * 3,
+    });
+  const own = realpathSync(
+    mkdtempSync(join(tmpdir(), "cloving-candidate-package-")),
+  );
+  process.once("exit", () => {
+    rmSync(own, { recursive: true, force: true });
+  });
+  buildCandidatePackage(own);
+  return own;
+}
+
+const directory = await candidatePackage(
+  process.env["CLOVING_CANDIDATE_PACKAGES"],
 );
 export const candidatePackageRoot = directory;
-process.once("exit", () => {
-  rmSync(directory, { recursive: true, force: true });
-});
-for (const name of ["package.json", "tsconfig.json", "tsconfig.build.json"])
-  copyFileSync(join(product, name), join(directory, name));
-for (const name of ["src", "tools", "templates"])
-  cpSync(join(product, name), join(directory, name), { recursive: true });
-symlinkSync(join(product, "node_modules"), join(directory, "node_modules"));
-execFileSync(
-  process.execPath,
-  [
-    join(product, "node_modules/typescript/bin/tsc"),
-    "--project",
-    "tsconfig.build.json",
-  ],
-  {
-    cwd: directory,
-    timeout: childTimeout,
-    encoding: "utf8",
-    stdio: "pipe",
-    env: { ...process.env, NODE_V8_COVERAGE: undefined },
-  },
-);
+
+export function privateCandidatePackage(): string {
+  const own = realpathSync(
+    mkdtempSync(join(tmpdir(), "cloving-candidate-package-")),
+  );
+  process.once("exit", () => {
+    rmSync(own, { recursive: true, force: true });
+  });
+  cpSync(directory, own, {
+    recursive: true,
+    filter: (source) => source !== join(directory, "node_modules"),
+  });
+  symlinkSync(join(product, "node_modules"), join(own, "node_modules"));
+  return own;
+}
 
 const installedAnalysis = createWorkflowCandidateAnalyzer({
   packageRoot: directory,
