@@ -26,7 +26,7 @@ function readlinkFails(
   const original = promises.readlink;
   const failed = Promise.withResolvers<undefined>();
   let failures = 0;
-  mock.method(promises, "readlink", (target: string) => {
+  const readlink = (target: string): Promise<string> => {
     if (target !== path || failures > 0) return original(target);
     failures += 1;
     during();
@@ -38,7 +38,8 @@ function readlinkFails(
         path,
       }),
     );
-  });
+  };
+  mock.method(promises, "readlink", readlink);
   syncBuiltinESMExports();
   return { failures: () => failures, failed: failed.promise };
 }
@@ -129,31 +130,49 @@ await test("CLV-206 an active settings lock times out after ten seconds without 
   assert.equal(existsSync(`${fixture.project}.bak`), false);
 });
 
-await test("CLV-338 a lock symlink that changes while its owner is read is waited on instead of failing", async (t) => {
+const live = () => `${String(process.pid)}-${randomUUID()}`;
+
+await test("CLV-338 a lock symlink unlinked while its owner is read is taken instead of failing", async () => {
   using fixture = configScene();
   const path = `${fixture.project}.lock`;
-  const live = () => `${String(process.pid)}-${randomUUID()}`;
-  t.after(restoreReadlink);
-  for (const replacement of [undefined, live()]) {
-    symlinkSync(live(), path);
+  symlinkSync(live(), path);
+  try {
+    const { failures } = readlinkFails(path, () => {
+      unlinkSync(path);
+    });
+    const lock = await acquireSettingsLock(path);
+    assert.equal(failures(), 1);
+    assert.equal(readlinkSync(path), lock.owner);
+    await releaseSettingsLock(lock);
+    assert.equal(existsSync(path), false);
+  } finally {
+    restoreReadlink();
+  }
+  writeFileSync(path, "unrecognized owner");
+  await assert.rejects(acquireSettingsLock(path), { code: "EINVAL" });
+});
+
+await test("CLV-338 a lock symlink replaced while its owner is read is waited on instead of stolen", async () => {
+  using fixture = configScene();
+  const path = `${fixture.project}.lock`;
+  const replacement = live();
+  symlinkSync(live(), path);
+  try {
     const { failures, failed } = readlinkFails(path, () => {
       unlinkSync(path);
-      if (replacement !== undefined) symlinkSync(replacement, path);
+      symlinkSync(replacement, path);
     });
     const acquiring = acquireSettingsLock(path);
-    if (replacement !== undefined) {
-      await within(failed, 5000);
-      await setTimeout(50);
-      assert.equal(readlinkSync(path), replacement);
-      unlinkSync(path);
-    }
+    await within(failed, 5000);
+    await setTimeout(50);
+    assert.equal(readlinkSync(path), replacement);
+    unlinkSync(path);
     const lock = await acquiring;
     assert.equal(failures(), 1);
     assert.equal(readlinkSync(path), lock.owner);
     await releaseSettingsLock(lock);
     assert.equal(existsSync(path), false);
+  } finally {
     restoreReadlink();
   }
-  writeFileSync(path, "unrecognized owner");
-  await assert.rejects(acquireSettingsLock(path), { code: "EINVAL" });
 });
