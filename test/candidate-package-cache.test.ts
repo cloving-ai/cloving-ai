@@ -9,13 +9,6 @@ import {
 } from "./candidate-package-cache.ts";
 import { withFiles } from "./quality/files-fixture.ts";
 
-function exitedProcess(): number {
-  const child = spawnSync(process.execPath, ["-e", ""]);
-  assert.equal(child.status, 0);
-  assert.equal(typeof child.pid, "number");
-  return child.pid;
-}
-
 await test("the candidate package key follows file content, names and runtime", async () => {
   await withFiles(
     { "package.json": "{}", "src/a.ts": "a", "src/nested/b.ts": "b" },
@@ -129,7 +122,10 @@ await test("a caller waits for the live builder instead of building again", asyn
 
 await test("a caller builds without touching a lock left by an exited builder", async () => {
   await withFiles({}, async (cache) => {
-    const owner = String(exitedProcess());
+    const child = spawnSync(process.execPath, ["-e", ""]);
+    assert.equal(child.status, 0);
+    assert.equal(typeof child.pid, "number");
+    const owner = String(child.pid);
     mkdirSync(join(cache, "same.lock"));
     writeFileSync(join(cache, "same.lock/owner"), owner);
     const roots = await Promise.all(
