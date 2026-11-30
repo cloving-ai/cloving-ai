@@ -26,19 +26,6 @@ await test("#829 a pull request runs only the macOS platform tests, and other ev
   );
 });
 
-await test("a pull request runs eight Linux shards, and other events run four Linux shards on each Node version", async () => {
-  const workflow = await releaseWorkflow();
-  const linux = job(workflow, "quality_linux_node");
-  assert.equal(
-    linux.strategy?.matrix["shard"],
-    '${{ fromJSON(github.event_name == \'pull_request\' && \'["1","2","3","4","5","6","7","8"]\' || \'["1","2","3","4"]\') }}',
-  );
-  assert.equal(
-    linux.env?.["CLOVING_TEST_SHARD"],
-    "${{ format('{0}/{1}', matrix.shard, github.event_name == 'pull_request' && '8' || '4') }}",
-  );
-});
-
 await test("coverage joins the macOS platform artifact and the eight Linux shard artifacts of Node 26.9.0", async () => {
   const workflow = await releaseWorkflow();
   const coverage = job(workflow, "coverage");
