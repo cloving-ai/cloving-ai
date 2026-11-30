@@ -19,7 +19,11 @@ export async function piResumeSession(request: {
   readonly folder: string;
   readonly intent: { readonly operationId: string };
 }): Promise<PiSession | string | undefined> {
-  if (!nativePiTurn(request.started)) return undefined;
+  if (
+    record(request.started)?.["harness"] !== "pi" ||
+    !nativePiTurn(request.started)
+  )
+    return undefined;
   const entry = await settledPiEntry(request);
   if (typeof entry === "string") return entry;
   const session = await ownedPiSession({

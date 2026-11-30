@@ -175,3 +175,19 @@ export function piSessionHeader(identity?: {
     ? null
     : JSON.stringify([identity.id, identity.cwd, identity.timestamp]);
 }
+
+export type PiProtocol = "pi" | "omp";
+
+export function piSettlement(
+  event: Fields,
+  protocol: PiProtocol,
+): { readonly aborted: boolean } | string | undefined {
+  if (protocol === "pi" && event["type"] === "agent_settled")
+    return typeof event["aborted"] === "boolean"
+      ? { aborted: event["aborted"] }
+      : "Pi malformed agent_settled record";
+  if (protocol !== "omp" || event["type"] !== "agent_end") return undefined;
+  if (typeof event["isTerminal"] !== "boolean")
+    return "omp malformed agent_end record";
+  return event["isTerminal"] ? { aborted: false } : undefined;
+}

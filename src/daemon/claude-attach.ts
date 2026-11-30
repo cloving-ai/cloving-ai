@@ -243,7 +243,7 @@ export async function recordedProfile(
   const harness = turnHarness(settings, profile);
   if (recordedField(request.started, "harness") !== harness.worker)
     return "claude-turn-interrupted";
-  if (harness.worker === "pi" && harness.output === "text")
+  if (piSessionHarness(harness.worker) && harness.output === "text")
     return "claude-turn-interrupted";
   return { profile, harness };
 }

@@ -5,7 +5,11 @@ import type {
 import type { SteerAnswer, SteerRequest } from "./turn-steering.ts";
 import { nativePiTurn } from "./pi-session.ts";
 import type { WorkerReconciliation } from "./worker-reconciliation.ts";
-import type { HarnessSettings, turnHarness } from "../harness-defaults.ts";
+import {
+  piSessionHarness,
+  type HarnessSettings,
+  type turnHarness,
+} from "../harness-defaults.ts";
 import type { ProtectedIntent } from "../broker/actor/delivery-intents.ts";
 import type { TurnSettings } from "../project-settings.ts";
 import type { TurnRecovery } from "../turn-recovery.ts";
@@ -40,7 +44,7 @@ export function nativePiOperation(
   active: Active | undefined,
 ): boolean {
   if (active === undefined) return nativePiTurn(started);
-  return active.worker === "pi" && active.output !== "text";
+  return piSessionHarness(active.worker) && active.output !== "text";
 }
 
 export function resumableActive(

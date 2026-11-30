@@ -9,7 +9,12 @@ import {
 } from "../src/agent-harness-versions.ts";
 import { privateSettingsPath } from "../src/cli/project-settings.ts";
 import { startTurn, succeeded } from "../src/daemon/claude-turn.ts";
-import { piSessionCommandFailure } from "../src/daemon/pi-session.ts";
+import { stopRecoveryPlan } from "../src/daemon/claude-recovery.ts";
+import { piResumeSession, piResumeState } from "../src/daemon/pi-resume.ts";
+import {
+  nativePiTurn,
+  piSessionCommandFailure,
+} from "../src/daemon/pi-session.ts";
 import { piStream } from "../src/daemon/pi-stream.ts";
 import { defaultOmpCommand, turnHarness } from "../src/harness-defaults.ts";
 import { resolveSettings } from "../src/project-settings.ts";
@@ -199,3 +204,30 @@ await test("init and doctor select a working omp", () =>
       "fail",
     );
   }));
+
+await test("native omp turns keep Pi session recovery without Pi-only resume", async () => {
+  const piSession = { path: "/missing/session.jsonl" };
+  const started = { harness: "omp", piSession, phase: "running" };
+  assert.equal(nativePiTurn(started), true);
+  assert.equal(nativePiTurn({ harness: "omp" }), false);
+  assert.deepEqual(stopRecoveryPlan({ started, key: "k" }), {
+    kind: "unknown",
+    evidence: "pi-prior-result-uncertain:k",
+  });
+  assert.equal(
+    stopRecoveryPlan({ started: { harness: "omp" }, key: "k" }),
+    "reconcile",
+  );
+  assert.equal(
+    await piResumeSession({
+      started,
+      folder: "/missing",
+      intent: { operationId: "operation" },
+    }),
+    undefined,
+  );
+  assert.equal(
+    piResumeState(started, { stoppedBy: "daemon-shutdown" }),
+    undefined,
+  );
+});

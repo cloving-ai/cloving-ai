@@ -6,6 +6,8 @@ import {
   validPiToolResult,
   piMessageFailure,
   piWorkEvents,
+  piSettlement,
+  type PiProtocol,
 } from "./pi-records.ts";
 import { record, type Fields } from "../protocol.ts";
 import {
@@ -19,8 +21,6 @@ import {
 } from "../pi-usage.ts";
 import { sumUsage, usageOf, type WorkerUsage } from "../worker-usage.ts";
 import { piActivity } from "./pi-activity.ts";
-
-export type PiProtocol = "pi" | "omp";
 
 interface State {
   readonly protocol: PiProtocol;
@@ -153,28 +153,13 @@ function messageEnded(event: Fields, state: State): readonly string[] {
   return [];
 }
 
-function settled(event: Fields, state: State): void {
-  if (typeof event["aborted"] !== "boolean") {
-    state.failure ??= "Pi malformed agent_settled record";
-    return;
-  }
-  state.settled = true;
-  state.aborted ||= event["aborted"];
-}
-
-function ompEnded(event: Fields, state: State): void {
-  if (typeof event["isTerminal"] !== "boolean") {
-    state.failure ??= "omp malformed agent_end record";
-    return;
-  }
-  if (event["isTerminal"]) state.settled = true;
-}
-
 function settlement(event: Fields, state: State): void {
-  if (state.protocol === "pi" && event["type"] === "agent_settled")
-    settled(event, state);
-  if (state.protocol === "omp" && event["type"] === "agent_end")
-    ompEnded(event, state);
+  const outcome = piSettlement(event, state.protocol);
+  if (typeof outcome === "string") state.failure ??= outcome;
+  else if (outcome !== undefined) {
+    state.settled = true;
+    state.aborted ||= outcome.aborted;
+  }
 }
 
 function received(event: Fields, state: State): readonly string[] {
@@ -275,9 +260,7 @@ function failure(state: State, exitCode: number | null): string | undefined {
   if (exitCode !== 0) return `${name} exited with code ${String(exitCode)}`;
   if (state.sessionId === null) return `${name} ended without a session record`;
   if (!state.settled)
-    return state.protocol === "pi"
-      ? "Pi ended without agent_settled"
-      : "omp ended without a terminal agent_end";
+    return `${name} ended without ${name === "Pi" ? "agent_settled" : "a terminal agent_end"}`;
   if (state.aborted) return "Pi session aborted";
   if (state.openAssistant) return "Pi incomplete assistant record";
   return state.outcomeError ?? assistantFailure(state.message);

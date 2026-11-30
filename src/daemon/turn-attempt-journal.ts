@@ -253,7 +253,7 @@ export async function rested(
 }
 
 function piFields(worker: string | undefined, result: TurnEnd["result"]) {
-  return worker === "pi"
+  return piSessionHarness(worker)
     ? {
         pricingModel: result?.pricingModel ?? null,
         piAccounting: result?.piAccounting,

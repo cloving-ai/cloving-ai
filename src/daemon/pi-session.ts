@@ -233,7 +233,9 @@ export async function piOperationRecord(
 
 export function nativePiTurn(started: unknown): boolean {
   const fields = record(started);
-  return fields?.["harness"] === "pi" && fields["piSession"] !== undefined;
+  return (
+    piSessionHarness(fields?.["harness"]) && fields?.["piSession"] !== undefined
+  );
 }
 
 export async function piAttemptRefusal(
