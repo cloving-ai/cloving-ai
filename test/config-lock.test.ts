@@ -19,13 +19,18 @@ import {
 } from "../src/cli/config-lock.ts";
 import { configScene } from "./config-cli-fixture.ts";
 
-function readlinkFails(path: string, during: () => void): () => number {
+function readlinkFails(
+  path: string,
+  during: () => void,
+): { readonly failures: () => number; readonly failed: Promise<void> } {
   const original = promises.readlink;
+  const failed = Promise.withResolvers<undefined>();
   let failures = 0;
   mock.method(promises, "readlink", (target: string) => {
     if (target !== path || failures > 0) return original(target);
     failures += 1;
     during();
+    failed.resolve(undefined);
     return Promise.reject(
       Object.assign(new Error(`EINVAL: invalid argument, readlink '${path}'`), {
         code: "EINVAL",
@@ -35,7 +40,21 @@ function readlinkFails(path: string, during: () => void): () => number {
     );
   });
   syncBuiltinESMExports();
-  return () => failures;
+  return { failures: () => failures, failed: failed.promise };
+}
+
+async function within(promise: Promise<void>, milliseconds: number) {
+  const timer = new AbortController();
+  try {
+    await Promise.race([
+      promise,
+      setTimeout(milliseconds, undefined, { signal: timer.signal }).then(() => {
+        throw new Error("readlink-not-called");
+      }),
+    ]);
+  } finally {
+    timer.abort();
+  }
 }
 
 function restoreReadlink(): void {
@@ -117,14 +136,14 @@ await test("CLV-338 a lock symlink that changes while its owner is read is waite
   t.after(restoreReadlink);
   for (const replacement of [undefined, live()]) {
     symlinkSync(live(), path);
-    const failures = readlinkFails(path, () => {
+    const { failures, failed } = readlinkFails(path, () => {
       unlinkSync(path);
       if (replacement !== undefined) symlinkSync(replacement, path);
     });
     const acquiring = acquireSettingsLock(path);
     if (replacement !== undefined) {
+      await within(failed, 5000);
       await setTimeout(50);
-      assert.equal(failures(), 1);
       assert.equal(readlinkSync(path), replacement);
       unlinkSync(path);
     }
