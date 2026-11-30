@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readlink, symlink, unlink } from "node:fs/promises";
+import { lstat, readlink, symlink, unlink } from "node:fs/promises";
 import { setTimeout } from "node:timers/promises";
 
 interface Lock {
@@ -11,13 +11,38 @@ function hasCode(error: unknown, code: string): boolean {
   return error instanceof Error && "code" in error && error.code === code;
 }
 
-async function owner(path: string): Promise<string | undefined> {
+type Holder =
+  | { readonly state: "free" }
+  | { readonly state: "held"; readonly owner: string }
+  | { readonly state: "changing" };
+
+async function isSymlink(path: string): Promise<boolean | undefined> {
   try {
-    return await readlink(path);
+    return (await lstat(path)).isSymbolicLink();
   } catch (error) {
     if (hasCode(error, "ENOENT")) return undefined;
     throw error;
   }
+}
+
+// A lock is only ever created with symlink(), but macOS can fail readlink()
+// with EINVAL while another process unlinks or recreates that symlink. EINVAL
+// alone cannot tell that apart from a regular file at the lock path, so lstat()
+// decides: a symlink that could not be read is still a held lock.
+async function holder(path: string): Promise<Holder> {
+  try {
+    return { state: "held", owner: await readlink(path) };
+  } catch (error) {
+    if (hasCode(error, "ENOENT")) return { state: "free" };
+    if (!hasCode(error, "EINVAL")) throw error;
+    const symlinked = await isSymlink(path);
+    if (symlinked === false) throw error;
+    return symlinked === undefined ? { state: "free" } : { state: "changing" };
+  }
+}
+
+function heldBy(current: Holder, owner: string): boolean {
+  return current.state === "held" && current.owner === owner;
 }
 
 function stopped(value: string): boolean {
@@ -32,7 +57,7 @@ function stopped(value: string): boolean {
 }
 
 export async function releaseSettingsLock(lock: Lock): Promise<void> {
-  if ((await owner(lock.path)) === lock.owner) await unlink(lock.path);
+  if (heldBy(await holder(lock.path), lock.owner)) await unlink(lock.path);
 }
 
 async function reclaim(
@@ -41,7 +66,7 @@ async function reclaim(
 ): Promise<void> {
   const guard = await acquireSettingsLock(`${path}.reap`, input.deadline);
   try {
-    if ((await owner(path)) === input.previous) await unlink(path);
+    if (heldBy(await holder(path), input.previous)) await unlink(path);
   } finally {
     await releaseSettingsLock(guard);
   }
@@ -59,9 +84,9 @@ export async function acquireSettingsLock(
     } catch (error) {
       if (!hasCode(error, "EEXIST")) throw error;
     }
-    const previous = await owner(path);
-    if (previous !== undefined && stopped(previous))
-      await reclaim(path, { previous, deadline });
+    const current = await holder(path);
+    if (current.state === "held" && stopped(current.owner))
+      await reclaim(path, { previous: current.owner, deadline });
     else await setTimeout(Math.min(25, Math.max(1, deadline - Date.now())));
   }
   throw new Error("settings-locked");
