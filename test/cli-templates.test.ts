@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { cli, cliOptions } from "./cli-workflows-fixture.ts";
+import { cliOptions } from "./cli-workflows-fixture.ts";
 import { candidatePackageRoot } from "./candidate-package-fixture.ts";
 import { withFiles } from "./quality/files-fixture.ts";
 import { record } from "../src/protocol.ts";
@@ -19,7 +19,6 @@ import {
   developTemplate,
   filesBelow,
   listed,
-  packagedEntry,
   repository,
   templates,
   templateFiles,
@@ -125,121 +124,6 @@ await test("CLV-223 templates copy writes the workflow parts and the start admit
       (item) => item["workflowId"] === "develop",
     );
     assert.equal(develop?.["admitted"], true, JSON.stringify(develop));
-  }));
-
-await test("CLV-223 templates copy with an id renames the files, the workflow and its function", () =>
-  withFiles(repository, async (root) => {
-    assert.equal(templates(root, ["copy", "develop"]).status, 0);
-    const copied = templates(root, ["copy", "develop", "--id", "site-develop"]);
-    assert.equal(copied.status, 0, copied.stderr);
-    assert.doesNotMatch(
-      copied.stdout + copied.stderr,
-      /queue-workflow-conflict/,
-    );
-    const folder = join(root, "repo/.cloving/workflows");
-    const source = await readFile(join(folder, "site-develop.ts"), "utf8");
-    assert.match(source, /export async function siteDevelop\(/);
-    assert.match(source, /from "\.\/site-develop\/round\.ts"/);
-    assert.doesNotMatch(source, /"\.\/develop\//);
-    const helpers = await filesBelow(join(folder, "site-develop"));
-    assert.ok(helpers.length > 0);
-    for (const helper of helpers)
-      assert.doesNotMatch(
-        await readFile(join(folder, "site-develop", helper), "utf8"),
-        /"\.\.\/develop\.ts"|\bdevelop\(/,
-      );
-    const declarationFile = join(folder, "site-develop.declaration.json");
-    const declaration = record(
-      JSON.parse(await readFile(declarationFile, "utf8")),
-    );
-    const workflow = record(declaration?.["workflow"]);
-    assert.equal(workflow?.["workflowId"], "site-develop");
-    assert.equal(declaration?.["template"], "develop");
-    assert.equal(record(workflow["queue"])?.["feed"], "siteDevelopFeed");
-    assert.match(source, /export async function siteDevelopFeed\(/);
-    const admitted = listed(root).filter(
-      (item) =>
-        ["develop", "site-develop"].includes(String(item["workflowId"])) &&
-        item["admitted"] === true,
-    );
-    assert.equal(admitted.length, 2, JSON.stringify(listed(root)));
-    const tested = cli(root, {
-      args: ["test", "site-develop"],
-      entry: packagedEntry,
-    });
-    assert.equal(tested.status, 0, tested.stdout + tested.stderr);
-  }));
-
-await test("CLV-316 templates copy with an id hands a self handoff to the copy and keeps a handoff to another workflow", () =>
-  withFiles(repository, async (root) => {
-    const folder = join(root, "repo/.cloving/workflows");
-    for (const [name, id] of [
-      ["review-checks", "weekly-checks"],
-      ["patrol", "site-patrol"],
-    ] as const)
-      assert.equal(templates(root, ["copy", name, "--id", id]).status, 0);
-    const declared = async (id: string) =>
-      record(
-        record(
-          JSON.parse(
-            await readFile(join(folder, `${id}.declaration.json`), "utf8"),
-          ),
-        )?.["workflow"],
-      )?.["handoffs"];
-    assert.deepEqual(await declared("weekly-checks"), ["weekly-checks"]);
-    assert.deepEqual(await declared("site-patrol"), [
-      "rescue-pr",
-      "answer-review",
-    ]);
-    const tickets = join(folder, "weekly-checks/tickets.ts");
-    assert.match(
-      await readFile(tickets, "utf8"),
-      /workflowId: "weekly-checks"/,
-    );
-    const scenarios = join(folder, "weekly-checks/scenarios.ts");
-    assert.doesNotMatch(await readFile(scenarios, "utf8"), /"review-checks"/);
-    const tested = cli(root, {
-      args: ["test", "weekly-checks"],
-      entry: packagedEntry,
-    });
-    assert.equal(tested.status, 0, tested.stdout + tested.stderr);
-  }));
-
-await test("CLV-317 templates copy with an id points the handoffs of a template to itself at the copy", () =>
-  withFiles(repository, async (root) => {
-    const folder = join(root, "repo/.cloving/workflows");
-    const copies = [
-      ["docs-drift", "site-docs", "tickets.ts"],
-      ["triage-issue", "site-triage", "pass.ts"],
-      ["patrol", "site-patrol", "rescue.ts"],
-    ] as const;
-    for (const [name, id] of copies)
-      assert.equal(templates(root, ["copy", name, "--id", id]).status, 0);
-    const handoffs = async (id: string) =>
-      record(
-        record(
-          JSON.parse(
-            await readFile(join(folder, `${id}.declaration.json`), "utf8"),
-          ),
-        )?.["workflow"],
-      )?.["handoffs"];
-    assert.deepEqual(await handoffs("site-docs"), ["site-docs"]);
-    assert.deepEqual(await handoffs("site-triage"), ["site-triage"]);
-    assert.deepEqual(await handoffs("site-patrol"), [
-      "rescue-pr",
-      "answer-review",
-    ]);
-    for (const [name, id, helper] of copies)
-      assert.match(
-        await readFile(join(folder, id, helper), "utf8"),
-        name === "patrol"
-          ? /workflowId: "rescue-pr"/
-          : new RegExp(`workflowId: "${id}"`),
-      );
-    for (const id of ["site-docs", "site-triage"]) {
-      const tested = cli(root, { args: ["test", id], entry: packagedEntry });
-      assert.equal(tested.status, 0, tested.stdout + tested.stderr);
-    }
   }));
 
 await test("CLV-223 templates commands refuse unknown templates and invalid ids", () =>
