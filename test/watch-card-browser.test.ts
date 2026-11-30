@@ -1,7 +1,13 @@
 import { activeSchedule, scheduleModel } from "./watch-schedule-fixture.ts";
 import { boardTime } from "./watch-board-fixture.ts";
 import { exampleCardForms, multilineCardForm } from "./watch-action-fixture.ts";
-import { browserArguments, browserExecutable } from "./watch-real-browser.ts";
+import {
+  browserArguments,
+  browserExecutable,
+  browserSpawnOptions,
+  stopBrowserProcess,
+} from "./watch-real-browser.ts";
+import { spawn, spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
@@ -9,6 +15,7 @@ import { createServer, type ServerResponse } from "node:http";
 import type { WatchModel } from "../src/cli/watch-render.ts";
 import { shownWait, waitModel } from "./command-wait-display-fixture.ts";
 import { test } from "node:test";
+import { testMilliseconds } from "./test-timing.ts";
 import { pageDocument } from "../src/cli/watch-page.ts";
 import type { CardForm } from "../src/cli/watch-run-input.ts";
 import { boardModel } from "./watch-board-fixture.ts";
@@ -287,4 +294,91 @@ await test("the test browser uses a mock keychain, so macOS shows no keychain di
   assert.ok(options.includes("--use-mock-keychain"));
   assert.ok(options.includes("--headless"));
   assert.ok(options.includes("--user-data-dir=/private/var/folders/browser"));
+});
+
+await test("the test browser starts in its own process group, so stopping it reaches every Chrome process", () => {
+  assert.equal(browserSpawnOptions("darwin").detached, true);
+  assert.equal(browserSpawnOptions("linux").detached, true);
+  assert.equal(browserSpawnOptions("win32").detached, false);
+});
+
+function processGone(pid: number): boolean {
+  const state = spawnSync("ps", ["-o", "stat=", "-p", String(pid)], {
+    encoding: "utf8",
+  }).stdout.trim();
+  return state === "" || state.startsWith("Z");
+}
+
+function endGroup(pid: number | undefined): void {
+  if (pid === undefined) return;
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch {
+    // The group has ended already.
+  }
+}
+
+function processHandles(): number {
+  return process
+    .getActiveResourcesInfo()
+    .filter((resource) => resource === "ProcessWrap").length;
+}
+
+await test("a browser that does not exit after SIGKILL fails within the wait, names the process, and stops holding the test process open", async () => {
+  const before = processHandles();
+  const stuck = spawn("sleep", ["600"], browserSpawnOptions(process.platform));
+  try {
+    await once(stuck, "spawn");
+    const started = Date.now();
+    await assert.rejects(
+      stopBrowserProcess(stuck, {
+        waitMilliseconds: 50,
+        killGroup: () => undefined,
+      }),
+      {
+        message: `Chrome (pid ${String(stuck.pid)}) did not exit within 50 ms after SIGKILL`,
+      },
+    );
+    assert.ok(Date.now() - started < 5000);
+    assert.equal(processHandles(), before);
+  } finally {
+    endGroup(stuck.pid);
+  }
+});
+
+await test("stopping the browser kills its whole process group, and a held pipe does not keep the wait open", async () => {
+  const child = spawn("/bin/sh", ["-c", "sleep 600 & echo $!; wait"], {
+    ...browserSpawnOptions(process.platform),
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  try {
+    child.stdout.setEncoding("utf8");
+    const chunks: unknown[] = await once(child.stdout, "data");
+    const line = chunks[0];
+    assert.ok(typeof line === "string");
+    const helper = Number(line.trim());
+    assert.ok(Number.isInteger(helper) && helper > 0);
+    await stopBrowserProcess(child, {
+      waitMilliseconds: testMilliseconds(10_000),
+    });
+    const deadline = Date.now() + testMilliseconds(5000);
+    while (!processGone(helper) && Date.now() < deadline)
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.ok(processGone(helper), `helper ${String(helper)} still runs`);
+  } finally {
+    endGroup(child.pid);
+  }
+});
+
+await test("aborting the browser signal stops Chrome, and a pending command fails at once with a clear error", async () => {
+  const controller = new AbortController();
+  await using browser = await realBrowser(controller.signal);
+  const page = await browser.page({ width: 400, height: 300 });
+  const pending = page.evaluate("new Promise(() => {})");
+  const started = Date.now();
+  controller.abort();
+  await assert.rejects(pending, {
+    message: "Chrome closed the DevTools pipe during Runtime.evaluate",
+  });
+  assert.ok(Date.now() - started < testMilliseconds(10_000));
 });
