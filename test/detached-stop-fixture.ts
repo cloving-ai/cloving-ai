@@ -76,6 +76,16 @@ export async function receiptHeldLauncher(folder: string) {
   }
 }
 
+export function exited(processId: number): boolean {
+  const listed = spawnSync("ps", ["-o", "stat=", "-p", String(processId)], {
+    encoding: "utf8",
+    timeout: 5000,
+  });
+  if (listed.error !== undefined) throw listed.error;
+  const state = listed.stdout.trim();
+  return state === "" || state.startsWith("Z");
+}
+
 export function stopEvidence(input: {
   readonly folder: string;
   readonly processIds: readonly number[];
