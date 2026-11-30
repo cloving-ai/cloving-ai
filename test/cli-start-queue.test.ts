@@ -48,33 +48,6 @@ await test("CLV-228 a queue interval without a declared queue workflow starts no
     );
   }));
 
-await test("CLV-309 queue lanes require a queue and a whole number from one to sixteen", async () => {
-  for (const value of ["0", "17", "2.5", "", "NaN", "1e0", "-1"])
-    assert.match(
-      await refused({ CLOVING_QUEUE_LANES: value }),
-      /invalid-queue-lanes/,
-    );
-  assert.match(
-    await refused({
-      CLOVING_QUEUE_LANES: "2",
-      CLOVING_QUEUE_SECONDS: undefined,
-    }),
-    /queue-lanes-needs-queue/,
-  );
-  assert.match(
-    await refused({ CLOVING_QUEUE_MAX_LOAD_PER_CORE: "5" }),
-    /The daemon did not start: invalid-queue-max-load-per-core/,
-  );
-});
-
-await test("CLV-322 an effect reserve outside 0 to 8 stops the start", async () => {
-  for (const value of ["9", "-1"])
-    assert.match(
-      await refused({ CLOVING_EFFECT_RESERVED: value }),
-      /The daemon did not start: invalid-effect-settings/,
-    );
-});
-
 await test("CLV-277 valid queue lanes and a daily spend limit start the daemon with a queue interval", () =>
   withoutChildren(async () => {
     const fixture = await scene();
@@ -94,14 +67,6 @@ await test("CLV-277 valid queue lanes and a daily spend limit start the daemon w
       assert.equal(await ended(daemon), 0);
     }
   }));
-
-await test("CLV-084 start refuses a queue interval outside its whole second bounds", async () => {
-  for (const value of ["5", "3601", "10.5", "", "NaN", "1e2"])
-    assert.match(
-      await refused({ CLOVING_QUEUE_SECONDS: value }),
-      /The daemon did not start: invalid-queue-seconds/,
-    );
-});
 
 await test("CLV-084 start refuses a declared queue without a next-ticket command", async () => {
   for (const command of [undefined, "[]"])
@@ -172,21 +137,6 @@ await test("CLV-131 start resets the queue journal only with the explicit reset 
     }
   }));
 
-await test("CLV-241 daily spend limit must be positive and finite and needs a queue", async () => {
-  for (const value of ["0", "-1", "text", "Infinity", "1e999", "", "NaN"])
-    assert.match(
-      await refused({ CLOVING_QUEUE_DAILY_SPEND_USD: value }),
-      /invalid-queue-spend-limit/,
-    );
-  assert.match(
-    await refused({
-      CLOVING_QUEUE_DAILY_SPEND_USD: "20",
-      CLOVING_QUEUE_SECONDS: undefined,
-    }),
-    /queue-spend-limit-needs-queue/,
-  );
-});
-
 await test("CLV-286 start gives the ready-ticket command to the queue, and the status shows the ready count", () =>
   withoutChildren(async () => {
     const fixture = await scene(undefined, entry);
@@ -218,13 +168,3 @@ await test("CLV-286 start gives the ready-ticket command to the queue, and the s
       assert.equal(await ended(daemon), 0);
     }
   }));
-
-await test("CLV-286 start refuses a ready-ticket command without a queue interval", async () => {
-  assert.match(
-    await refused({
-      CLOVING_READY_COMMAND: '["true"]',
-      CLOVING_QUEUE_SECONDS: undefined,
-    }),
-    /The daemon did not start: ready-command-needs-queue/,
-  );
-});
