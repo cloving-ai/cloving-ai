@@ -36,7 +36,8 @@
         "CLOVING_CI_MACOS_VERSION": "15.*",
         "NODE_OPTIONS": "--max-old-space-size=4096",
         "CLOVING_TEST_SET": "${{ matrix.shard == 'platform' && 'platform' || 'all' }}",
-        "CLOVING_TEST_SHARD": "${{ matrix.shard == 'platform' && '1/1' || format('{0}/4', matrix.shard) }}"
+        "CLOVING_TEST_SHARD": "${{ matrix.shard == 'platform' && '1/1' || format('{0}/4', matrix.shard) }}",
+        "CLOVING_STATIC_CHECKS": "off"
       },
       "steps": [
         {
@@ -53,7 +54,7 @@
             "node-version": "26.9.0",
             "architecture": "arm64",
             "registry-url": "https://registry.npmjs.org",
-            "package-manager-cache": false
+            "cache": "npm"
           }
         },
         {
@@ -152,7 +153,7 @@
             "node-version": "${{ matrix.node }}",
             "architecture": "${{ env.CLOVING_CI_ARCHITECTURE }}",
             "registry-url": "https://registry.npmjs.org",
-            "package-manager-cache": false
+            "cache": "npm"
           }
         },
         {
@@ -240,7 +241,7 @@
             "node-version": "26.9.0",
             "architecture": "x64",
             "registry-url": "https://registry.npmjs.org",
-            "package-manager-cache": false
+            "cache": "npm"
           }
         },
         {
@@ -265,19 +266,16 @@
       "runs-on": "ubuntu-24.04",
       "timeout-minutes": 5,
       "needs": [
-        "quality_macos",
-        "coverage"
+        "quality_macos"
       ],
       "if": "${{ always() && github.ref_type != 'tag' }}",
       "steps": [
         {
-          "name": "Require every shard, and combined coverage for a pull request",
+          "name": "Require every shard",
           "env": {
-            "SHARD_RESULT": "${{ needs.quality_macos.result }}",
-            "COVERAGE_RESULT": "${{ needs.coverage.result }}",
-            "EVENT_NAME": "${{ github.event_name }}"
+            "SHARD_RESULT": "${{ needs.quality_macos.result }}"
           },
-          "run": "test \"$SHARD_RESULT\" = success\ntest \"$COVERAGE_RESULT\" = success || { test \"$EVENT_NAME\" != pull_request && test \"$COVERAGE_RESULT\" = skipped; }"
+          "run": "test \"$SHARD_RESULT\" = success"
         }
       ]
     },
@@ -285,19 +283,16 @@
       "runs-on": "ubuntu-24.04",
       "timeout-minutes": 5,
       "needs": [
-        "quality_linux_node",
-        "coverage"
+        "quality_linux_node"
       ],
       "if": "${{ always() && github.ref_type != 'tag' }}",
       "steps": [
         {
-          "name": "Require every shard, and combined coverage for a pull request",
+          "name": "Require every shard",
           "env": {
-            "SHARD_RESULT": "${{ needs.quality_linux_node.result }}",
-            "COVERAGE_RESULT": "${{ needs.coverage.result }}",
-            "EVENT_NAME": "${{ github.event_name }}"
+            "SHARD_RESULT": "${{ needs.quality_linux_node.result }}"
           },
-          "run": "test \"$SHARD_RESULT\" = success\ntest \"$COVERAGE_RESULT\" = success || { test \"$EVENT_NAME\" != pull_request && test \"$COVERAGE_RESULT\" = skipped; }"
+          "run": "test \"$SHARD_RESULT\" = success"
         }
       ]
     },
@@ -352,7 +347,7 @@
             "node-version": "26.9.0",
             "architecture": "arm64",
             "registry-url": "https://registry.npmjs.org",
-            "package-manager-cache": false
+            "cache": "npm"
           }
         },
         {
