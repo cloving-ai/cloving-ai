@@ -85,6 +85,21 @@ const directory = await candidatePackage(
 );
 export const candidatePackageRoot = directory;
 
+export function privateCandidatePackage(): string {
+  const own = realpathSync(
+    mkdtempSync(join(tmpdir(), "cloving-candidate-package-")),
+  );
+  process.once("exit", () => {
+    rmSync(own, { recursive: true, force: true });
+  });
+  cpSync(directory, own, {
+    recursive: true,
+    filter: (source) => source !== join(directory, "node_modules"),
+  });
+  symlinkSync(join(product, "node_modules"), join(own, "node_modules"));
+  return own;
+}
+
 const installedAnalysis = createWorkflowCandidateAnalyzer({
   packageRoot: directory,
 });

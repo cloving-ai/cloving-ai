@@ -127,20 +127,49 @@ await test("a caller waits for the live builder instead of building again", asyn
   });
 });
 
-await test("a lock left by an exited builder is taken over", async () => {
+await test("a caller builds without touching a lock left by an exited builder", async () => {
+  await withFiles({}, async (cache) => {
+    const owner = String(exitedProcess());
+    mkdirSync(join(cache, "same.lock"));
+    writeFileSync(join(cache, "same.lock/owner"), owner);
+    const roots = await Promise.all(
+      [1, 2].map(() =>
+        sharedCandidatePackage({
+          cache,
+          key: "same",
+          build: (directory) => {
+            writeFileSync(join(directory, "built"), "recovered");
+          },
+          waitMilliseconds: 5000,
+        }),
+      ),
+    );
+    assert.deepEqual(roots, [join(cache, "same"), join(cache, "same")]);
+    assert.equal(readFileSync(join(cache, "same/built"), "utf8"), "recovered");
+    assert.equal(readFileSync(join(cache, "same.lock/owner"), "utf8"), owner);
+    assert.deepEqual(readdirSync(cache).sort(), ["same", "same.lock"]);
+  });
+});
+
+await test("a lock created by another caller is never removed by a waiter", async () => {
   await withFiles({}, async (cache) => {
     mkdirSync(join(cache, "same.lock"));
-    writeFileSync(join(cache, "same.lock/owner"), String(exitedProcess()));
-    const root = await sharedCandidatePackage({
+    writeFileSync(join(cache, "same.lock/owner"), String(process.pid));
+    setTimeout(() => {
+      mkdirSync(join(cache, "same"));
+    }, 300);
+    await sharedCandidatePackage({
       cache,
       key: "same",
-      build: (directory) => {
-        writeFileSync(join(directory, "built"), "recovered");
+      build: () => {
+        assert.fail("the waiting caller must not build");
       },
       waitMilliseconds: 5000,
     });
-    assert.equal(readFileSync(join(root, "built"), "utf8"), "recovered");
-    assert.deepEqual(readdirSync(cache), ["same"]);
+    assert.equal(
+      readFileSync(join(cache, "same.lock/owner"), "utf8"),
+      String(process.pid),
+    );
   });
 });
 

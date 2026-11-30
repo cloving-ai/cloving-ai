@@ -8,7 +8,10 @@ import { basename, dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { admitWorkflowCandidate } from "../tools/admit-workflow.ts";
 import { candidateCache } from "../tools/workflow-candidate-cache.ts";
-import { candidatePackageRoot } from "./candidate-package-fixture.ts";
+import {
+  candidatePackageRoot,
+  privateCandidatePackage,
+} from "./candidate-package-fixture.ts";
 import { observedReads } from "./file-read-fixture.ts";
 import { withFiles } from "./quality/files-fixture.ts";
 import {
@@ -171,9 +174,10 @@ async function withCompilerCount(
 
 await test("CLV-347 compiler reuse invalidates changed source, helper, emitted product and dependency manifests", () =>
   withFiles({}, async (root) => {
+    const packageRoot = privateCandidatePackage();
     await withCompilerCount(async (compiled) => {
       const installed = {
-        packageRoot: candidatePackageRoot,
+        packageRoot,
         cacheDirectory: root,
       };
       const input = {
@@ -208,7 +212,7 @@ await test("CLV-347 compiler reuse invalidates changed source, helper, emitted p
         "tools/workflow-candidate-source.ts",
         "package.json",
       ]) {
-        const path = join(candidatePackageRoot, name);
+        const path = join(packageRoot, name);
         const original = await readFile(path, "utf8");
         try {
           await writeFile(path, original + "\n");

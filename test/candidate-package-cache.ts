@@ -74,13 +74,11 @@ function ownerAlive(lock: string, waitMilliseconds: number): boolean {
   }
 }
 
-function claim(lock: string, waitMilliseconds: number): boolean {
+function claim(lock: string): boolean {
   try {
     mkdirSync(lock);
   } catch (error) {
     if (errorCode(error) !== "EEXIST") throw error;
-    if (!ownerAlive(lock, waitMilliseconds))
-      rmSync(lock, { recursive: true, force: true });
     return false;
   }
   writeFileSync(join(lock, "owner"), String(process.pid));
@@ -99,7 +97,7 @@ function publish(target: string, build: (directory: string) => void): void {
   }
 }
 
-function buildOnce(target: string, build: (directory: string) => void): void {
+function buildLocked(target: string, build: (directory: string) => void): void {
   try {
     if (!existsSync(target)) publish(target, build);
   } finally {
@@ -118,8 +116,12 @@ export async function sharedCandidatePackage(input: {
   const deadline = Date.now() + input.waitMilliseconds;
   for (;;) {
     if (existsSync(target)) return target;
-    if (claim(lock, input.waitMilliseconds)) {
-      buildOnce(target, input.build);
+    if (claim(lock)) {
+      buildLocked(target, input.build);
+      return target;
+    }
+    if (!ownerAlive(lock, input.waitMilliseconds)) {
+      publish(target, input.build);
       return target;
     }
     if (Date.now() > deadline)
