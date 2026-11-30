@@ -36,7 +36,7 @@
         "CLOVING_CI_MACOS_VERSION": "15.*",
         "NODE_OPTIONS": "--max-old-space-size=4096",
         "CLOVING_TEST_SET": "${{ matrix.shard == 'platform' && 'platform' || 'all' }}",
-        "CLOVING_TEST_SHARD": "${{ matrix.shard == 'platform' && '1/1' || format('{0}/4', matrix.shard) }}",
+        "CLOVING_TEST_SHARD": "${{ matrix.shard == 'platform' && '1/1' || format('{0}/6', matrix.shard) }}",
         "CLOVING_STATIC_CHECKS": "off"
       },
       "steps": [
@@ -116,7 +116,7 @@
       "strategy": {
         "fail-fast": false,
         "matrix": {
-          "shard": "${{ fromJSON(github.event_name == 'pull_request' && '[\"platform\"]' || '[\"1\",\"2\",\"3\",\"4\"]') }}"
+          "shard": "${{ fromJSON(github.event_name == 'pull_request' && '[\"platform\"]' || '[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\"]') }}"
         }
       }
     },

@@ -154,7 +154,7 @@ await test("CLV-097 quality qualifies the exact toolchain and completes the deve
     CLOVING_TEST_SET:
       "${{ matrix.shard == 'platform' && 'platform' || 'all' }}",
     CLOVING_TEST_SHARD:
-      "${{ matrix.shard == 'platform' && '1/1' || format('{0}/4', matrix.shard) }}",
+      "${{ matrix.shard == 'platform' && '1/1' || format('{0}/6', matrix.shard) }}",
     CLOVING_STATIC_CHECKS: "off",
     CLOVING_CI_MACOS_VERSION: "15.*",
     NODE_OPTIONS: "--max-old-space-size=4096",

@@ -16,7 +16,7 @@ await test("#829 the README documents the Linux and macOS shards of a pull reque
   );
   assert.match(
     readme,
-    /A push to `main`, a merge group and a manual run start four full macOS shards\./,
+    /A push to `main`, a merge group and a manual run start six full macOS shards, so each shard stays well under the 30-minute job limit of macOS\./,
   );
   assert.doesNotMatch(
     readme,
