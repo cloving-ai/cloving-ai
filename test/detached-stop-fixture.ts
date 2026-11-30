@@ -82,8 +82,9 @@ export function exited(processId: number): boolean {
     timeout: 5000,
   });
   if (listed.error !== undefined) throw listed.error;
-  const state = listed.stdout.trim();
-  return state === "" || state.startsWith("Z");
+  if (listed.signal !== null || (listed.status !== 0 && listed.status !== 1))
+    throw new Error("stop-process-inspection-failed");
+  return listed.status === 1 || listed.stdout.trim().startsWith("Z");
 }
 
 export function stopEvidence(input: {
