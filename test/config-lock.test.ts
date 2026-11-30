@@ -9,9 +9,59 @@ import {
   symlinkSync,
 } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { promises, readlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { setTimeout } from "node:timers/promises";
-import { test } from "node:test";
+import { mock, test } from "node:test";
+import {
+  acquireSettingsLock,
+  releaseSettingsLock,
+} from "../src/cli/config-lock.ts";
 import { configScene } from "./config-cli-fixture.ts";
+
+function readlinkFails(
+  path: string,
+  during: () => void,
+): { readonly failures: () => number; readonly failed: Promise<void> } {
+  const original = promises.readlink;
+  const failed = Promise.withResolvers<undefined>();
+  let failures = 0;
+  const readlink = (target: string): Promise<string> => {
+    if (target !== path || failures > 0) return original(target);
+    failures += 1;
+    during();
+    failed.resolve(undefined);
+    return Promise.reject(
+      Object.assign(new Error(`EINVAL: invalid argument, readlink '${path}'`), {
+        code: "EINVAL",
+        syscall: "readlink",
+        path,
+      }),
+    );
+  };
+  mock.method(promises, "readlink", readlink);
+  syncBuiltinESMExports();
+  return { failures: () => failures, failed: failed.promise };
+}
+
+async function within(promise: Promise<void>, milliseconds: number) {
+  const timer = new AbortController();
+  try {
+    await Promise.race([
+      promise,
+      setTimeout(milliseconds, undefined, { signal: timer.signal }).then(() => {
+        throw new Error("readlink-not-called");
+      }),
+    ]);
+  } finally {
+    timer.abort();
+  }
+}
+
+function restoreReadlink(): void {
+  mock.restoreAll();
+  syncBuiltinESMExports();
+}
 
 await test("CLV-206 simultaneous setters hold a lock before reading and preserve both changes", async () => {
   using fixture = configScene();
@@ -78,4 +128,51 @@ await test("CLV-206 an active settings lock times out after ten seconds without 
   assert.ok(Date.now() - started < 13000);
   assert.equal(readFileSync(fixture.project, "utf8"), original);
   assert.equal(existsSync(`${fixture.project}.bak`), false);
+});
+
+const live = () => `${String(process.pid)}-${randomUUID()}`;
+
+await test("CLV-338 a lock symlink unlinked while its owner is read is taken instead of failing", async () => {
+  using fixture = configScene();
+  const path = `${fixture.project}.lock`;
+  symlinkSync(live(), path);
+  try {
+    const { failures } = readlinkFails(path, () => {
+      unlinkSync(path);
+    });
+    const lock = await acquireSettingsLock(path);
+    assert.equal(failures(), 1);
+    assert.equal(readlinkSync(path), lock.owner);
+    await releaseSettingsLock(lock);
+    assert.equal(existsSync(path), false);
+  } finally {
+    restoreReadlink();
+  }
+  writeFileSync(path, "unrecognized owner");
+  await assert.rejects(acquireSettingsLock(path), { code: "EINVAL" });
+});
+
+await test("CLV-338 a lock symlink replaced while its owner is read is waited on instead of stolen", async () => {
+  using fixture = configScene();
+  const path = `${fixture.project}.lock`;
+  const replacement = live();
+  symlinkSync(live(), path);
+  try {
+    const { failures, failed } = readlinkFails(path, () => {
+      unlinkSync(path);
+      symlinkSync(replacement, path);
+    });
+    const acquiring = acquireSettingsLock(path);
+    await within(failed, 5000);
+    await setTimeout(50);
+    assert.equal(readlinkSync(path), replacement);
+    unlinkSync(path);
+    const lock = await acquiring;
+    assert.equal(failures(), 1);
+    assert.equal(readlinkSync(path), lock.owner);
+    await releaseSettingsLock(lock);
+    assert.equal(existsSync(path), false);
+  } finally {
+    restoreReadlink();
+  }
 });

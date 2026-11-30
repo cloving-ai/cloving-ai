@@ -294,6 +294,7 @@ await test("the committed main-only list leaves out the packed install and the s
     "test/quality/coverage-volume.test.ts",
     "test/quality/project.test.ts",
     "test/quality/quality-output.test.ts",
+    "test/quality/static-checks-setting.test.ts",
     "test/quality/worker-hooks.test.ts",
   ];
   const leftOut = (changedPaths: readonly string[] | undefined) =>

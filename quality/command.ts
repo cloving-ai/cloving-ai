@@ -9,6 +9,12 @@ export function parseTestCoverage(value: string | undefined): "on" | "off" {
   throw new Error("CLOVING_TEST_COVERAGE must be on or off");
 }
 
+export function parseStaticChecks(value: string | undefined): "on" | "off" {
+  if (value === undefined || value === "on") return "on";
+  if (value === "off") return "off";
+  throw new Error("CLOVING_STATIC_CHECKS must be on or off");
+}
+
 export type TestSet = "all" | "platform";
 
 export function parseTestSet(value: string | undefined): TestSet {

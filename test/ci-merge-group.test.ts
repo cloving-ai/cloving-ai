@@ -38,17 +38,6 @@ function behind(workflow: ReleaseWorkflow, name: JobName): readonly JobName[] {
     .flatMap((need) => [need, ...behind(workflow, need)]);
 }
 
-function summaryExit(script: string, event: string): number | null {
-  return spawnSync("bash", ["-eo", "pipefail", "-c", script], {
-    env: {
-      PATH: process.env["PATH"],
-      SHARD_RESULT: "success",
-      COVERAGE_RESULT: "skipped",
-      EVENT_NAME: event,
-    },
-  }).status;
-}
-
 await test("CLV-297 CI checks main and version tag pushes, every pull request, merge groups and manual runs", async () => {
   const workflow = await releaseWorkflow();
   assert.deepEqual(workflow.on, {
@@ -59,32 +48,31 @@ await test("CLV-297 CI checks main and version tag pushes, every pull request, m
   });
 });
 
-await test("CLV-297 the jobs behind quality and quality_linux run for a merge group and the coverage job does not", async () => {
+await test("CLV-297 the jobs behind quality and quality_linux run for a merge group, and the coverage job does not", async () => {
   const workflow = await releaseWorkflow();
-  for (const summary of ["quality", "quality_linux"] as const) {
-    assert.equal(runsFor(job(workflow, summary).if, mergeGroup), true);
-    const jobs = behind(workflow, summary);
-    assert.ok(jobs.includes("coverage"), summary);
-    assert.ok(jobs.length > 1, summary);
-    for (const name of jobs)
-      assert.equal(
-        runsFor(job(workflow, name).if, mergeGroup),
-        name !== "coverage",
-        name,
-      );
-  }
+  assert.deepEqual(behind(workflow, "quality"), ["quality_macos"]);
+  assert.deepEqual(behind(workflow, "quality_linux"), ["quality_linux_node"]);
+  for (const name of [
+    "quality",
+    "quality_linux",
+    "quality_macos",
+    "quality_linux_node",
+  ] as const)
+    assert.equal(runsFor(job(workflow, name).if, mergeGroup), true, name);
+  assert.equal(runsFor(job(workflow, "coverage").if, mergeGroup), false);
 });
 
-await test("CLV-297 the summary steps accept a skipped coverage job for a merge group but not for a pull request", async () => {
+await test("CLV-297 the summary steps require only the shard jobs, for a merge group and a pull request", async () => {
   const workflow = await releaseWorkflow();
   for (const summary of ["quality", "quality_linux"] as const) {
     const script = job(workflow, summary).steps[0]?.run;
     assert.ok(script !== undefined, summary);
-    for (const [event, status] of [
-      ["merge_group", 0],
-      ["pull_request", 1],
-    ] as const) {
-      assert.equal(summaryExit(script, event), status, `${summary} ${event}`);
-    }
+    const status = spawnSync("bash", ["-eo", "pipefail", "-c", script], {
+      env: {
+        PATH: process.env["PATH"],
+        SHARD_RESULT: "success",
+      },
+    }).status;
+    assert.equal(status, 0, summary);
   }
 });

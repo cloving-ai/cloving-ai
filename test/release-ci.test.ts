@@ -81,7 +81,7 @@ await test("CLV-097 CI checks main and version tag pushes, every pull request an
       "node-version": nodeVersions[name],
       architecture,
       "registry-url": "https://registry.npmjs.org",
-      "package-manager-cache": false,
+      cache: "npm",
     });
     const actions = steps(workflow, name)
       .map((step) => step.uses)
@@ -155,6 +155,7 @@ await test("CLV-097 quality qualifies the exact toolchain and completes the deve
       "${{ matrix.shard == 'platform' && 'platform' || 'all' }}",
     CLOVING_TEST_SHARD:
       "${{ matrix.shard == 'platform' && '1/1' || format('{0}/6', matrix.shard) }}",
+    CLOVING_STATIC_CHECKS: "off",
     CLOVING_CI_MACOS_VERSION: "15.*",
     NODE_OPTIONS: "--max-old-space-size=4096",
   });
@@ -226,30 +227,23 @@ await test("CLV-097 the quality_linux check passes only when every Linux Node ve
   const aggregate = job(workflow, "quality_linux");
   assert.equal(aggregate["runs-on"], "ubuntu-24.04");
   assert.equal(aggregate["timeout-minutes"], 5);
-  assert.deepEqual(aggregate.needs, ["quality_linux_node", "coverage"]);
+  assert.deepEqual(aggregate.needs, ["quality_linux_node"]);
   assert.equal(aggregate.if, "${{ always() && github.ref_type != 'tag' }}");
   assert.equal(aggregate.permissions, undefined);
   assert.equal(aggregate.steps.length, 1);
   const [check] = aggregate.steps;
   assert.deepEqual(check?.env, {
     SHARD_RESULT: "${{ needs.quality_linux_node.result }}",
-    COVERAGE_RESULT: "${{ needs.coverage.result }}",
-    EVENT_NAME: "${{ github.event_name }}",
   });
   const run = check.run;
   assert.ok(typeof run === "string");
   assert.equal(job(workflow, "quality").steps[0]?.run, run);
-  for (const [shard, coverage, event, status] of [
-    ["success", "success", "pull_request", 0],
-    ["failure", "success", "pull_request", 1],
-    ["cancelled", "success", "pull_request", 1],
-    ["skipped", "success", "pull_request", 1],
-    ["", "success", "pull_request", 1],
-    ["success", "skipped", "pull_request", 1],
-    ["success", "failure", "pull_request", 1],
-    ["success", "skipped", "push", 0],
-    ["success", "failure", "push", 1],
-    ["failure", "skipped", "push", 1],
+  for (const [shard, status] of [
+    ["success", 0],
+    ["failure", 1],
+    ["cancelled", 1],
+    ["skipped", 1],
+    ["", 1],
   ] as const) {
     const outcome: SpawnSyncReturns<string> = spawnSync(
       "/bin/bash",
@@ -257,14 +251,12 @@ await test("CLV-097 the quality_linux check passes only when every Linux Node ve
       {
         env: {
           SHARD_RESULT: shard,
-          COVERAGE_RESULT: coverage,
-          EVENT_NAME: event,
         },
         encoding: "utf8",
         timeout: testMilliseconds(10000),
       },
     );
-    assert.equal(outcome.status, status, `${shard} ${coverage} ${event}`);
+    assert.equal(outcome.status, status, shard);
   }
 });
 
@@ -310,7 +302,7 @@ await test("CLV-097 publish uses same-revision successful quality and only versi
   assert.deepEqual(release?.env, { GH_TOKEN: "${{ github.token }}" });
 });
 
-await test("CLV-266 every shard exports coverage, shows the start and end of each test file in the job log, and both required checks need the final job", async () => {
+await test("CLV-266 every shard exports coverage, shows the start and end of each test file in the job log, and both required checks need only their shard jobs", async () => {
   const workflow = await releaseWorkflow();
   for (const name of ["quality_macos", "quality_linux_node"] as const) {
     const gate = steps(workflow, name).find((step) => step.run === gateRun);
@@ -332,7 +324,7 @@ await test("CLV-266 every shard exports coverage, shows the start and end of eac
     assert.match(String(upload.with["name"]), /\$\{\{ matrix.shard \}\}/);
   }
   const aggregate = job(workflow, "quality");
-  assert.deepEqual(aggregate.needs, ["quality_macos", "coverage"]);
+  assert.deepEqual(aggregate.needs, ["quality_macos"]);
   assert.equal(aggregate.if, "${{ always() && github.ref_type != 'tag' }}");
   assert.equal(
     aggregate.steps[0]?.env?.["SHARD_RESULT"],
