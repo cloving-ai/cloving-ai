@@ -121,6 +121,7 @@ interface BrowserProcess {
   readonly stdio: readonly ({ destroy(): unknown } | null | undefined)[];
   once(event: "exit", listener: () => void): unknown;
   kill(signal: NodeJS.Signals): boolean;
+  unref(): void;
 }
 
 function killProcessGroup(child: BrowserProcess): void {
@@ -158,10 +159,12 @@ export async function stopBrowserProcess(
     }, waitMilliseconds);
   });
   try {
-    if (!(await Promise.race([exited, late])))
+    if (!(await Promise.race([exited, late]))) {
+      child.unref();
       throw new Error(
         `Chrome (pid ${String(child.pid)}) did not exit within ${String(waitMilliseconds)} ms after SIGKILL`,
       );
+    }
   } finally {
     clearTimeout(timer);
   }

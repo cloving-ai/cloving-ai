@@ -9,7 +9,7 @@ import {
 } from "./watch-real-browser.ts";
 import { spawn, spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
-import { EventEmitter, once } from "node:events";
+import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 import type { WatchModel } from "../src/cli/watch-render.ts";
@@ -302,27 +302,6 @@ await test("the test browser starts in its own process group, so stopping it rea
   assert.equal(browserSpawnOptions("win32").detached, false);
 });
 
-await test("a browser that does not exit after SIGKILL fails within the wait and names the process", async () => {
-  const stuck = Object.assign(new EventEmitter(), {
-    pid: 4242,
-    exitCode: null,
-    signalCode: null,
-    stdio: [],
-    kill: () => true,
-  });
-  const started = Date.now();
-  await assert.rejects(
-    stopBrowserProcess(stuck, {
-      waitMilliseconds: 50,
-      killGroup: () => undefined,
-    }),
-    {
-      message: "Chrome (pid 4242) did not exit within 50 ms after SIGKILL",
-    },
-  );
-  assert.ok(Date.now() - started < 5000);
-});
-
 function processGone(pid: number): boolean {
   const state = spawnSync("ps", ["-o", "stat=", "-p", String(pid)], {
     encoding: "utf8",
@@ -330,24 +309,65 @@ function processGone(pid: number): boolean {
   return state === "" || state.startsWith("Z");
 }
 
+function endGroup(pid: number | undefined): void {
+  if (pid === undefined) return;
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch {
+    // The group has ended already.
+  }
+}
+
+function processHandles(): number {
+  return process
+    .getActiveResourcesInfo()
+    .filter((resource) => resource === "ProcessWrap").length;
+}
+
+await test("a browser that does not exit after SIGKILL fails within the wait, names the process, and stops holding the test process open", async () => {
+  const before = processHandles();
+  const stuck = spawn("sleep", ["600"], browserSpawnOptions(process.platform));
+  try {
+    await once(stuck, "spawn");
+    const started = Date.now();
+    await assert.rejects(
+      stopBrowserProcess(stuck, {
+        waitMilliseconds: 50,
+        killGroup: () => undefined,
+      }),
+      {
+        message: `Chrome (pid ${String(stuck.pid)}) did not exit within 50 ms after SIGKILL`,
+      },
+    );
+    assert.ok(Date.now() - started < 5000);
+    assert.equal(processHandles(), before);
+  } finally {
+    endGroup(stuck.pid);
+  }
+});
+
 await test("stopping the browser kills its whole process group, and a held pipe does not keep the wait open", async () => {
   const child = spawn("/bin/sh", ["-c", "sleep 600 & echo $!; wait"], {
     ...browserSpawnOptions(process.platform),
     stdio: ["ignore", "pipe", "ignore"],
   });
-  child.stdout.setEncoding("utf8");
-  const chunks: unknown[] = await once(child.stdout, "data");
-  const line = chunks[0];
-  assert.ok(typeof line === "string");
-  const helper = Number(line.trim());
-  assert.ok(Number.isInteger(helper) && helper > 0);
-  await stopBrowserProcess(child, {
-    waitMilliseconds: testMilliseconds(10_000),
-  });
-  const deadline = Date.now() + testMilliseconds(5000);
-  while (!processGone(helper) && Date.now() < deadline)
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.ok(processGone(helper), `helper ${String(helper)} still runs`);
+  try {
+    child.stdout.setEncoding("utf8");
+    const chunks: unknown[] = await once(child.stdout, "data");
+    const line = chunks[0];
+    assert.ok(typeof line === "string");
+    const helper = Number(line.trim());
+    assert.ok(Number.isInteger(helper) && helper > 0);
+    await stopBrowserProcess(child, {
+      waitMilliseconds: testMilliseconds(10_000),
+    });
+    const deadline = Date.now() + testMilliseconds(5000);
+    while (!processGone(helper) && Date.now() < deadline)
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.ok(processGone(helper), `helper ${String(helper)} still runs`);
+  } finally {
+    endGroup(child.pid);
+  }
 });
 
 await test("aborting the browser signal stops Chrome, and a pending command fails at once with a clear error", async () => {
