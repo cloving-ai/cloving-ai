@@ -11,16 +11,9 @@ import {
   rmSync,
   statSync,
   writeFileSync,
-  type Stats,
 } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-
-function entryContent(path: string, entry: Stats): Buffer {
-  if (entry.isSymbolicLink()) return Buffer.from(readlinkSync(path));
-  if (entry.isFile()) return readFileSync(path);
-  return Buffer.alloc(0);
-}
 
 function errorCode(error: unknown): string | undefined {
   if (!(error instanceof Error) || !("code" in error)) return undefined;
@@ -47,7 +40,9 @@ export function candidatePackageKey(
   for (const name of names) {
     const path = join(product, name);
     const entry = lstatSync(path);
-    const content = entryContent(path, entry);
+    let content = Buffer.alloc(0);
+    if (entry.isSymbolicLink()) content = Buffer.from(readlinkSync(path));
+    if (entry.isFile()) content = readFileSync(path);
     hash.update(
       `\0${name}\0${entry.isDirectory() ? "d" : "f"}${String(content.length)}\0`,
     );
