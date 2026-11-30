@@ -1,11 +1,5 @@
 # Changelog
 
-User-visible changes to Cloving, newest first.
-
-- Each pull request adds its own user-facing entry under `## Unreleased`.
-- The release pull request turns `## Unreleased` into a dated
-  `## X.Y.Z - YYYY-MM-DD` heading and leaves `## Unreleased` empty.
-
 ## Unreleased
 
 ## 1.11.0 - 2026-11-30
@@ -20,5 +14,3 @@ User-visible changes to Cloving, newest first.
 
 - When several Cloving services start on the same new state folder at the same time, they now open it one at a time. One service starts, and the others refuse with `authority-held`. Before, every service could refuse. ([#848](https://github.com/cloving-ai/cloving-ai/pull/848))
 - A note sent with `cloving steer --now` before a Claude Code turn has a conversation message, for example while start hooks run, now reaches the turn. The turn starts again in a new session with its prompt and the note, and does not resume a session that stops at once. ([#850](https://github.com/cloving-ai/cloving-ai/pull/850))
-
-Earlier releases are listed on the [GitHub releases page](https://github.com/cloving-ai/cloving-ai/releases).
