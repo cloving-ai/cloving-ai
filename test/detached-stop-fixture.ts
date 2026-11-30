@@ -76,6 +76,17 @@ export async function receiptHeldLauncher(folder: string) {
   }
 }
 
+export function exited(processId: number): boolean {
+  const listed = spawnSync("ps", ["-o", "stat=", "-p", String(processId)], {
+    encoding: "utf8",
+    timeout: 5000,
+  });
+  if (listed.error !== undefined) throw listed.error;
+  if (listed.signal !== null || (listed.status !== 0 && listed.status !== 1))
+    throw new Error("stop-process-inspection-failed");
+  return listed.status === 1 || listed.stdout.trim().startsWith("Z");
+}
+
 export function stopEvidence(input: {
   readonly folder: string;
   readonly processIds: readonly number[];
