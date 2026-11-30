@@ -127,7 +127,7 @@
         "fail-fast": false,
         "matrix": {
           "node": "${{ fromJSON(github.event_name == 'pull_request' && '[\"26.9.0\"]' || '[\"24.22.1\",\"26.9.0\"]') }}",
-          "shard": "${{ fromJSON(github.event_name == 'pull_request' && '[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\"]' || '[\"1\",\"2\",\"3\",\"4\"]') }}"
+          "shard": "${{ fromJSON(github.event_name == 'pull_request' && '[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\",\"7\",\"8\"]' || '[\"1\",\"2\",\"3\",\"4\"]') }}"
         }
       },
       "env": {
@@ -135,7 +135,7 @@
         "CLOVING_TEST_CONCURRENCY": "4",
         "CLOVING_CI_ARCHITECTURE": "x64",
         "NODE_OPTIONS": "--max-old-space-size=4096",
-        "CLOVING_TEST_SHARD": "${{ format('{0}/{1}', matrix.shard, github.event_name == 'pull_request' && '6' || '4') }}"
+        "CLOVING_TEST_SHARD": "${{ format('{0}/{1}', matrix.shard, github.event_name == 'pull_request' && '8' || '4') }}"
       },
       "steps": [
         {
@@ -257,7 +257,7 @@
           }
         },
         {
-          "run": "node tools/check-shard-coverage.ts \"$RUNNER_TEMP/cloving-coverage/coverage-macos-26.9.0-platform\" \"$RUNNER_TEMP/cloving-coverage/coverage-linux-26.9.0-1\" \"$RUNNER_TEMP/cloving-coverage/coverage-linux-26.9.0-2\" \"$RUNNER_TEMP/cloving-coverage/coverage-linux-26.9.0-3\" \"$RUNNER_TEMP/cloving-coverage/coverage-linux-26.9.0-4\" \"$RUNNER_TEMP/cloving-coverage/coverage-linux-26.9.0-5\" \"$RUNNER_TEMP/cloving-coverage/coverage-linux-26.9.0-6\""
+          "run": "node tools/check-shard-coverage.ts \"$RUNNER_TEMP/cloving-coverage/coverage-macos-26.9.0-platform\" \"$RUNNER_TEMP/cloving-coverage/coverage-linux-26.9.0-1\" \"$RUNNER_TEMP/cloving-coverage/coverage-linux-26.9.0-2\" \"$RUNNER_TEMP/cloving-coverage/coverage-linux-26.9.0-3\" \"$RUNNER_TEMP/cloving-coverage/coverage-linux-26.9.0-4\" \"$RUNNER_TEMP/cloving-coverage/coverage-linux-26.9.0-5\" \"$RUNNER_TEMP/cloving-coverage/coverage-linux-26.9.0-6\" \"$RUNNER_TEMP/cloving-coverage/coverage-linux-26.9.0-7\" \"$RUNNER_TEMP/cloving-coverage/coverage-linux-26.9.0-8\""
         }
       ]
     },
