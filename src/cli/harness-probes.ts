@@ -1,5 +1,5 @@
 import type { ProbeRunner, ProbeOutput } from "./probe-command.ts";
-import type { HarnessSettings } from "../harness-defaults.ts";
+import { piSessionHarness, type HarnessSettings } from "../harness-defaults.ts";
 import { access, constants, stat } from "node:fs/promises";
 import { basename, delimiter, resolve } from "node:path";
 import {
@@ -91,8 +91,8 @@ function versionName(
   harness: HarnessSettings["harness"],
 ): string {
   if (
-    entry.name !== "pi" ||
-    harness?.name !== "pi" ||
+    !piSessionHarness(entry.name) ||
+    harness?.name !== entry.name ||
     harness.turn === undefined ||
     (harness.kind !== undefined && harness.kind !== entry.kind) ||
     (harness.path !== undefined && harness.path !== entry.path)

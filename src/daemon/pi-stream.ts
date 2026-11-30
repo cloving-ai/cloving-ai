@@ -6,6 +6,8 @@ import {
   validPiToolResult,
   piMessageFailure,
   piWorkEvents,
+  piSettlement,
+  type PiProtocol,
 } from "./pi-records.ts";
 import { record, type Fields } from "../protocol.ts";
 import {
@@ -21,6 +23,7 @@ import { sumUsage, usageOf, type WorkerUsage } from "../worker-usage.ts";
 import { piActivity } from "./pi-activity.ts";
 
 interface State {
+  readonly protocol: PiProtocol;
   readonly activity: ReturnType<typeof piActivity>;
   sessionId: string | null;
   sessionHeader: string | null;
@@ -150,13 +153,13 @@ function messageEnded(event: Fields, state: State): readonly string[] {
   return [];
 }
 
-function settled(event: Fields, state: State): void {
-  if (typeof event["aborted"] !== "boolean") {
-    state.failure ??= "Pi malformed agent_settled record";
-    return;
+function settlement(event: Fields, state: State): void {
+  const outcome = piSettlement(event, state.protocol);
+  if (typeof outcome === "string") state.failure ??= outcome;
+  else if (outcome !== undefined) {
+    state.settled = true;
+    state.aborted ||= outcome.aborted;
   }
-  state.settled = true;
-  state.aborted ||= event["aborted"];
 }
 
 function received(event: Fields, state: State): readonly string[] {
@@ -203,7 +206,8 @@ function messageStarted(event: Fields, state: State): readonly string[] {
 function activity(event: Fields, state: State): readonly string[] {
   switch (event["type"]) {
     case "agent_settled":
-      settled(event, state);
+    case "agent_end":
+      settlement(event, state);
       break;
     case "message_start":
       return messageStarted(event, state);
@@ -252,9 +256,11 @@ function toolActivity(event: Fields, state: State): readonly string[] {
 
 function failure(state: State, exitCode: number | null): string | undefined {
   if (state.failure !== undefined) return state.failure;
-  if (exitCode !== 0) return `Pi exited with code ${String(exitCode)}`;
-  if (state.sessionId === null) return "Pi ended without a session record";
-  if (!state.settled) return "Pi ended without agent_settled";
+  const name = state.protocol === "pi" ? "Pi" : "omp";
+  if (exitCode !== 0) return `${name} exited with code ${String(exitCode)}`;
+  if (state.sessionId === null) return `${name} ended without a session record`;
+  if (!state.settled)
+    return `${name} ended without ${name === "Pi" ? "agent_settled" : "a terminal agent_end"}`;
   if (state.aborted) return "Pi session aborted";
   if (state.openAssistant) return "Pi incomplete assistant record";
   return state.outcomeError ?? assistantFailure(state.message);
@@ -291,8 +297,12 @@ interface PiStreamSession {
   readonly timestamp: string;
 }
 
-function initialState(ownedSession: PiStreamSession | undefined): State {
+function initialState(
+  ownedSession: PiStreamSession | undefined,
+  protocol: PiProtocol,
+): State {
   return {
+    protocol,
     activity: piActivity(),
     sessionId: null,
     sessionHeader: piSessionHeader(ownedSession),
@@ -315,8 +325,11 @@ function initialState(ownedSession: PiStreamSession | undefined): State {
   };
 }
 
-export function piStream(ownedSession?: PiStreamSession) {
-  const state = initialState(ownedSession);
+export function piStream(
+  ownedSession?: PiStreamSession,
+  protocol: PiProtocol = "pi",
+) {
+  const state = initialState(ownedSession, protocol);
   return {
     line: (line: string) =>
       parsed(line.endsWith("\r") ? line.slice(0, -1) : line, state),

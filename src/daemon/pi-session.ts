@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { mkdir, open, realpath, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { piSessionHarness } from "../harness-defaults.ts";
 import { record } from "../protocol.ts";
 import { attemptNumber, recordedLaunch } from "../turn-launch.ts";
 import { readRecord } from "./operation-journal.ts";
@@ -28,6 +29,7 @@ export function piSessionCommandFailure(
     "--session-id",
     "--session-dir",
     "--fork",
+    "--restore",
     "--no-session",
     "--",
   ];
@@ -202,7 +204,7 @@ export function piOperationRefusal(
   },
 ): { readonly kind: "unknown"; readonly evidence: string } | undefined {
   const fields = record(started) ?? {};
-  if (fields["harness"] !== "pi") return undefined;
+  if (!piSessionHarness(fields["harness"])) return undefined;
   const { intent, key } = request;
   if (
     fields["operationId"] === intent.operationId &&
@@ -231,7 +233,9 @@ export async function piOperationRecord(
 
 export function nativePiTurn(started: unknown): boolean {
   const fields = record(started);
-  return fields?.["harness"] === "pi" && fields["piSession"] !== undefined;
+  return (
+    piSessionHarness(fields?.["harness"]) && fields?.["piSession"] !== undefined
+  );
 }
 
 export async function piAttemptRefusal(

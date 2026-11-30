@@ -13,7 +13,7 @@ import {
   type WorkerReport,
 } from "./operation-journal.ts";
 import type { WorkTree } from "./work-tree.ts";
-import { turnHarness } from "../harness-defaults.ts";
+import { piSessionHarness, turnHarness } from "../harness-defaults.ts";
 import { selectedProfile, type WorkerProfiles } from "./worker-profile.ts";
 import { recordedProcessDirectory } from "./worktree-processes.ts";
 import { nativePiTurn, piRpcCommand } from "./pi-session.ts";
@@ -221,7 +221,7 @@ export function priorEnd(record: unknown): TurnEnd {
       model: typeof model === "string" ? model : null,
       text: "",
       failed: true,
-      ...(field("harness") === "pi"
+      ...(piSessionHarness(field("harness"))
         ? {
             ...(piAccounting === undefined ? {} : { piAccounting }),
             pricingModel:
