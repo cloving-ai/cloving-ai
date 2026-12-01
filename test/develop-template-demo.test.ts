@@ -202,7 +202,7 @@ await test("CLV-315 two failed demo attempts block the run with demo-failed and 
   const stopped: ProtectedResult = {
     kind: "failed",
     operationId: "turn",
-    reason: "claude-turn-failed",
+    reason: "agent-turn-failed",
   };
   const result = await demoRun({ turns: [stopped, failedDemo], uploads: [] });
   assert.deepEqual(result.outcome, blocked);
@@ -211,12 +211,28 @@ await test("CLV-315 two failed demo attempts block the run with demo-failed and 
   assert.ok(!methods.includes("merge") && !methods.includes("attach-asset"));
   assert.ok(
     (requests.at(-2)?.payload ?? "").endsWith(
-      "The earlier demo attempt failed:\nThe demo turn ended claude-turn-failed.",
+      "The earlier demo attempt failed:\nThe demo turn ended agent-turn-failed.",
     ),
   );
   const label = requests.at(-1);
   assert.ok(label !== undefined && label.method === "label");
   assert.ok(label.payload.includes("cloving: blocked"));
+});
+
+await test("G2 a stored demo failure that still has the reason claude-turn-failed keeps that name in the report", async () => {
+  const stopped: ProtectedResult = {
+    kind: "failed",
+    operationId: "turn",
+    reason: "claude-turn-failed",
+  };
+  const result = await demoRun({ turns: [stopped, failedDemo], uploads: [] });
+  assert.ok(
+    effectRequests(result.requests)
+      .map((request) => request.payload)
+      .some((payload) =>
+        payload.includes("The demo turn ended claude-turn-failed."),
+      ),
+  );
 });
 
 await test("CLV-315 a failed upload gets one more upload of the same video", async () => {

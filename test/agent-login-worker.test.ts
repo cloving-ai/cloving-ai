@@ -103,10 +103,10 @@ console.log(JSON.stringify({ type: "result", subtype: "error_during_execution", 
 process.exit(1);
 `;
 
-await test("G2 another failure of a Claude turn keeps the reason claude-turn-failed", async () => {
+await test("G2 another failure of a Claude turn fails with agent-turn-failed and no login", async () => {
   const report = await failedReport("claude", claudeFailure);
   assert.deepEqual(
     [report.reason, report.result["login"]],
-    ["claude-turn-failed", undefined],
+    ["agent-turn-failed", undefined],
   );
 });

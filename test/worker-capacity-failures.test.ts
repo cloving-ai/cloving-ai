@@ -66,7 +66,7 @@ await test("CLV-127 a missing retry result fails once and leaves unknown totals 
     });
     await worker.deliver(intent(), signal);
     await until(() => scene.reports.length === 1);
-    assert.equal(scene.reports[0]?.reason, "claude-turn-failed");
+    assert.equal(scene.reports[0]?.reason, "agent-turn-failed");
     assert.equal(scene.turns().length, 2);
     const result = resultOf(scene.reports[0].result);
     assert.equal(result["costUsd"], null);

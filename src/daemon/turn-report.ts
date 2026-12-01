@@ -175,21 +175,16 @@ export async function turnOutcome(
     return stoppedOutcome(running.stopping, endedAt);
   return failedOutcome(end, {
     ...report,
-    worker: running.harness.worker,
     endedAt,
   });
 }
 
 function failedReason(
   end: TurnEnd,
-  report: { readonly reason?: string; readonly worker: string },
+  report: { readonly reason?: string },
 ): string {
   if (end.result?.login !== undefined) return "agent-login-required";
-  return (
-    end.reason ??
-    report.reason ??
-    (report.worker === "claude" ? "claude-turn-failed" : "agent-turn-failed")
-  );
+  return end.reason ?? report.reason ?? "agent-turn-failed";
 }
 
 function failedOutcome(
@@ -197,7 +192,6 @@ function failedOutcome(
   report: {
     readonly text?: string;
     readonly reason?: string;
-    readonly worker: string;
     readonly endedAt: string;
   },
 ): Recorded {
