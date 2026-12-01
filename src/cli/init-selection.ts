@@ -113,7 +113,21 @@ export async function chooseHarness(
   }
   const entry = entries[number - 1];
   if (entry === undefined) throw new Error("harness-not-selected");
-  return probedEntry(entry, context);
+  return probedSelection(entry, context);
+}
+
+async function probedSelection(
+  entry: HarnessEntry,
+  context: SelectionContext,
+): Promise<HarnessEntry> {
+  try {
+    return await probedEntry(entry, context);
+  } catch (error) {
+    if (error instanceof AmbiguousHarness) throw error;
+    if (error instanceof Error)
+      throw new HarnessRefusal(error.message, entry.path);
+    throw error;
+  }
 }
 
 async function availableHarnesses(
