@@ -59,7 +59,7 @@ await test("G2 the cause is bounded and drops terminal escape sequences", () => 
   const cause = login?.cause ?? "";
   assert.ok(cause.startsWith("Press any key to sign in..."));
   assert.equal(cause.includes("\u001b"), false);
-  assert.ok(cause.length <= 400);
+  assert.ok(cause.length <= 600);
 });
 
 await test("G2 a login without anything on stderr has no cause", () => {
@@ -103,5 +103,22 @@ await test("G2 status text prints the cause above the fix line", () => {
   assert.match(
     text,
     /Report: cursor-agent ended with the code 1\n {2}Cause: Press any key to sign in\.\.\.\n {2}Fix: log in to cursor-agent \(cursor-agent login\), then continue/,
+  );
+});
+
+await test("G2 a login failure that the agent already explains in its report has no cause", async () => {
+  const result = await ended("codex", {
+    stderr:
+      "ERROR codex_api::endpoint::responses_websocket: failed to connect\n",
+    exitCode: 1,
+  });
+  assert.equal(result.login, undefined);
+  assert.equal(
+    loginFailure("codex", {
+      exitCode: 1,
+      text: "unexpected status 401 Unauthorized: Missing bearer or basic authentication",
+      stderr: "ERROR websocket noise",
+    })?.cause,
+    undefined,
   );
 });

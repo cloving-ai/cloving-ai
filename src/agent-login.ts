@@ -33,6 +33,7 @@ export type LoginCheck =
 interface AgentDefinition extends AgentLogin {
   readonly failed: (evidence: LoginEvidence) => boolean;
   readonly check: LoginCheck;
+  readonly stderrCause?: true;
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -96,6 +97,7 @@ const definitions: Readonly<Record<string, AgentDefinition>> = {
     },
   },
   "cursor-agent": {
+    stderrCause: true,
     agent: "cursor-agent",
     how: "cursor-agent login",
     failed: (evidence) =>
@@ -114,6 +116,7 @@ const definitions: Readonly<Record<string, AgentDefinition>> = {
     },
   },
   gemini: {
+    stderrCause: true,
     agent: "gemini",
     how: "start gemini once and choose Sign in with Google, or set GEMINI_API_KEY",
     failed: (evidence) => evidence.exitCode === 41,
@@ -127,6 +130,7 @@ const definitions: Readonly<Record<string, AgentDefinition>> = {
     check: { unchecked: "pi checks a login only for a named provider" },
   },
   omp: {
+    stderrCause: true,
     agent: "omp",
     how: "start omp and use /login, or set a provider API key variable such as ANTHROPIC_API_KEY",
     failed: (evidence) =>
@@ -150,7 +154,7 @@ export function agentLogin(worker: string): AgentLogin | undefined {
     : { agent: definition.agent, how: definition.how };
 }
 
-const causeLimit = 400;
+const causeLimit = 600;
 
 function causeOf(stderr: string): { readonly cause?: string } {
   const lines = stripVTControlCharacters(stderr)
@@ -173,7 +177,7 @@ export function loginFailure(
   return {
     agent: definition.agent,
     how: definition.how,
-    ...causeOf(evidence.stderr),
+    ...(definition.stderrCause === true ? causeOf(evidence.stderr) : {}),
   };
 }
 
