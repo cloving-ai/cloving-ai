@@ -14,7 +14,7 @@ import {
 import { removeTemporaryDirectories } from "./authority-store-fixture.ts";
 
 async function refusal(
-  world: World,
+  world: World & { readonly code?: number | undefined },
   latest: number,
 ): Promise<{
   readonly refusal: unknown;
@@ -32,7 +32,7 @@ async function refusal(
       reconciler: watch.reconciler,
       database: counted(database, watch.connections),
       actorId: "authority",
-      stateVersion: 1,
+      stateVersion: "code" in world ? world.code : 1,
     });
     return { refusal: refused, calls: watch.calls };
   } finally {
@@ -107,6 +107,33 @@ await test("CLV-338 a stored actor with a compatible state version is compared b
   await assert.rejects(
     refusal({ ...stored, states: new Error("disk I/O error") }, 0),
     /disk I\/O error/,
+  );
+});
+
+await test("CLV-338 an actor class that declares no state version is checked as version 1", async () => {
+  assert.deepEqual(
+    (
+      await refusal(
+        { instances: { authority: summary(2) }, code: undefined },
+        0,
+      )
+    ).refusal,
+    {
+      kind: "refused",
+      reason: "incompatible-state-version",
+      detail: "stored state version 2 is newer than code version 1",
+    },
+  );
+  assert.deepEqual(
+    await refusal(
+      {
+        instances: { authority: summary(1) },
+        states: { authority: { sequence: 0 } },
+        code: undefined,
+      },
+      0,
+    ),
+    { refusal: undefined, calls: ["instancesFor", "statesFor"] },
   );
 });
 

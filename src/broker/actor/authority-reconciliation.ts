@@ -176,9 +176,10 @@ export async function storedActorRefusal(check: {
   readonly reconciler: Reconciler;
   readonly database: Pick<Database, "connection">;
   readonly actorId: string;
-  readonly stateVersion: number;
+  readonly stateVersion: number | undefined;
 }): Promise<Refusal | undefined> {
-  const { reconciler, database, actorId, stateVersion } = check;
+  const { reconciler, database, actorId } = check;
+  const stateVersion = check.stateVersion ?? 1;
   const query = {
     actorType,
     actorIds: [actorId],

@@ -296,7 +296,7 @@ function reconciledChecks(parts: {
   readonly ClovingAuthority: AuthorityActorClass;
 }): Pick<AuthorityRuntime, "storedActorRefusal" | "condition"> {
   const { reconciler, database, watchdog } = parts;
-  const stateVersion = parts.ClovingAuthority.stateVersion ?? 1;
+  const { stateVersion } = parts.ClovingAuthority;
   return {
     storedActorRefusal: (actorId) =>
       storedActorRefusal({ reconciler, database, actorId, stateVersion }),
