@@ -6,6 +6,7 @@ import {
   validPiToolResult,
   piMessageFailure,
   piWorkEvents,
+  piResponded,
   piSettlement,
   type PiProtocol,
 } from "./pi-records.ts";
@@ -165,7 +166,7 @@ function settlement(event: Fields, state: State): void {
 function received(event: Fields, state: State): readonly string[] {
   if (state.failure !== undefined) return [];
   if (event["type"] === "session") return session(event, state);
-  if (event["type"] === "response") return [];
+  if (event["type"] === "response") return piResponded(event, state);
   state.failure = activityFailure(event, state);
   if (state.failure !== undefined) return [];
   if (event["type"] === "agent_start") state.invocationStarted = true;

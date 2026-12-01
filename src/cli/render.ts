@@ -16,6 +16,7 @@ import {
   scheduleLines,
 } from "./schedule-render.ts";
 import { show, oneLine, visible } from "./terminal-text.ts";
+import { loginFix, loginOf } from "../agent-login.ts";
 import { clientProgram } from "./runtime-directory.ts";
 import { localOfferSuffix } from "./watch-render.ts";
 import { decisionCommand, isDecisionCommand } from "./decision-command.ts";
@@ -189,7 +190,20 @@ function labelled(label: string, value: unknown): readonly string[] {
   return typeof value === "string" ? [`  ${label}: ${visible(value)}`] : [];
 }
 
-function workerLines(value: unknown): readonly string[] {
+function loginLines(turn: unknown, runId: unknown): readonly string[] {
+  const login = loginOf(part(turn, "login"));
+  if (login === undefined) return [];
+  const fix = loginFix(login, {
+    client: clientProgram(),
+    ...(typeof runId === "string" ? { runId } : {}),
+  });
+  return [
+    ...(login.cause === undefined ? [] : [`  Cause: ${oneLine(login.cause)}`]),
+    `  Fix: ${visible(fix)}`,
+  ];
+}
+
+function workerLines(value: unknown, runId: unknown): readonly string[] {
   return (Array.isArray(value) ? value : []).flatMap((turn: unknown) => [
     `Worker turn ${visible(part(turn, "operationId"))}: ${priceText(part(turn, "costUsd"), part(turn, "estimatedCostUsd"))}`,
     ...labelled("Harness", part(turn, "harness")),
@@ -198,6 +212,7 @@ function workerLines(value: unknown): readonly string[] {
     ...attemptTexts(part(turn, "attempts")).map((text) => `  ${oneLine(text)}`),
     ...modelLines(part(turn, "attempts")),
     ...labelled("Report", part(turn, "summary")),
+    ...loginLines(turn, runId),
   ]);
 }
 
@@ -250,7 +265,7 @@ export function runStatus(result: Fields): readonly string[] {
       (line) => line !== null,
     ),
     `Token usage${suffix}: ${usageText(part(run, "usage"))}`,
-    ...workerLines(part(run, "workerTurns")),
+    ...workerLines(part(run, "workerTurns"), part(run, "runId")),
     ...turnDetailsLines(part(run, "turnDetails")),
     ...turnWaitLines(part(run, "turnWaits")),
     ...noteLines(part(run, "notes")),
