@@ -45,6 +45,7 @@ export interface CommandEnvironment {
   readonly watchThemes?: WatchThemeSettings;
   readonly retentionDays?: number | null;
   readonly client?: string;
+  readonly repositoryClient?: string;
   readonly workingDirectory: string;
   readonly terminal: Terminal;
   readonly identifier: () => string;

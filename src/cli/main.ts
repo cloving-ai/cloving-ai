@@ -135,6 +135,9 @@ function serviceCommand(
     runtimeDirectory: runtimeDirectory(process.env, repository),
     ...watchSettings({ watchPr: context.watchPr, environment, repository }),
     client: clientCommand(process.env, { repository }),
+    ...(repository === undefined
+      ? {}
+      : { repositoryClient: clientCommand({}, { repository }) }),
     workingDirectory: process.cwd(),
     terminal,
     identifier: randomUUID,
