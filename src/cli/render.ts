@@ -16,6 +16,7 @@ import {
   scheduleLines,
 } from "./schedule-render.ts";
 import { show, oneLine, visible } from "./terminal-text.ts";
+import { signingLines } from "./commit-signing.ts";
 import { loginFix, loginOf } from "../agent-login.ts";
 import { clientProgram } from "./runtime-directory.ts";
 import { localOfferSuffix } from "./watch-render.ts";
@@ -238,7 +239,10 @@ function inputText(value: unknown): string {
     : text;
 }
 
-export function runStatus(result: Fields): readonly string[] {
+export function runStatus(
+  result: Fields,
+  client: string = clientProgram(),
+): readonly string[] {
   const run = result["run"];
   const reason = part(run, "reason");
   const recovery = part(run, "recovery");
@@ -253,6 +257,7 @@ export function runStatus(result: Fields): readonly string[] {
     ...ciLines(run),
     `Condition: ${show(part(run, "condition"))}`,
     `Reason: ${show(part(reason, "code"))}: ${show(part(reason, "detail"))}`,
+    ...signingLines(run, client),
     `Input: ${inputText(part(run, "input"))}`,
     `Revision: ${show(part(run, "revision"))}, latest sequence ${show(part(run, "latestSequence"))}`,
     `Latest at: ${show(part(run, "latestAt") ?? "none")}`,
@@ -350,7 +355,10 @@ function eventPage(result: Fields): readonly string[] {
   );
 }
 
-const renderers = new Map<string, (result: Fields) => readonly string[]>([
+const renderers = new Map<
+  string,
+  (result: Fields, client: string) => readonly string[]
+>([
   ["schedules", scheduleLines],
   ["schedule", scheduleLines],
   ["run-admitted", admitted],
@@ -371,8 +379,11 @@ const renderers = new Map<string, (result: Fields) => readonly string[]>([
   ["restart", restartLines],
 ]);
 
-export function rendered(result: Fields): string {
-  const lines = renderers.get(show(result["kind"]))?.(result) ?? [];
+export function rendered(
+  result: Fields,
+  client: string = clientProgram(),
+): string {
+  const lines = renderers.get(show(result["kind"]))?.(result, client) ?? [];
   return lines.map((line) => `${line}\n`).join("");
 }
 
