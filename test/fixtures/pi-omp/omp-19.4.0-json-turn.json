@@ -1,0 +1,228 @@
+[
+  {
+    "type": "session",
+    "version": 3,
+    "id": "01a232ec-8f1e-777d-9ce2-279ec52d82f4",
+    "timestamp": "2026-12-01T18:44:53.662Z",
+    "cwd": "/work"
+  },
+  {
+    "type": "advisor_cost_changed"
+  },
+  {
+    "type": "agent_start"
+  },
+  {
+    "type": "turn_start"
+  },
+  {
+    "type": "message_start",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "say hi"
+        }
+      ],
+      "attribution": "user",
+      "timestamp": 1796150693844
+    }
+  },
+  {
+    "type": "message_end",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "say hi"
+        }
+      ],
+      "attribution": "user",
+      "timestamp": 1796150693844
+    }
+  },
+  {
+    "type": "message_start",
+    "message": {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "hello from the fake provider"
+        }
+      ],
+      "api": "openai-completions",
+      "provider": "fake",
+      "model": "fake-1",
+      "usage": {
+        "input": 5,
+        "output": 5,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "totalTokens": 10,
+        "cost": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "total": 0
+        }
+      },
+      "stopReason": "stop",
+      "timestamp": 1796150693964,
+      "responseId": "chatcmpl-20"
+    }
+  },
+  {
+    "type": "message_update",
+    "assistantMessageEvent": {
+      "type": "text_start",
+      "contentIndex": 0
+    }
+  },
+  {
+    "type": "message_update",
+    "assistantMessageEvent": {
+      "type": "text_delta",
+      "contentIndex": 0,
+      "delta": "hello from "
+    }
+  },
+  {
+    "type": "message_update",
+    "assistantMessageEvent": {
+      "type": "text_delta",
+      "contentIndex": 0,
+      "delta": "the fake provider"
+    }
+  },
+  {
+    "type": "message_update",
+    "assistantMessageEvent": {
+      "type": "text_end",
+      "contentIndex": 0,
+      "content": "hello from the fake provider"
+    }
+  },
+  {
+    "type": "message_end",
+    "message": {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "hello from the fake provider"
+        }
+      ],
+      "api": "openai-completions",
+      "provider": "fake",
+      "model": "fake-1",
+      "usage": {
+        "input": 5,
+        "output": 5,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "totalTokens": 10,
+        "cost": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "total": 0
+        }
+      },
+      "stopReason": "stop",
+      "timestamp": 1796150693964,
+      "responseId": "chatcmpl-20",
+      "duration": 6.0014790000000175,
+      "ttft": 5.196363999999903,
+      "completedAt": 1796150693972
+    }
+  },
+  {
+    "type": "turn_end",
+    "message": {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "hello from the fake provider"
+        }
+      ],
+      "api": "openai-completions",
+      "provider": "fake",
+      "model": "fake-1",
+      "usage": {
+        "input": 5,
+        "output": 5,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "totalTokens": 10,
+        "cost": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "total": 0
+        }
+      },
+      "stopReason": "stop",
+      "timestamp": 1796150693964,
+      "responseId": "chatcmpl-20",
+      "duration": 6.0014790000000175,
+      "ttft": 5.196363999999903
+    },
+    "toolResults": []
+  },
+  {
+    "type": "agent_end",
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "say hi"
+          }
+        ],
+        "attribution": "user",
+        "timestamp": 1796150693844
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "hello from the fake provider"
+          }
+        ],
+        "api": "openai-completions",
+        "provider": "fake",
+        "model": "fake-1",
+        "usage": {
+          "input": 5,
+          "output": 5,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "totalTokens": 10,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "stopReason": "stop",
+        "timestamp": 1796150693964,
+        "responseId": "chatcmpl-20",
+        "duration": 6.0014790000000175,
+        "ttft": 5.196363999999903
+      }
+    ],
+    "isTerminal": true,
+    "yielded": true
+  }
+]
