@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
+import { initFix } from "../src/cli/init-command.ts";
 import { withDoctor } from "./doctor-fixture.ts";
 import { initCli } from "./init-fixture.ts";
 
@@ -172,3 +173,98 @@ await test("CLV-209 a custom OpenCode executable keeps the generic start form", 
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), ["run `cloving init-prompt`"]);
   }));
+
+function fixLine(stderr: string): string {
+  const lines = stderr.trimEnd().split("\n");
+  assert.equal(lines.length, 2, stderr);
+  return lines[1] ?? "";
+}
+
+await test("G2 init without a terminal names the agent option in a fix line", () =>
+  withDoctor((scene) => {
+    const result = initCli(scene, { arguments: ["--local"] });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /^harness-not-selected\n/);
+    assert.match(
+      fixLine(result.stderr),
+      /claude, codex, cursor-agent, gemini, grok or opencode.*: cloving init --local --harness claude$/,
+    );
+  }));
+
+await test("G2 init with a missing agent says to install it or name another", () =>
+  withDoctor((scene) => {
+    for (const [harness, name] of [
+      ["missing", "missing"],
+      ["shell:missing", "missing"],
+    ] as const) {
+      const result = initCli(scene, { arguments: ["--harness", harness] });
+      assert.equal(result.status, 2);
+      assert.match(result.stderr, /^harness-unusable: not-found\n/);
+      assert.equal(
+        fixLine(result.stderr),
+        `Install ${name} on the search path and log in, or name another agent: cloving init --harness <name or path>`,
+      );
+    }
+  }));
+
+await test("G2 init with an unusable agent version says what to check", () =>
+  withDoctor(async (scene) => {
+    const file = await scene.program(
+      "broken",
+      'console.log("Error: unavailable")',
+    );
+    const result = initCli(scene, {
+      arguments: ["--factory", "--harness", file],
+    });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /^harness-unusable: no-version\n/);
+    assert.equal(
+      fixLine(result.stderr),
+      `Install a version of ${file} that Cloving supports, or name another agent: cloving init --factory --harness <name or path>`,
+    );
+  }));
+
+await test("G2 init with an agent without a worker asks for a one-shot command", () =>
+  withDoctor(async (scene) => {
+    const file = await scene.program("amp", 'console.log("1.0")');
+    const result = initCli(scene, {
+      arguments: ["--local", "--harness", file],
+    });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /^harness-no-worker: amp\n/);
+    assert.equal(
+      fixLine(result.stderr),
+      "Run init in a terminal and enter the one-shot command as a JSON list, or name a built-in agent: cloving init --local --harness claude",
+    );
+  }));
+
+await test("G2 each init refusal code has a fix line", () => {
+  const options = {
+    program: "npx cloving@1.0.0",
+    harness: "codex",
+    path: undefined,
+  };
+  for (const message of [
+    "path-not-selected",
+    "harness-not-selected",
+    "harness-ambiguous",
+    "harness-no-worker: codex",
+    "harness-unusable: not-found",
+    "harness-unusable: unsupported-version",
+    "harness-unusable: probe-timeout",
+  ])
+    assert.match(
+      initFix(message, options) ?? "",
+      /: npx cloving@1\.0\.0 init /,
+      message,
+    );
+  assert.equal(
+    initFix("harness-ambiguous", options),
+    "Name the file path or the shell entry: npx cloving@1.0.0 init --harness shell:codex",
+  );
+  assert.equal(
+    initFix("harness-unusable: probe-timeout", options),
+    "Check that `codex --version` runs in this terminal, or name another agent: npx cloving@1.0.0 init --harness <name or path>",
+  );
+  assert.equal(initFix("local-preset-unavailable", options), undefined);
+});

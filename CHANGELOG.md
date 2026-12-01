@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- When `cloving init` refuses with `harness-not-selected`, `harness-unusable`, `harness-no-worker`, `harness-ambiguous` or `path-not-selected`, it now prints a second line with the fix and the command to run, for example `Name a coding agent on the search path (claude, codex, cursor-agent, gemini, grok or opencode) or a file path: npx cloving@1.11.0 init --harness claude`. Before, it printed only the code.
+
 ## 1.11.0 - 2026-11-30
 
 - omp (oh-my-pi) is a native harness. Select it with `harness.name` `omp`, a profile with `harness: "omp"` or `CLOVING_WORKER=omp`. It uses the Pi adapter for streamed results, usage, private sessions and recovery. Immediate steering (`cloving steer --now`) and resume after a daemon shutdown stay Pi-only; steer notes without `--now` reach the next omp turn. The default command is `omp --mode json --auto-approve`, and `CLOVING_OMP_COMMAND` replaces it. Discovery accepts omp 18 releases. A saved `omp` with `harness.turn` stays a text harness; to use native omp, run `cloving config unset harness.turn` and restart. ([#807](https://github.com/cloving-ai/cloving-ai/pull/807))
