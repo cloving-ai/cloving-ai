@@ -4,6 +4,7 @@ import { access, constants, stat } from "node:fs/promises";
 import { basename, delimiter, resolve } from "node:path";
 import {
   harnessDefinition,
+  harnessProbeReason,
   harnessVersion,
   harnessVersionReason,
   knownHarnesses,
@@ -130,7 +131,7 @@ function probeEntry(
   const definition = versionDefinition(entry, observed);
   const version = harnessVersion(output.stdout, definition.versionPattern);
   const reason =
-    output.reason ??
+    harnessProbeReason(output, definition.name) ??
     (version === null
       ? harnessVersionReason(output.stdout, definition.name)
       : null);
@@ -242,6 +243,7 @@ async function probeShell(
     {
       output: {
         stdout: stdout ?? "",
+        ...(output.stderr === undefined ? {} : { stderr: output.stderr }),
         reason: output.reason ?? (stdout === null ? "shell-protocol" : null),
       },
       harness: context.harness,

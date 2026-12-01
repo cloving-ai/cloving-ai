@@ -63,7 +63,11 @@ await test("CLV-209 init creates a private settings file and leaves project sett
     assert.equal(await readFile(project, "utf8"), text);
   }));
 
-for (const line of ["1.0.0", "grok 1.0.97 (945b2101f8a1)"])
+for (const line of [
+  "1.0.0",
+  "grok 1.0.97 (945b2101f8a1)",
+  "grok 1.0.89 (28be5bb1bf65) [stable]",
+])
   await test(`G2 init --local accepts the Grok CLI version line ${line}`, () =>
     withDoctor(async (scene) => {
       const file = await scene.program(
@@ -81,7 +85,14 @@ for (const line of ["1.0.0", "grok 1.0.97 (945b2101f8a1)"])
       });
     }));
 
-for (const line of ["grok version unknown", "grok 1.0.97 error"])
+for (const line of [
+  "grok version unknown",
+  "grok 1.0.97 error",
+  "grok 1.0.89 [stable]",
+  "grok 1.0.89 (28be5bb1bf65) [beta]",
+  "grok 1.0.89 (28be5bb1bf65) [stable] extra",
+  "grok 1.0.89 (28be5bb1bf65) []",
+])
   await test(`G2 init --local refuses the Grok version line ${line}`, () =>
     withDoctor(async (scene) => {
       const file = await scene.program(

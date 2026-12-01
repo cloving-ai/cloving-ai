@@ -5,7 +5,11 @@ import {
   shellBlock,
   shellProbeScript,
 } from "../agent-harness-shell.ts";
-import { harnessVersionReason } from "../agent-harness-versions.ts";
+import {
+  bunInstallLink,
+  harnessProbeReason,
+  harnessVersionReason,
+} from "../agent-harness-versions.ts";
 import type { DoctorObservation } from "../doctor-report.ts";
 import {
   harnessDefaults,
@@ -259,9 +263,10 @@ async function usableHarnessCommand(
     env: location.commandEnvironment,
     ...(directory === undefined ? {} : { directory }),
   });
+  const name = probeName(location, basename(path));
   return (
-    output.reason ??
-    harnessVersionReason(output.stdout, probeName(location, basename(path)))
+    harnessProbeReason(output, name) ??
+    harnessVersionReason(output.stdout, name)
   );
 }
 
@@ -321,12 +326,10 @@ async function usableShellHarness(
     env: location.commandEnvironment,
     ...(directory === undefined ? {} : { directory }),
   });
+  const name = probeName(selected, selected.worker);
   return (
-    output.reason ??
-    harnessVersionReason(
-      shellBlock(output.stdout, 0) ?? "",
-      probeName(selected, selected.worker),
-    )
+    harnessProbeReason(output, name) ??
+    harnessVersionReason(shellBlock(output.stdout, 0) ?? "", name)
   );
 }
 
@@ -384,6 +387,6 @@ export async function selectedHarnessObservation(
   const label = configured === undefined ? " (default)" : "";
   return {
     result: reason === null && effective.result === "ok" ? "ok" : "fail",
-    detail: `harness ${selected.worker}${label}; probe ${reason ?? "ok"}; ${effective.detail}`,
+    detail: `harness ${selected.worker}${label}; probe ${reason ?? "ok"}; ${effective.detail}${reason === "bun-not-found" ? `; install bun: ${bunInstallLink}, then rerun doctor` : ""}`,
   };
 }
