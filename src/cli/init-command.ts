@@ -1,3 +1,4 @@
+import { basename } from "node:path";
 import { createInterface } from "node:readline/promises";
 import {
   harnessStartRequest,
@@ -7,8 +8,13 @@ import { isTurnCommand, nativeHarness } from "../harness-defaults.ts";
 import type { HarnessEntry, HarnessPurpose } from "./harness-probes.ts";
 import type { ProbeRunner } from "./probe-command.ts";
 import { changeConfigFile } from "./config-file.ts";
-import { chooseHarness, selectedHarness } from "./init-selection.ts";
+import {
+  chooseHarness,
+  HarnessRefusal,
+  selectedHarness,
+} from "./init-selection.ts";
 import { privateSettingsPath, projectSettings } from "./project-settings.ts";
+import { clientProgram } from "./runtime-directory.ts";
 
 export async function chooseInitPath(context: {
   readonly question: (text: string) => Promise<string>;
@@ -70,11 +76,89 @@ export async function initCommand(context: {
     );
     return 1;
   } catch (error) {
-    process.stderr.write(
-      (error instanceof Error ? error.message : "init-failed") + "\n",
-    );
+    writeRefusal(error, context);
     return 2;
   }
+}
+
+function writeRefusal(
+  error: unknown,
+  context: {
+    readonly harness: string | undefined;
+    readonly path: "local" | "factory" | undefined;
+  },
+): void {
+  const message = error instanceof Error ? error.message : "init-failed";
+  const fix = initFix(message, {
+    program: clientProgram(),
+    harness: error instanceof HarnessRefusal ? error.harness : context.harness,
+    path: context.path,
+  });
+  process.stderr.write(message + "\n" + (fix === undefined ? "" : fix + "\n"));
+}
+
+const agentNames = "claude, codex, cursor-agent, gemini, grok or opencode";
+
+interface FixContext {
+  readonly program: string;
+  readonly init: string;
+  readonly target: string;
+  readonly detail: string;
+}
+
+const initFixes: Readonly<Record<string, (fix: FixContext) => string>> = {
+  "path-not-selected": (fix) =>
+    `Select 1 or 2, or pass the path: ${fix.program} init --local`,
+  "harness-not-selected": (fix) =>
+    `Name a coding agent on the search path (${agentNames}) or a file path: ${fix.init} --harness claude`,
+  "harness-ambiguous": (fix) =>
+    `Name one file path, or shell:${fix.target} for your shell function or alias: ${fix.init} --harness <file path>`,
+  "harness-no-worker": (fix) =>
+    `Run init in a terminal and enter the one-shot command as a JSON list, or name a built-in agent: ${fix.program} init --local --harness claude`,
+  "harness-unusable": (fix) =>
+    `${unusableStep(fix.detail, fix.target)}, or name another agent: ${fix.init} --harness <name or path>`,
+};
+
+const supportedVersions: Readonly<Record<string, string>> = {
+  omp: "an omp 18 release",
+  pi: "pi 1.5.2",
+};
+
+function supportedVersion(target: string): string {
+  const name = basename(target);
+  return Object.hasOwn(supportedVersions, name)
+    ? (supportedVersions[name] ?? name)
+    : `a version of ${target} that Cloving supports`;
+}
+
+function unusableStep(reason: string, target: string): string {
+  if (reason === "not-found")
+    return `Install ${target} on the search path and log in`;
+  if (reason === "no-version" || reason === "unsupported-version")
+    return `Install ${supportedVersion(target)}`;
+  return `Check that \`${target} --version\` runs in this terminal`;
+}
+
+export function initFix(
+  message: string,
+  input: {
+    readonly program: string;
+    readonly harness: string | undefined;
+    readonly path: "local" | "factory" | undefined;
+  },
+): string | undefined {
+  const separator = message.indexOf(": ");
+  const code = separator === -1 ? message : message.slice(0, separator);
+  const fix = Object.hasOwn(initFixes, code) ? initFixes[code] : undefined;
+  return fix?.({
+    program: input.program,
+    init:
+      input.path === undefined
+        ? `${input.program} init`
+        : `${input.program} init --${input.path}`,
+    target: (input.harness ?? "<name>").replace(/^shell:/, ""),
+    detail: separator === -1 ? "" : message.slice(separator + 2),
+  });
 }
 
 const turnPrompt =

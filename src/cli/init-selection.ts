@@ -14,6 +14,14 @@ interface SelectionContext {
   readonly purpose: HarnessPurpose;
 }
 
+export class HarnessRefusal extends Error {
+  readonly harness: string;
+  constructor(message: string, harness: string) {
+    super(message);
+    this.harness = harness;
+  }
+}
+
 export async function selectedHarness(
   target: string,
   context: SelectionContext,
@@ -59,7 +67,13 @@ export async function chooseHarness(
   const number = answer === "" ? 1 : Number(answer);
   if (number === other) {
     const target = await context.question("Agent harness name or file path: ");
-    return selectedHarness(target, context);
+    try {
+      return await selectedHarness(target, context);
+    } catch (error) {
+      if (error instanceof Error)
+        throw new HarnessRefusal(error.message, target);
+      throw error;
+    }
   }
   const entry = entries[number - 1];
   if (entry === undefined) throw new Error("harness-not-selected");

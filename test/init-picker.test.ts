@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { chooseHarness } from "../src/cli/init-selection.ts";
+import { chooseHarness, HarnessRefusal } from "../src/cli/init-selection.ts";
 import { createProbeRunner } from "../src/cli/probe-command.ts";
 import { withDoctor } from "./doctor-fixture.ts";
 
@@ -72,6 +72,28 @@ await test("CLV-209 Other refuses an unusable path", () =>
         question: () => Promise.resolve(answers.shift() ?? ""),
       }),
       /harness-unusable/,
+    );
+  }));
+
+await test("G2 Other keeps the entered name on its refusal for the fix line", () =>
+  withDoctor(async (scene) => {
+    const file = await scene.program(
+      "broken",
+      'console.log("Error: unavailable")',
+    );
+    const answers = ["3", file];
+    await assert.rejects(
+      chooseHarness({
+        purpose: "factory-setup",
+        environment: scene.environment,
+        probe,
+        current: undefined,
+        question: () => Promise.resolve(answers.shift() ?? ""),
+      }),
+      (error: unknown) =>
+        error instanceof HarnessRefusal &&
+        error.message === "harness-unusable: no-version" &&
+        error.harness === file,
     );
   }));
 
