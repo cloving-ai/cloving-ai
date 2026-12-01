@@ -62,3 +62,35 @@ await test("CLV-209 init creates a private settings file and leaves project sett
     assert.equal((await stat(path)).mode & 0o777, 0o600);
     assert.equal(await readFile(project, "utf8"), text);
   }));
+
+for (const line of ["1.0.0", "grok 1.0.97 (945b2101f8a1)"])
+  await test(`G2 init --local accepts the Grok CLI version line ${line}`, () =>
+    withDoctor(async (scene) => {
+      const file = await scene.program(
+        "grok",
+        `console.log(${JSON.stringify(line)})`,
+      );
+      const result = initCli(scene, {
+        arguments: ["--local", "--harness", file],
+      });
+      assert.equal(result.status, 0, result.stderr);
+      const path = privateSettingsPath(scene.environment, scene.repository);
+      assert.deepEqual(JSON.parse(await readFile(path, "utf8")), {
+        version: 1,
+        harness: { name: "grok", kind: "file", path: file },
+      });
+    }));
+
+for (const line of ["grok version unknown", "grok 1.0.97 error"])
+  await test(`G2 init --local refuses the Grok version line ${line}`, () =>
+    withDoctor(async (scene) => {
+      const file = await scene.program(
+        "grok",
+        `console.log(${JSON.stringify(line)})`,
+      );
+      const result = initCli(scene, {
+        arguments: ["--local", "--harness", file],
+      });
+      assert.equal(result.status, 2);
+      assert.match(result.stderr, /harness-unusable: no-version/);
+    }));

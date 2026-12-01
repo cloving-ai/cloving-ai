@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `cloving init` and `cloving doctor` now accept the version line of current Grok CLI releases, such as `grok 1.0.97 (945b2101f8a1)`. Before, such a Grok CLI was refused with `harness-unusable: no-version`, so Grok could not be selected.
 - When `cloving init` refuses with `harness-not-selected`, `harness-unusable`, `harness-no-worker`, `harness-ambiguous` or `path-not-selected`, it now prints a second line with the fix and the command to run, for example `Name a coding agent on the search path (claude, codex, cursor-agent, gemini, grok or opencode) or a file path: npx cloving@1.11.0 init --harness claude`. Before, it printed only the code.
 
 ## 1.11.0 - 2026-11-30
