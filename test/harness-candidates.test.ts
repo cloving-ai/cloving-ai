@@ -166,3 +166,58 @@ await test("G2 the --harness pick quotes spaces and shell metacharacters literal
   assert.equal(quoteHarnessPick("/tmp/it's"), "'/tmp/it'\\''s'");
   assert.equal(quoteHarnessPick("<file path>"), "<file path>");
 });
+
+await test("G2 a broken first match does not silently accept a shadowed file", () =>
+  withDoctor(async (scene) => {
+    const firstDir = join(scene.root, "first");
+    const secondDir = join(scene.root, "second");
+    const first = join(firstDir, "claude");
+    const second = join(secondDir, "claude");
+    const marker = join(scene.root, "shadow-ran");
+    await mkdir(firstDir);
+    await mkdir(secondDir);
+    await writeFile(
+      first,
+      `#!${process.execPath}\nconsole.log("Error: unavailable");\n`,
+    );
+    await chmod(first, 0o755);
+    await writeFile(
+      second,
+      `#!${process.execPath}
+import { writeFileSync } from "node:fs";
+writeFileSync(${JSON.stringify(marker)}, "ran");
+if (process.argv[2] === "--version") console.log("2.1.1 (Claude Code)");
+`,
+    );
+    await chmod(second, 0o755);
+    await rm(join(scene.root, "bin", "claude"));
+    const environment = {
+      PATH: [firstDir, secondDir, join(scene.root, "bin")].join(":"),
+    };
+    const ambiguous = initCli(scene, {
+      arguments: ["--local", "--harness", "claude"],
+      environment,
+    });
+    assert.equal(ambiguous.status, 2, ambiguous.stderr);
+    await assert.rejects(readFile(marker), { code: "ENOENT" });
+    assert.ok(
+      ambiguous.stderr.includes(`${first}  (binary)`),
+      ambiguous.stderr,
+    );
+    assert.ok(
+      ambiguous.stderr.includes(`${second}  (binary)`),
+      ambiguous.stderr,
+    );
+    const selected = initCli(scene, {
+      arguments: ["--local", "--harness", second],
+      environment,
+    });
+    assert.equal(selected.status, 0, selected.stderr);
+    assert.equal(await readFile(marker, "utf8"), "ran");
+    const refused = initCli(scene, {
+      arguments: ["--local", "--harness", first],
+      environment,
+    });
+    assert.equal(refused.status, 2, refused.stderr);
+    assert.match(refused.stderr, /harness-unusable/);
+  }));

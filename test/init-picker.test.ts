@@ -205,3 +205,55 @@ await test("G2 Other keeps the candidate list when the typed name is ambiguous",
         error.candidates.some((candidate) => candidate.path === second),
     );
   }));
+
+await test("G2 the picker probes a shadowed file before accepting it", () =>
+  withDoctor(async (scene) => {
+    const secondDir = join(scene.root, "alt");
+    await mkdir(secondDir);
+    const second = join(secondDir, "claude");
+    await writeFile(
+      second,
+      `#!${process.execPath}\nif (process.argv[2] === "--version") console.log("2.1.1 (Claude Code)");\n`,
+    );
+    await chmod(second, 0o755);
+    const selected = await chooseHarness({
+      purpose: "factory-setup",
+      environment: {
+        ...scene.environment,
+        PATH: [scene.environment["PATH"], secondDir].filter(Boolean).join(":"),
+      },
+      probe,
+      current: undefined,
+      question: () => Promise.resolve("2"),
+    });
+    assert.equal(selected.path, second);
+    assert.equal(selected.working, true);
+    assert.equal(selected.version, "2.1.1 (Claude Code)");
+  }));
+
+await test("G2 the picker refuses a shadowed file that fails its probe", () =>
+  withDoctor(async (scene) => {
+    const secondDir = join(scene.root, "alt");
+    await mkdir(secondDir);
+    const second = join(secondDir, "claude");
+    await writeFile(
+      second,
+      `#!${process.execPath}\nconsole.log("Error: unavailable");\n`,
+    );
+    await chmod(second, 0o755);
+    await assert.rejects(
+      chooseHarness({
+        purpose: "factory-setup",
+        environment: {
+          ...scene.environment,
+          PATH: [scene.environment["PATH"], secondDir]
+            .filter(Boolean)
+            .join(":"),
+        },
+        probe,
+        current: undefined,
+        question: () => Promise.resolve("2"),
+      }),
+      /harness-unusable/,
+    );
+  }));

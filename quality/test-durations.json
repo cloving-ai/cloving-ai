@@ -489,7 +489,7 @@
   "test/handoff-sdk.test.ts": 61.8,
   "test/handoff-step.test.ts": 0.2,
   "test/handoff-worker.test.ts": 2.5,
-  "test/harness-candidates.test.ts": 5,
+  "test/harness-candidates.test.ts": 8,
   "test/harness-detached.test.ts": 9,
   "test/harness-processes.test.ts": 0.2,
   "test/harness-start.test.ts": 0.2,

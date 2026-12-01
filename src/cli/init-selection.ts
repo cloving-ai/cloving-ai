@@ -46,21 +46,38 @@ export async function selectedHarness(
     harness: context.current,
     purpose: context.purpose,
   });
-  const entries = discovery.entries.filter(
-    (entry) =>
-      (!shell || entry.kind === "shell") &&
-      (entry.working || entry.reason === unprobedReason),
+  const listed = discovery.entries.filter(
+    (entry) => !shell || entry.kind === "shell",
   );
-  if (entries.length > 1)
+  const files = listed.filter((entry) => entry.kind === "file");
+  const entries = listed.filter(
+    (entry) => entry.working || entry.reason === unprobedReason,
+  );
+  const ambiguous =
+    files.length > 1
+      ? [
+          ...files,
+          ...listed.filter((entry) => entry.kind === "shell" && entry.working),
+        ]
+      : entries;
+  if (ambiguous.length > 1)
     throw new AmbiguousHarness(
-      await Promise.all(entries.map(describeCandidate)),
+      await Promise.all(ambiguous.map(describeCandidate)),
     );
   const entry = entries[0];
   if (entry === undefined)
     throw new Error(
-      `harness-unusable: ${discovery.entries.find((candidate) => !shell || candidate.kind === "shell")?.reason ?? "not-found"}`,
+      `harness-unusable: ${listed.find((candidate) => candidate.reason !== unprobedReason)?.reason ?? "not-found"}`,
     );
-  return initEntry(entry);
+  return probedEntry(entry, context);
+}
+
+async function probedEntry(
+  entry: HarnessEntry,
+  context: SelectionContext,
+): Promise<HarnessEntry> {
+  if (entry.reason !== unprobedReason) return initEntry(entry);
+  return selectedHarness(entry.path, context);
 }
 
 export async function chooseHarness(
@@ -96,7 +113,7 @@ export async function chooseHarness(
   }
   const entry = entries[number - 1];
   if (entry === undefined) throw new Error("harness-not-selected");
-  return entry;
+  return probedEntry(entry, context);
 }
 
 async function availableHarnesses(
