@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `cloving init`, `cloving doctor` and the worker now accept the version line of current Grok CLI releases, such as `grok 1.0.97 (945b2101f8a1)`. Before, such a Grok CLI was refused with `harness-unusable: no-version`, so Grok could not be selected.
+
 ## 1.11.0 - 2026-11-30
 
 - omp (oh-my-pi) is a native harness. Select it with `harness.name` `omp`, a profile with `harness: "omp"` or `CLOVING_WORKER=omp`. It uses the Pi adapter for streamed results, usage, private sessions and recovery. Immediate steering (`cloving steer --now`) and resume after a daemon shutdown stay Pi-only; steer notes without `--now` reach the next omp turn. The default command is `omp --mode json --auto-approve`, and `CLOVING_OMP_COMMAND` replaces it. Discovery accepts omp 18 releases. A saved `omp` with `harness.turn` stays a text harness; to use native omp, run `cloving config unset harness.turn` and restart. ([#807](https://github.com/cloving-ai/cloving-ai/pull/807))

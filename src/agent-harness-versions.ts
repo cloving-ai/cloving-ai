@@ -31,7 +31,7 @@ export const knownHarnesses: readonly KnownHarness[] = [
   {
     name: "grok",
     versionOption: "--version",
-    versionPattern: `^${semanticVersion}$`,
+    versionPattern: `^(?:grok )?${semanticVersion}(?: \\([0-9a-f]+\\))?$`,
   },
   {
     name: "cursor-agent",
