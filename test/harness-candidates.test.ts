@@ -65,6 +65,7 @@ await test("G2 harness-ambiguous lists cmux shim and real binary paths and the -
       path: cmuxShim,
       role: "shim",
       pick: cmuxShim,
+      failure: null,
     },
     {
       name: "claude",
@@ -72,6 +73,7 @@ await test("G2 harness-ambiguous lists cmux shim and real binary paths and the -
       path: realBinary,
       role: "binary",
       pick: realBinary,
+      failure: null,
     },
   ];
   assert.equal(
@@ -200,14 +202,11 @@ if (process.argv[2] === "--version") console.log("2.1.1 (Claude Code)");
     });
     assert.equal(ambiguous.status, 2, ambiguous.stderr);
     await assert.rejects(readFile(marker), { code: "ENOENT" });
-    assert.ok(
-      ambiguous.stderr.includes(`${first}  (binary)`),
-      ambiguous.stderr,
-    );
-    assert.ok(
-      ambiguous.stderr.includes(`${second}  (binary)`),
-      ambiguous.stderr,
-    );
+    const { stderr } = ambiguous;
+    assert.ok(stderr.includes(`${first}  (binary, failed: `), stderr);
+    assert.ok(stderr.includes(`${second}  (binary)`), stderr);
+    assert.ok(stderr.includes(`--harness ${second}`), stderr);
+    assert.ok(!stderr.includes(`--harness ${first}`), stderr);
     const selected = initCli(scene, {
       arguments: ["--local", "--harness", second],
       environment,
@@ -221,3 +220,26 @@ if (process.argv[2] === "--version") console.log("2.1.1 (Claude Code)");
     assert.equal(refused.status, 2, refused.stderr);
     assert.match(refused.stderr, /harness-unusable/);
   }));
+
+await test("G2 the suggested pick skips a candidate whose probe failed", () => {
+  const broken: HarnessCandidate = {
+    name: "claude",
+    kind: "file",
+    path: "/Users/example/first/claude",
+    role: "binary",
+    pick: "/Users/example/first/claude",
+    failure: "no-version",
+  };
+  const unprobed: HarnessCandidate = {
+    ...broken,
+    path: "/Users/example/second/claude",
+    pick: "/Users/example/second/claude",
+    failure: null,
+  };
+  assert.equal(preferredHarnessPick([broken, unprobed]), unprobed.pick);
+  assert.equal(preferredHarnessPick([broken]), broken.pick);
+  assert.equal(
+    formatAmbiguousCandidates([broken]),
+    "  /Users/example/first/claude  (binary, failed: no-version)",
+  );
+});

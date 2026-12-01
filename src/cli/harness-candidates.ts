@@ -1,5 +1,5 @@
 import { open } from "node:fs/promises";
-import type { HarnessEntry } from "./harness-probes.ts";
+import { unprobedReason, type HarnessEntry } from "./harness-probes.ts";
 
 export type CandidateRole = "shim" | "binary" | "shell-function-or-alias";
 
@@ -9,6 +9,7 @@ export interface HarnessCandidate {
   readonly path: string;
   readonly role: CandidateRole;
   readonly pick: string;
+  readonly failure: string | null;
 }
 
 const roleLabels: Readonly<Record<CandidateRole, string>> = {
@@ -30,6 +31,7 @@ export async function describeCandidate(
       path: entry.path,
       role: "shell-function-or-alias",
       pick: `shell:${entry.name}`,
+      failure: null,
     };
   return {
     name: entry.name,
@@ -37,6 +39,7 @@ export async function describeCandidate(
     path: entry.path,
     role: (await fileIsShim(entry.path)) ? "shim" : "binary",
     pick: entry.path,
+    failure: failureOf(entry),
   };
 }
 
@@ -47,7 +50,9 @@ export function formatAmbiguousCandidates(
     .map((candidate) => {
       const shown =
         candidate.kind === "shell" ? candidate.pick : candidate.path;
-      return `  ${shown}  (${roleLabels[candidate.role]})`;
+      const note =
+        candidate.failure === null ? "" : `, failed: ${candidate.failure}`;
+      return `  ${shown}  (${roleLabels[candidate.role]}${note})`;
     })
     .join("\n");
 }
@@ -55,11 +60,18 @@ export function formatAmbiguousCandidates(
 export function preferredHarnessPick(
   candidates: readonly HarnessCandidate[],
 ): string | undefined {
+  const usable = candidates.filter((candidate) => candidate.failure === null);
+  const pool = usable.length > 0 ? usable : candidates;
   return (
-    candidates.find((candidate) => candidate.role === "binary") ??
-    candidates.find((candidate) => candidate.kind === "file") ??
-    candidates[0]
+    pool.find((candidate) => candidate.role === "binary") ??
+    pool.find((candidate) => candidate.kind === "file") ??
+    pool[0]
   )?.pick;
+}
+
+function failureOf(entry: HarnessEntry): string | null {
+  if (entry.working || entry.reason === unprobedReason) return null;
+  return entry.reason ?? "unusable";
 }
 
 const safeHarnessPick = /^[A-Za-z0-9_./-]+$/;
