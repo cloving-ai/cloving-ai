@@ -216,6 +216,7 @@ async function probeShell(
     {
       output: {
         stdout: stdout ?? "",
+        ...(output.stderr === undefined ? {} : { stderr: output.stderr }),
         reason: output.reason ?? (stdout === null ? "shell-protocol" : null),
       },
       harness: context.harness,

@@ -326,12 +326,10 @@ async function usableShellHarness(
     env: location.commandEnvironment,
     ...(directory === undefined ? {} : { directory }),
   });
+  const name = probeName(selected, selected.worker);
   return (
-    output.reason ??
-    harnessVersionReason(
-      shellBlock(output.stdout, 0) ?? "",
-      probeName(selected, selected.worker),
-    )
+    harnessProbeReason(output, name) ??
+    harnessVersionReason(shellBlock(output.stdout, 0) ?? "", name)
   );
 }
 

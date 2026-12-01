@@ -11,6 +11,9 @@ import { piStream } from "../src/daemon/pi-stream.ts";
 import { resultOf } from "./claude-worker-fixture.ts";
 import { check, withDoctor } from "./doctor-fixture.ts";
 import { initCli } from "./init-fixture.ts";
+import { withHarnesses } from "./agent-harness-fixture.ts";
+import { discoverHarnesses } from "../src/agent-harnesses.ts";
+import { initFix } from "../src/cli/init-command.ts";
 
 await test("omp names an unqualified release as unsupported, and anything else as no-version", () => {
   assert.equal(harnessVersionReason("omp/19.4.0\n", "omp"), null);
@@ -157,3 +160,27 @@ await test("a failing omp that does not name bun keeps probe-exit", () =>
     assert.match(initialized.stderr, /^harness-unusable: probe-exit$/m);
     assert.doesNotMatch(initialized.stderr, /bun/);
   }));
+
+await test("discovery keeps bun-not-found when the login shell retries the omp file", () =>
+  withHarnesses(async (scene) => {
+    await scene.file(
+      "omp",
+      `echo "/usr/bin/env: 'bun': No such file or directory" >&2; exit 127`,
+    );
+    const result = await discoverHarnesses(scene.options);
+    assert.equal(result.shellReason, null);
+    assert.equal(result.entries[0]?.name, "omp");
+    assert.equal(result.entries[0].reason, "bun-not-found");
+  }));
+
+await test("the missing-bun fix line quotes a path with spaces", () => {
+  const fix = initFix("harness-unusable: bun-not-found", {
+    program: "npx cloving",
+    harness: "/opt/My Tools/omp",
+    path: "local",
+  });
+  assert.equal(
+    fix,
+    "Install bun: https://bun.com/docs/installation (omp needs bun 1.4.4 or newer), then rerun: npx cloving init --local --harness '/opt/My Tools/omp'",
+  );
+});

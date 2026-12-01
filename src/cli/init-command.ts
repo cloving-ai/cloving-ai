@@ -15,7 +15,7 @@ import {
   selectedHarness,
 } from "./init-selection.ts";
 import { privateSettingsPath, projectSettings } from "./project-settings.ts";
-import { clientProgram } from "./runtime-directory.ts";
+import { clientProgram, shellArgument } from "./runtime-directory.ts";
 
 export async function chooseInitPath(context: {
   readonly question: (text: string) => Promise<string>;
@@ -118,7 +118,7 @@ const initFixes: Readonly<Record<string, (fix: FixContext) => string>> = {
     `Run init in a terminal and enter the one-shot command as a JSON list, or name a built-in agent: ${fix.program} init --local --harness claude`,
   "harness-unusable": (fix) =>
     fix.detail === "bun-not-found"
-      ? `Install bun: ${bunInstallLink} (omp needs bun 1.4.4 or newer), then rerun: ${fix.init} --harness ${fix.target}`
+      ? `Install bun: ${bunInstallLink} (omp needs bun 1.4.4 or newer), then rerun: ${fix.init} --harness ${shellArgument(fix.target)}`
       : `${unusableStep(fix.detail, fix.target)}, or name another agent: ${fix.init} --harness <name or path>`,
 };
 
