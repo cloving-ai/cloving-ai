@@ -7,6 +7,22 @@ import { inspectNetworkGlobals } from "./network-globals.ts";
 import { checkReservedImports } from "./reserved-imports.ts";
 import { inspectReservedMembers } from "./reserved-members.ts";
 import { inspectReservedNames } from "./reserved-names.ts";
+import { inspectSolidTables } from "./solid-tables.ts";
+
+const sourceRoles = [
+  "broker",
+  "candidate-adapter",
+  "cli",
+  "daemon",
+  "entry",
+  "host-bridge",
+  "pure",
+  "relay",
+  "service",
+  "step",
+  "storage",
+  "workflow",
+];
 
 export function checkArchitecture(
   program: ts.Program,
@@ -31,6 +47,10 @@ export function checkArchitecture(
       program,
       withRole(["broker", "storage", "service", "step", "host-bridge"]),
     ),
+  );
+  rejectFindings(
+    "solid-objects-table",
+    inspectSolidTables(program, withRole(sourceRoles)),
   );
   rejectFindings(
     "restricted-effect",
