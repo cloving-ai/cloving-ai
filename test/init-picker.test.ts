@@ -282,19 +282,16 @@ await test("G2 a numbered shadowed pick keeps its path on the refusal fix line",
         current: undefined,
         question: () => Promise.resolve("2"),
       }),
-      (error: unknown) => {
-        if (
-          !(error instanceof HarnessRefusal) ||
-          error.message !== "harness-unusable: no-version" ||
-          error.harness !== second
-        )
-          return false;
-        const fix = initFix(error.message, {
-          program: "cloving",
-          harness: error.harness,
-          path: "local",
-        });
-        return (fix ?? "").includes(second);
-      },
+      (error: unknown) =>
+        error instanceof HarnessRefusal &&
+        error.message === "harness-unusable: no-version" &&
+        error.harness === second &&
+        (
+          initFix(error.message, {
+            program: "cloving",
+            harness: error.harness,
+            path: "local",
+          }) ?? ""
+        ).includes(second),
     );
   }));
