@@ -34,6 +34,8 @@ export interface HarnessEntry {
 
 export type HarnessPurpose = "factory-setup" | "local-worker";
 
+export const unprobedReason = "not-probed";
+
 export interface HarnessDiscovery {
   readonly entries: HarnessEntry[];
   readonly shellReason: string | null;
@@ -76,15 +78,24 @@ async function findFile(
   name: string,
   env: Environment,
 ): Promise<string | null> {
+  const [path] = await findFiles(name, env);
+  return path ?? null;
+}
+
+async function findFiles(name: string, env: Environment): Promise<string[]> {
   if (name.includes("/")) {
     const path = resolve(name);
-    return (await executableFile(path)) ? path : null;
+    return (await executableFile(path)) ? [path] : [];
   }
+  const paths: string[] = [];
+  const seen = new Set<string>();
   for (const directory of (env["PATH"] ?? "").split(delimiter)) {
     const path = resolve(directory, name);
-    if (await executableFile(path)) return path;
+    if (seen.has(path)) continue;
+    seen.add(path);
+    if (await executableFile(path)) paths.push(path);
   }
-  return null;
+  return paths;
 }
 
 function versionName(
@@ -148,6 +159,17 @@ async function probeFile(
   );
 }
 
+function unprobedFile(name: string, path: string): HarnessEntry {
+  return {
+    name,
+    kind: "file",
+    path,
+    version: null,
+    working: false,
+    reason: unprobedReason,
+  };
+}
+
 async function discoverFiles(
   definitions: readonly KnownHarness[],
   context: ProbeContext,
@@ -155,8 +177,13 @@ async function discoverFiles(
   const { env } = context;
   const entries = await Promise.all(
     definitions.map(async ({ name }) => {
-      const path = await findFile(name, env);
-      return path === null ? [] : [await probeFile({ name, path }, context)];
+      const paths = await findFiles(name, env);
+      const [first, ...rest] = paths;
+      if (first === undefined) return [];
+      return [
+        await probeFile({ name, path: first }, context),
+        ...rest.map((path) => unprobedFile(name, path)),
+      ];
     }),
   );
   return entries.flat();
