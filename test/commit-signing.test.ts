@@ -12,7 +12,9 @@ import {
 import { initCommand } from "../src/cli/init-command.ts";
 import { createProbeRunner } from "../src/cli/probe-command.ts";
 import { privateSettingsPath } from "../src/cli/project-settings.ts";
+import { presented } from "../src/cli/command-output.ts";
 import { rendered } from "../src/cli/render.ts";
+import { shellArgument } from "../src/cli/runtime-directory.ts";
 import { record } from "../src/protocol.ts";
 import { withDoctor, type DoctorScene } from "./doctor-fixture.ts";
 import { git } from "./doctor-signature-fixture.ts";
@@ -131,6 +133,32 @@ await test("G2 an explicit yes turns signing off for Cloving turns in the privat
     assert.equal(await inspect(scene), undefined);
   }));
 
+await test("G2 a yes that an environment value of keep overrides is reported, not called a success", () =>
+  withDoctor(async (scene) => {
+    configure(scene, "commit.gpgsign", "true");
+    const written: string[] = [];
+    const result = await offerSigningOff({
+      repository: scene.repository,
+      environment: {
+        ...scene.environment,
+        CLOVING_TURN_COMMIT_SIGNATURES: "keep",
+      },
+      probe,
+      client: "cloving",
+      question: () => Promise.resolve("yes"),
+      write: (text) => written.push(text),
+    });
+    assert.equal(result, "overridden");
+    assert.deepEqual(record(await saved(scene))?.["turns"], {
+      commitSignatures: "off",
+    });
+    const text = written.join("");
+    assert.match(text, /CLOVING_TURN_COMMIT_SIGNATURES is keep/);
+    assert.match(text, /overrides turns\.commitSignatures/);
+    assert.match(text, /Unset CLOVING_TURN_COMMIT_SIGNATURES/);
+    assert.doesNotMatch(text, /Turns now commit with no signature/);
+  }));
+
 await test("G2 any answer other than yes changes nothing and prints the fix line", () =>
   withDoctor(async (scene) => {
     configure(scene, "commit.gpgsign", "true");
@@ -147,7 +175,7 @@ await test("G2 any answer other than yes changes nothing and prints the fix line
       assert.equal(result, "declined", answer);
       assert.equal(
         written.join(""),
-        `${signingFixLine("cloving", scene.repository)}\n`,
+        `${signingFixLine(`cloving --repository ${shellArgument(scene.repository)}`)}\n`,
         answer,
       );
     }
@@ -167,7 +195,15 @@ await test("G2 with no terminal the offer prints the fix line and changes nothin
     });
     assert.equal(result, "printed");
     assert.match(written.join(""), /gpg\.format ssh/);
-    assert.ok(written.join("").includes(signingFixLine("cloving")));
+    assert.ok(
+      written
+        .join("")
+        .includes(
+          signingFixLine(
+            `cloving --repository ${shellArgument(scene.repository)}`,
+          ),
+        ),
+    );
     assert.equal(await saved(scene), undefined);
   }));
 
@@ -295,6 +331,33 @@ await test("G2 status shows the signing fix line after a failed run whose turn c
       /^Fix: Let turns commit with no signature: cloving config set turns\.commitSignatures off --private$/m,
     );
   }
+});
+
+await test("G2 status gives the fix line the client command of the selected repository", () => {
+  const client = "cloving --repository /work/repo";
+  const text = rendered(failedRun(socketError), client);
+  assert.match(
+    text,
+    /^Fix: Let turns commit with no signature: cloving --repository \/work\/repo config set turns\.commitSignatures off --private$/m,
+  );
+});
+
+await test("G2 a presented status reply uses the client command of the environment", () => {
+  const out: string[] = [];
+  const environment = {
+    terminal: { out: (text: string) => out.push(text), error: () => undefined },
+    identifier: () => "id",
+    client: "cloving --repository /work/repo",
+  };
+  const reply = {
+    kind: "result" as const,
+    result: failedRun(socketError),
+  };
+  assert.equal(presented(environment, { reply, format: { json: false } }), 0);
+  assert.match(
+    out.join(""),
+    /Fix: .*cloving --repository \/work\/repo config set/,
+  );
 });
 
 await test("G2 status shows no signing fix line for other failures, other states or no turns", () => {

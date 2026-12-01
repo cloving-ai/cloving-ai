@@ -1,17 +1,20 @@
 import { resolve } from "node:path";
 import { changeConfigFile } from "./config-file.ts";
 import type { ProbeRunner } from "./probe-command.ts";
+import { part } from "./run-command-render.ts";
 import {
   privateSettingsPath,
   settingsEnvironment,
 } from "./project-settings.ts";
 import { shellArgument } from "./runtime-directory.ts";
+import { visible } from "./terminal-text.ts";
 
 export interface SigningConfiguration {
   readonly format: "openpgp" | "ssh";
 }
 
-export type SigningOffer = "skipped" | "changed" | "declined" | "printed";
+export type SigningOffer =
+  "skipped" | "changed" | "overridden" | "declined" | "printed";
 
 const failures = [/Couldn't get agent socket/, /gpg failed to sign the data/];
 
@@ -30,6 +33,23 @@ export function signingFixLine(client: string, repository?: string): string {
       ? ""
       : ` --repository ${shellArgument(repository)}`;
   return `Let turns commit with no signature: ${client} config set turns.commitSignatures off --private${target}`;
+}
+
+export function signingLines(run: unknown, client: string): readonly string[] {
+  const turns = part(run, "workerTurns");
+  const ended =
+    part(run, "state") === "failed" ||
+    part(part(run, "reason"), "code") === "world-run-failed";
+  if (
+    !ended ||
+    !Array.isArray(turns) ||
+    !turns.some((turn: unknown) => signingFailure(part(turn, "summary")))
+  )
+    return [];
+  return [
+    `Cause: ${signingFailureCause}`,
+    `Fix: ${visible(signingFixLine(client))}`,
+  ];
 }
 
 async function gitValue(
@@ -86,11 +106,11 @@ export async function offerSigningOff(context: {
 }): Promise<SigningOffer> {
   const found = await signingConfiguration(context);
   if (found === undefined) return "skipped";
-  const target =
+  const client =
     resolve(context.repository) === process.cwd()
-      ? undefined
-      : context.repository;
-  const fix = signingFixLine(context.client, target);
+      ? context.client
+      : `${context.client} --repository ${shellArgument(context.repository)}`;
+  const fix = signingFixLine(client);
   if (context.question === undefined) {
     context.write(`${description(found)}\n${fix}\n`);
     return "printed";
@@ -111,6 +131,16 @@ export async function offerSigningOff(context: {
       scope: "private",
     },
   );
+  const effective = settingsEnvironment(
+    context.environment,
+    context.repository,
+  )["CLOVING_TURN_COMMIT_SIGNATURES"];
+  if (effective !== "off") {
+    context.write(
+      `The private setting is saved, but CLOVING_TURN_COMMIT_SIGNATURES is ${effective ?? "set"} in the environment and overrides turns.commitSignatures. Unset CLOVING_TURN_COMMIT_SIGNATURES so that turns commit with no signature. Your git configuration is unchanged.\n`,
+    );
+    return "overridden";
+  }
   context.write(
     "Turns now commit with no signature in this repository. Your git configuration is unchanged.\n",
   );
