@@ -4,6 +4,7 @@ import {
   outcomesOf,
   settledMessages,
 } from "../src/broker/actor/authority-reconciliation.ts";
+import { strandingWatchdog } from "../src/broker/actor/authority-watchdog.ts";
 import {
   counted,
   domainDatabase,
@@ -92,36 +93,46 @@ await test("CLV-338 a delivery callback is settled by the status of its run in t
   assert.deepEqual(found, ["a", "b", "d"]);
 });
 
-await test("CLV-338 a failure callback of an effect whose success callback completed is settled, because success wins, also while the run is active", async () => {
-  const { settled: found } = await settled(
-    {
-      runs: { e1: "running", e2: "running" },
-      outcomes: {
-        failed: outcome({
-          status: "dead",
-          idempotencyKey: failure("e1"),
-          effectId: "e1",
-        }),
-        succeeded: outcome({
-          status: "completed",
-          idempotencyKey: success("e1"),
-          effectId: "e1",
-        }),
-        "failed-2": outcome({
-          status: "dead",
-          idempotencyKey: failure("e2"),
-          effectId: "e2",
-        }),
-        "pending-2": outcome({
-          status: "ready",
-          idempotencyKey: success("e2"),
-          effectId: "e2",
-        }),
-      },
+await test("CLV-338 a dead failure callback whose delivery Cloving already settled is released by the watchdog, because the success callback won outside the suspects, also while the run is active", async () => {
+  const watch = observed({
+    outcomes: {
+      failed: outcome({
+        status: "dead",
+        idempotencyKey: failure("e1"),
+        effectId: "e1",
+      }),
+      "failed-2": outcome({
+        status: "dead",
+        idempotencyKey: failure("e2"),
+        effectId: "e2",
+      }),
     },
-    ["failed", "succeeded", "failed-2", "pending-2"],
-  );
-  assert.deepEqual(found, ["failed", "succeeded"]);
+  });
+  const database = await domainDatabase({ e1: "running", e2: "running" }, [
+    "e1",
+  ]);
+  const watchdog = strandingWatchdog({ boundMilliseconds: 1_000 });
+  for (const messageId of ["failed", "failed-2"])
+    watchdog.observe({
+      name: "solid_objects.dead_letter.created",
+      messageId,
+      attributes: { operation: "deliveryFailed" },
+    });
+  const lookups: (readonly string[])[] = [];
+  try {
+    const report = await watchdog.report((messageIds) => {
+      lookups.push(messageIds);
+      return settledMessages(
+        { ...watch.reconciler, database: counted(database, watch.connections) },
+        messageIds,
+      );
+    });
+    assert.deepEqual(report, { kind: "dead-lettered", messageId: "failed-2" });
+    assert.deepEqual(lookups, [["failed", "failed-2"]]);
+    assert.deepEqual(watch.calls, ["outcomesFor"]);
+  } finally {
+    await database.close();
+  }
 });
 
 await test("CLV-338 a dead callback whose redrive completed is settled, and one whose redrive is still pending stays a suspect", async () => {

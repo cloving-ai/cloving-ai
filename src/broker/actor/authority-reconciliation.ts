@@ -30,9 +30,9 @@ interface Watch extends Reconciler {
   readonly database: Pick<Database, "connection">;
 }
 
-interface Callback {
-  readonly effectId: string;
-  readonly result: string;
+interface Delivery {
+  readonly settled: boolean;
+  readonly status: string;
 }
 
 const actorType = "ClovingAuthority";
@@ -77,20 +77,18 @@ export async function settledMessages(
     ),
   );
   const callbacks = await callbacksOf(watch, outcomes);
-  const runs = await watch.database.connection((connection) =>
-    effectRuns(connection, [
-      ...new Set([...callbacks.values()].map((item) => item.effectId)),
-    ]),
+  const deliveries = await watch.database.connection((connection) =>
+    effectDeliveries(connection, [...new Set(callbacks.values())]),
   );
-  const succeeded = succeededEffects({ callbacks, outcomes, retried });
   return new Set(
     messageIds.filter((messageId) => {
-      const callback = callbacks.get(messageId);
       if (finishedOutcome(outcomes[messageId], retried)) return true;
-      if (callback === undefined) return false;
-      if (succeeded.has(callback.effectId)) return true;
-      const status = runs.get(callback.effectId);
-      return terminal.some((candidate) => candidate === status);
+      const effectId = callbacks.get(messageId);
+      const delivery =
+        effectId === undefined ? undefined : deliveries.get(effectId);
+      if (delivery === undefined) return false;
+      if (delivery.settled) return true;
+      return terminal.some((candidate) => candidate === delivery.status);
     }),
   );
 }
@@ -110,18 +108,18 @@ function finishedOutcome(
 
 function callbackOf(
   outcome: ReconciliationOutcome | undefined,
-): Callback | undefined {
+): string | undefined {
   const match = callbackKey.exec(outcome?.idempotencyKey ?? "");
   if (match === null) return undefined;
-  const [, keyed = "", result = ""] = match;
-  return { effectId: outcome?.effectId ?? keyed, result };
+  const [, keyed = ""] = match;
+  return outcome?.effectId ?? keyed;
 }
 
 async function callbacksOf(
   reconciler: Reconciler,
   outcomes: MessageOutcomes,
-): Promise<ReadonlyMap<string, Callback>> {
-  const callbacks = new Map<string, Callback>();
+): Promise<ReadonlyMap<string, string>> {
+  const callbacks = new Map<string, string>();
   const redriven = new Map<string, string>();
   for (const [messageId, outcome] of Object.entries(outcomes)) {
     const callback = callbackOf(outcome);
@@ -147,46 +145,20 @@ async function callbacksOf(
   return callbacks;
 }
 
-function succeededEffects(found: {
-  readonly callbacks: ReadonlyMap<string, Callback>;
-  readonly outcomes: MessageOutcomes;
-  readonly retried: MessageOutcomes;
-}): ReadonlySet<string> {
-  const { callbacks, outcomes, retried } = found;
-  return new Set(
-    [...callbacks]
-      .filter(
-        ([messageId, callback]) =>
-          callback.result === "success" &&
-          completedOutcome(outcomes[messageId], retried),
-      )
-      .map(([, callback]) => callback.effectId),
-  );
-}
-
-function completedOutcome(
-  outcome: ReconciliationOutcome | undefined,
-  retried: MessageOutcomes,
-): boolean {
-  if (outcome?.status === "completed") return true;
-  const retry =
-    outcome?.retriedMessageId == null
-      ? undefined
-      : retried[outcome.retriedMessageId];
-  return retry?.status === "completed";
-}
-
-async function effectRuns(
+async function effectDeliveries(
   connection: SqlConnection,
   effectIds: readonly string[],
-): Promise<ReadonlyMap<string, string>> {
+): Promise<ReadonlyMap<string, Delivery>> {
   if (effectIds.length === 0) return new Map();
   const rows = await connection.all(
-    "SELECT d.effect_id, r.status FROM deliveries d JOIN outbox o ON o.operation_id = d.operation_id JOIN runs r ON r.run_id = o.run_id WHERE d.effect_id IN (SELECT value FROM json_each(?))",
+    "SELECT d.effect_id, d.outcome IS NOT NULL AS settled, r.status FROM deliveries d JOIN outbox o ON o.operation_id = d.operation_id JOIN runs r ON r.run_id = o.run_id WHERE d.effect_id IN (SELECT value FROM json_each(?))",
     [JSON.stringify(effectIds)],
   );
   return new Map(
-    rows.map((row) => [text(row, "effect_id"), text(row, "status")]),
+    rows.map((row) => [
+      text(row, "effect_id"),
+      { settled: integer(row, "settled") === 1, status: text(row, "status") },
+    ]),
   );
 }
 

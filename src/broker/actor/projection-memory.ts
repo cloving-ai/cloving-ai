@@ -85,7 +85,7 @@ interface Memory {
   readonly recorded: Map<string, ProjectedChange>;
   readonly logger: Logger;
   readonly outcomes: OutcomeLookup;
-  queue: Promise<unknown>;
+  queue: Promise<void>;
 }
 
 const pendingLimit = 1_000;
@@ -126,7 +126,10 @@ function serialized<Result>(
   work: () => Promise<Result>,
 ): Promise<Result> {
   const result = memory.queue.then(work);
-  memory.queue = result.catch(() => undefined);
+  memory.queue = result.then(
+    () => undefined,
+    () => undefined,
+  );
   return result;
 }
 

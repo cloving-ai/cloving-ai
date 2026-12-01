@@ -106,6 +106,7 @@ export function observed(world: World): Observed {
 
 export async function domainDatabase(
   runs: Readonly<Record<string, string>>,
+  delivered: readonly string[] = [],
 ): Promise<Database> {
   const database = sqlite({
     path: join(await temporaryDirectory(), "domain.sqlite"),
@@ -116,7 +117,7 @@ export async function domainDatabase(
       "CREATE TABLE outbox (operation_id TEXT, run_id TEXT)",
     );
     await connection.run(
-      "CREATE TABLE deliveries (effect_id TEXT, operation_id TEXT)",
+      "CREATE TABLE deliveries (effect_id TEXT, operation_id TEXT, outcome TEXT)",
     );
     await connection.run("CREATE TABLE events (sequence INTEGER)");
     for (const [effectId, status] of Object.entries(runs)) {
@@ -128,9 +129,10 @@ export async function domainDatabase(
         `operation-${effectId}`,
         `run-${effectId}`,
       ]);
-      await connection.run("INSERT INTO deliveries VALUES (?, ?)", [
+      await connection.run("INSERT INTO deliveries VALUES (?, ?, ?)", [
         effectId,
         `operation-${effectId}`,
+        delivered.includes(effectId) ? "completed" : null,
       ]);
     }
   });
