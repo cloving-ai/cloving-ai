@@ -1,5 +1,3 @@
-import { stripVTControlCharacters } from "node:util";
-
 export interface AgentLogin {
   readonly agent: string;
   readonly how: string;
@@ -156,8 +154,14 @@ export function agentLogin(worker: string): AgentLogin | undefined {
 
 const causeLimit = 600;
 
+const escapeSequence = new RegExp(
+  `${String.fromCharCode(27)}\\[[0-9;?]*[A-Za-z]`,
+  "g",
+);
+
 function causeOf(stderr: string): { readonly cause?: string } {
-  const lines = stripVTControlCharacters(stderr)
+  const lines = stderr
+    .replace(escapeSequence, "")
     .split(/\r?\n|\r/)
     .map((line) => line.trim())
     .filter((line) => line !== "");
