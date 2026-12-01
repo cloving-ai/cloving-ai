@@ -156,7 +156,7 @@ await test("CLV-127 three capacity refusals exhaust waits of 60 and 180 seconds"
     await until(() => scene.reports.length === 1);
     assert.equal(scene.turns().length, 3);
     assert.deepEqual(waits, [60_000, 180_000]);
-    assert.equal(scene.reports[0]?.reason, "claude-turn-failed");
+    assert.equal(scene.reports[0]?.reason, "agent-turn-failed");
     assert.equal(resultOf(scene.reports[0].result)["costUsd"], 0.75);
     assert.deepEqual(resultOf(scene.reports[0].result)["usage"], {
       input_tokens: 4500,
@@ -226,7 +226,7 @@ await test("CLV-127 a non-capacity failure journals one attempt and never waits"
     });
     await worker.deliver(intent(), signal);
     await until(() => scene.reports.length === 1);
-    assert.equal(scene.reports[0]?.reason, "claude-turn-failed");
+    assert.equal(scene.reports[0]?.reason, "agent-turn-failed");
     assert.equal(scene.turns().length, 1);
     assert.equal(
       typeof field(record(scene, "operation-1/attempt-1.json"), "endedAt"),
