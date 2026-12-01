@@ -10,7 +10,7 @@ export interface Terminal {
 export interface OutputEnvironment {
   readonly terminal: Terminal;
   readonly identifier: () => string;
-  readonly client?: string;
+  readonly repositoryClient?: string;
 }
 
 export interface Format {
@@ -45,7 +45,7 @@ export function presented(
   environment.terminal.out(
     format.json
       ? `${JSON.stringify(commandJson(reply))}\n`
-      : rendered(reply.result, environment.client),
+      : rendered(reply.result, environment.repositoryClient),
   );
   return 0;
 }

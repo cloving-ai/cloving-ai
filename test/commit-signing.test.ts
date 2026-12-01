@@ -347,7 +347,7 @@ await test("G2 a presented status reply uses the client command of the environme
   const environment = {
     terminal: { out: (text: string) => out.push(text), error: () => undefined },
     identifier: () => "id",
-    client: "cloving --repository /work/repo",
+    repositoryClient: "cloving --repository /work/repo",
   };
   const reply = {
     kind: "result" as const,
