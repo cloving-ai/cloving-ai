@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- `cloving init`, `cloving doctor` and the worker now accept the version line of current Grok CLI releases, such as `grok 1.0.97 (945b2101f8a1)`. Before, such a Grok CLI was refused with `harness-unusable: no-version`, so Grok could not be selected.
+- `cloving init` and `cloving doctor` now accept the version line of current Grok CLI releases, such as `grok 1.0.97 (945b2101f8a1)`. Before, such a Grok CLI was refused with `harness-unusable: no-version`, so Grok could not be selected.
 
 ## 1.11.0 - 2026-11-30
 
