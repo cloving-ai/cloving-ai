@@ -8,7 +8,11 @@ import { isTurnCommand, nativeHarness } from "../harness-defaults.ts";
 import type { HarnessEntry, HarnessPurpose } from "./harness-probes.ts";
 import type { ProbeRunner } from "./probe-command.ts";
 import { changeConfigFile } from "./config-file.ts";
-import { chooseHarness, selectedHarness } from "./init-selection.ts";
+import {
+  chooseHarness,
+  HarnessRefusal,
+  selectedHarness,
+} from "./init-selection.ts";
 import { privateSettingsPath, projectSettings } from "./project-settings.ts";
 import { clientProgram } from "./runtime-directory.ts";
 
@@ -72,17 +76,25 @@ export async function initCommand(context: {
     );
     return 1;
   } catch (error) {
-    const message = error instanceof Error ? error.message : "init-failed";
-    const fix = initFix(message, {
-      program: clientProgram(),
-      harness: context.harness,
-      path: context.path,
-    });
-    process.stderr.write(
-      message + "\n" + (fix === undefined ? "" : fix + "\n"),
-    );
+    writeRefusal(error, context);
     return 2;
   }
+}
+
+function writeRefusal(
+  error: unknown,
+  context: {
+    readonly harness: string | undefined;
+    readonly path: "local" | "factory" | undefined;
+  },
+): void {
+  const message = error instanceof Error ? error.message : "init-failed";
+  const fix = initFix(message, {
+    program: clientProgram(),
+    harness: error instanceof HarnessRefusal ? error.harness : context.harness,
+    path: context.path,
+  });
+  process.stderr.write(message + "\n" + (fix === undefined ? "" : fix + "\n"));
 }
 
 const agentNames = "claude, codex, cursor-agent, gemini, grok or opencode";
