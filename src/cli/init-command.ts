@@ -1,3 +1,4 @@
+import { basename } from "node:path";
 import { createInterface } from "node:readline/promises";
 import {
   harnessStartRequest,
@@ -99,18 +100,30 @@ const initFixes: Readonly<Record<string, (fix: FixContext) => string>> = {
   "harness-not-selected": (fix) =>
     `Name a coding agent on the search path (${agentNames}) or a file path: ${fix.init} --harness claude`,
   "harness-ambiguous": (fix) =>
-    `Name the file path or the shell entry: ${fix.init} --harness shell:${fix.target}`,
+    `Name one file path, or shell:${fix.target} for your shell function or alias: ${fix.init} --harness <file path>`,
   "harness-no-worker": (fix) =>
     `Run init in a terminal and enter the one-shot command as a JSON list, or name a built-in agent: ${fix.program} init --local --harness claude`,
   "harness-unusable": (fix) =>
     `${unusableStep(fix.detail, fix.target)}, or name another agent: ${fix.init} --harness <name or path>`,
 };
 
+const supportedVersions: Readonly<Record<string, string>> = {
+  omp: "an omp 18 release",
+  pi: "pi 1.5.2",
+};
+
+function supportedVersion(target: string): string {
+  const name = basename(target);
+  return Object.hasOwn(supportedVersions, name)
+    ? (supportedVersions[name] ?? name)
+    : `a version of ${target} that Cloving supports`;
+}
+
 function unusableStep(reason: string, target: string): string {
   if (reason === "not-found")
     return `Install ${target} on the search path and log in`;
   if (reason === "no-version" || reason === "unsupported-version")
-    return `Install a version of ${target} that Cloving supports`;
+    return `Install ${supportedVersion(target)}`;
   return `Check that \`${target} --version\` runs in this terminal`;
 }
 
@@ -131,7 +144,7 @@ export function initFix(
       input.path === undefined
         ? `${input.program} init`
         : `${input.program} init --${input.path}`,
-    target: (input.harness ?? "the agent").replace(/^shell:/, ""),
+    target: (input.harness ?? "<name>").replace(/^shell:/, ""),
     detail: separator === -1 ? "" : message.slice(separator + 2),
   });
 }

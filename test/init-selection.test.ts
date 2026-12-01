@@ -260,7 +260,30 @@ await test("G2 each init refusal code has a fix line", () => {
     );
   assert.equal(
     initFix("harness-ambiguous", options),
-    "Name the file path or the shell entry: npx cloving@1.0.0 init --harness shell:codex",
+    "Name one file path, or shell:codex for your shell function or alias: npx cloving@1.0.0 init --harness <file path>",
+  );
+  assert.equal(
+    initFix("harness-ambiguous", { ...options, harness: undefined }),
+    "Name one file path, or shell:<name> for your shell function or alias: npx cloving@1.0.0 init --harness <file path>",
+  );
+  assert.equal(
+    initFix("harness-unusable: unsupported-version", {
+      ...options,
+      harness: "/opt/bin/pi",
+      path: "local",
+    }),
+    "Install pi 1.5.2, or name another agent: npx cloving@1.0.0 init --local --harness <name or path>",
+  );
+  assert.equal(
+    initFix("harness-unusable: no-version", { ...options, harness: "omp" }),
+    "Install an omp 18 release, or name another agent: npx cloving@1.0.0 init --harness <name or path>",
+  );
+  assert.equal(
+    initFix("harness-unusable: no-version", {
+      ...options,
+      harness: "constructor",
+    }),
+    "Install a version of constructor that Cloving supports, or name another agent: npx cloving@1.0.0 init --harness <name or path>",
   );
   assert.equal(
     initFix("harness-unusable: probe-timeout", options),
