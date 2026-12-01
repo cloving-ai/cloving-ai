@@ -16,6 +16,11 @@ import {
   scheduleLines,
 } from "./schedule-render.ts";
 import { show, oneLine, visible } from "./terminal-text.ts";
+import {
+  signingFailure,
+  signingFailureCause,
+  signingFixLine,
+} from "./commit-signing.ts";
 import { clientProgram } from "./runtime-directory.ts";
 import { localOfferSuffix } from "./watch-render.ts";
 import { decisionCommand, isDecisionCommand } from "./decision-command.ts";
@@ -223,6 +228,23 @@ function inputText(value: unknown): string {
     : text;
 }
 
+function signingLines(run: unknown): readonly string[] {
+  const turns = part(run, "workerTurns");
+  const ended =
+    part(run, "state") === "failed" ||
+    part(part(run, "reason"), "code") === "world-run-failed";
+  if (
+    !ended ||
+    !Array.isArray(turns) ||
+    !turns.some((turn: unknown) => signingFailure(part(turn, "summary")))
+  )
+    return [];
+  return [
+    `Cause: ${signingFailureCause}`,
+    `Fix: ${visible(signingFixLine(clientProgram()))}`,
+  ];
+}
+
 export function runStatus(result: Fields): readonly string[] {
   const run = result["run"];
   const reason = part(run, "reason");
@@ -238,6 +260,7 @@ export function runStatus(result: Fields): readonly string[] {
     ...ciLines(run),
     `Condition: ${show(part(run, "condition"))}`,
     `Reason: ${show(part(reason, "code"))}: ${show(part(reason, "detail"))}`,
+    ...signingLines(run),
     `Input: ${inputText(part(run, "input"))}`,
     `Revision: ${show(part(run, "revision"))}, latest sequence ${show(part(run, "latestSequence"))}`,
     `Latest at: ${show(part(run, "latestAt") ?? "none")}`,

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `cloving init` now finds a repository that signs commits (`commit.gpgsign` `true` with `gpg.format` `openpgp` or `ssh`, read with `git config --get`, so the repository value wins over the global value). It asks whether to turn signing off for turns in that repository only, with the private setting `turns.commitSignatures off`, and it never changes the git configuration. Without a terminal it prints the fix line, `cloving config set turns.commitSignatures off --private`, and changes nothing. When a failed run has a worker turn report with `Couldn't get agent socket` or `gpg failed to sign the data`, `cloving status <run-id>` now prints the cause and the fix line after `world-run-failed`. Before, a turn that could not sign ended in a bare `world-run-failed`.
 - `cloving init` and `cloving doctor` now accept the version line of current Grok CLI releases, such as `grok 1.0.97 (945b2101f8a1)`. Before, such a Grok CLI was refused with `harness-unusable: no-version`, so Grok could not be selected.
 - When `cloving init` refuses with `harness-not-selected`, `harness-unusable`, `harness-no-worker`, `harness-ambiguous` or `path-not-selected`, it now prints a second line with the fix and the command to run, for example `Name a coding agent on the search path (claude, codex, cursor-agent, gemini, grok or opencode) or a file path: npx cloving@1.11.0 init --harness claude`. Before, it printed only the code.
 

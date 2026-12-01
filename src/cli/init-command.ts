@@ -7,6 +7,7 @@ import {
 import { isTurnCommand, nativeHarness } from "../harness-defaults.ts";
 import type { HarnessEntry, HarnessPurpose } from "./harness-probes.ts";
 import type { ProbeRunner } from "./probe-command.ts";
+import { offerSigningOff } from "./commit-signing.ts";
 import { changeConfigFile } from "./config-file.ts";
 import {
   chooseHarness,
@@ -36,6 +37,7 @@ export async function initCommand(context: {
   readonly harness: string | undefined;
   readonly path: "local" | "factory" | undefined;
   readonly askTurn?: (text: string) => Promise<string>;
+  readonly askSigning?: (text: string) => Promise<string>;
   readonly applyLocal: (repository: string) => Promise<number>;
   readonly start: (request: HarnessStartRequest) => Promise<number | null>;
 }): Promise<number> {
@@ -63,6 +65,7 @@ export async function initCommand(context: {
         scope: "private",
       },
     );
+    await offerSigning({ ...context, repository: context.repository });
     if (path === "local") return await context.applyLocal(context.repository);
     const request = harnessStartRequest(entry, {
       repository: context.repository,
@@ -79,6 +82,23 @@ export async function initCommand(context: {
     writeRefusal(error, context);
     return 2;
   }
+}
+
+async function offerSigning(context: {
+  readonly repository: string;
+  readonly environment: Readonly<NodeJS.ProcessEnv>;
+  readonly probe: ProbeRunner;
+  readonly askSigning?: (text: string) => Promise<string>;
+}): Promise<void> {
+  const question = context.askSigning ?? terminalQuestion();
+  await offerSigningOff({
+    repository: context.repository,
+    environment: context.environment,
+    probe: context.probe,
+    client: clientProgram(),
+    ...(question === undefined ? {} : { question }),
+    write: (text) => process.stderr.write(text),
+  });
 }
 
 function writeRefusal(

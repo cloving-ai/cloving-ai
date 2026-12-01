@@ -971,6 +971,8 @@ Many repositories sign each commit: the git setting `commit.gpgsign` is `true`. 
 
 The default value `"keep"` of `turns.commitSignatures` keeps the signature settings of the repository. Cloving does not sign commits, and it does not sign them again at a merge.
 
+`cloving init` reads `commit.gpgsign` and `gpg.format` with `git config --get` in the repository, so a repository value wins over a global value. When `commit.gpgsign` is `true` and `gpg.format` is `openpgp`, `ssh` or not set, and `turns.commitSignatures` is not `"off"`, init explains the problem and asks whether to turn signing off for turns in this repository. Only an answer of `y` or `yes` writes `turns.commitSignatures` `"off"` to the private file of the repository. Init never changes the git configuration, global or local. With no terminal, init prints the fix line and changes nothing. When a run fails and a worker turn report holds `Couldn't get agent socket` or `gpg failed to sign the data`, `cloving status <run-id>` prints a `Cause` line and the same fix line after the reason.
+
 For one release, `turns.environment` can have the value `"inherit"`. Then a turn gets the whole service environment except the GitHub tokens, as in earlier versions. A later release removes this value. Commands of `CLOVING_COMMANDS` keep the whole service environment except the GitHub tokens, and they get an empty `GH_CONFIG_DIR`. Thus a command gets no GitHub login.
 
 A turn can still reach these things:
