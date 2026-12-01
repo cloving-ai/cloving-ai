@@ -179,7 +179,7 @@
   },
   "dependencies": {
     "@workflow/builders": "5.1.2",
-    "entities": "8.1.0",
+    "entities": "9.0.0",
     "preact": "11.2.0",
     "solid-objects": "1.0.7",
     "typescript": "6.0.3",
