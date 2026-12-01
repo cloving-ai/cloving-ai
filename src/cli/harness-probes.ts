@@ -33,6 +33,8 @@ export interface HarnessEntry {
 
 export type HarnessPurpose = "factory-setup" | "local-worker";
 
+export const unprobedReason = "not-probed";
+
 export interface HarnessDiscovery {
   readonly entries: HarnessEntry[];
   readonly shellReason: string | null;
@@ -156,6 +158,17 @@ async function probeFile(
   );
 }
 
+function unprobedFile(name: string, path: string): HarnessEntry {
+  return {
+    name,
+    kind: "file",
+    path,
+    version: null,
+    working: false,
+    reason: unprobedReason,
+  };
+}
+
 async function discoverFiles(
   definitions: readonly KnownHarness[],
   context: ProbeContext,
@@ -164,9 +177,12 @@ async function discoverFiles(
   const entries = await Promise.all(
     definitions.map(async ({ name }) => {
       const paths = await findFiles(name, env);
-      return Promise.all(
-        paths.map((path) => probeFile({ name, path }, context)),
-      );
+      const [first, ...rest] = paths;
+      if (first === undefined) return [];
+      return [
+        await probeFile({ name, path: first }, context),
+        ...rest.map((path) => unprobedFile(name, path)),
+      ];
     }),
   );
   return entries.flat();

@@ -6,6 +6,7 @@ import {
 import {
   discoverHarnesses,
   probeHarness,
+  unprobedReason,
   type HarnessEntry,
   type HarnessPurpose,
 } from "./harness-probes.ts";
@@ -46,7 +47,9 @@ export async function selectedHarness(
     purpose: context.purpose,
   });
   const entries = discovery.entries.filter(
-    (entry) => entry.working && (!shell || entry.kind === "shell"),
+    (entry) =>
+      (!shell || entry.kind === "shell") &&
+      (entry.working || entry.reason === unprobedReason),
   );
   if (entries.length > 1)
     throw new AmbiguousHarness(
@@ -85,6 +88,7 @@ export async function chooseHarness(
     try {
       return await selectedHarness(target, context);
     } catch (error) {
+      if (error instanceof AmbiguousHarness) throw error;
       if (error instanceof Error)
         throw new HarnessRefusal(error.message, target);
       throw error;
@@ -106,7 +110,9 @@ async function availableHarnesses(
     harness: context.current,
     purpose: context.purpose,
   });
-  const entries = found.entries.filter((entry) => entry.working).map(initEntry);
+  const entries = found.entries
+    .filter((entry) => entry.working || entry.reason === unprobedReason)
+    .map(initEntry);
   const current = context.current;
   if (
     current?.name !== undefined &&

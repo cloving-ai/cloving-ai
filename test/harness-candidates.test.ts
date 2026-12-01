@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
   describeCandidate,
   formatAmbiguousCandidates,
   preferredHarnessPick,
+  quoteHarnessPick,
   type HarnessCandidate,
 } from "../src/cli/harness-candidates.ts";
 import { initFix } from "../src/cli/init-command.ts";
@@ -115,3 +116,53 @@ await test("G2 a script that execs another file is a shim, and a Node program is
       "binary",
     );
   }));
+
+await test("G2 init does not run a shadowed PATH executable before the user picks one", () =>
+  withDoctor(async (scene) => {
+    const firstDir = join(scene.root, "first");
+    const secondDir = join(scene.root, "second");
+    const first = join(firstDir, "claude");
+    const second = join(secondDir, "claude");
+    const marker = join(scene.root, "shadow-ran");
+    await mkdir(firstDir);
+    await mkdir(secondDir);
+    await writeFile(
+      first,
+      `#!${process.execPath}\nif (process.argv[2] === "--version") console.log("2.1.1 (Claude Code)");\n`,
+    );
+    await chmod(first, 0o755);
+    await writeFile(
+      second,
+      `#!${process.execPath}
+import { writeFileSync } from "node:fs";
+writeFileSync(${JSON.stringify(marker)}, "ran");
+if (process.argv[2] === "--version") console.log("2.1.1 (Claude Code)");
+`,
+    );
+    await chmod(second, 0o755);
+    await rm(join(scene.root, "bin", "claude"));
+    const result = initCli(scene, {
+      arguments: ["--local", "--harness", "claude"],
+      environment: {
+        PATH: [firstDir, secondDir, join(scene.root, "bin")].join(":"),
+      },
+    });
+    assert.equal(result.status, 2, result.stderr);
+    await assert.rejects(readFile(marker), { code: "ENOENT" });
+    assert.match(result.stderr, new RegExp(`${first} {2}\\(binary\\)`));
+    assert.match(result.stderr, new RegExp(`${second} {2}\\(binary\\)`));
+  }));
+
+await test("G2 the --harness pick quotes spaces and shell metacharacters literally", () => {
+  assert.equal(
+    quoteHarnessPick("/Users/example/.local/bin/claude"),
+    "/Users/example/.local/bin/claude",
+  );
+  assert.equal(
+    quoteHarnessPick("/Users/example/Agent Tools/$HOME/claude"),
+    "'/Users/example/Agent Tools/$HOME/claude'",
+  );
+  assert.equal(quoteHarnessPick("/tmp/a&b;c"), "'/tmp/a&b;c'");
+  assert.equal(quoteHarnessPick("/tmp/it's"), "'/tmp/it'\\''s'");
+  assert.equal(quoteHarnessPick("<file path>"), "<file path>");
+});

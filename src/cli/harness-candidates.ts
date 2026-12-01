@@ -62,9 +62,12 @@ export function preferredHarnessPick(
   )?.pick;
 }
 
+const safeHarnessPick = /^[A-Za-z0-9_./-]+$/;
+
 export function quoteHarnessPick(pick: string): string {
   if (pick.startsWith("<") && pick.endsWith(">")) return pick;
-  return /[\s"'\\]/.test(pick) ? JSON.stringify(pick) : pick;
+  if (safeHarnessPick.test(pick)) return pick;
+  return `'${pick.replaceAll("'", "'\\''")}'`;
 }
 
 async function fileIsShim(path: string): Promise<boolean> {

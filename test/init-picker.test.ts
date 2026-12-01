@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { writeFile } from "node:fs/promises";
+import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { chooseHarness, HarnessRefusal } from "../src/cli/init-selection.ts";
+import {
+  AmbiguousHarness,
+  chooseHarness,
+  HarnessRefusal,
+} from "../src/cli/init-selection.ts";
 import { createProbeRunner } from "../src/cli/probe-command.ts";
 import { withDoctor } from "./doctor-fixture.ts";
 
@@ -171,4 +175,33 @@ await test("CLV-209 picker keeps a saved default whose name differs from its exe
     });
     assert.equal(selected.name, "claude");
     assert.equal(selected.path, wrapper);
+  }));
+
+await test("G2 Other keeps the candidate list when the typed name is ambiguous", () =>
+  withDoctor(async (scene) => {
+    const first = await scene.program("custom", 'console.log("1.0.0")');
+    const secondDir = join(scene.root, "alt");
+    await mkdir(secondDir);
+    const second = join(secondDir, "custom");
+    await writeFile(second, `#!${process.execPath}\nconsole.log("1.0.0");\n`);
+    await chmod(second, 0o755);
+    const answers = ["3", "custom"];
+    await assert.rejects(
+      chooseHarness({
+        purpose: "factory-setup",
+        environment: {
+          ...scene.environment,
+          PATH: [scene.environment["PATH"], secondDir]
+            .filter(Boolean)
+            .join(":"),
+        },
+        probe,
+        current: undefined,
+        question: () => Promise.resolve(answers.shift() ?? ""),
+      }),
+      (error: unknown) =>
+        error instanceof AmbiguousHarness &&
+        error.candidates.some((candidate) => candidate.path === first) &&
+        error.candidates.some((candidate) => candidate.path === second),
+    );
   }));
