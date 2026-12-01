@@ -132,7 +132,7 @@ await test("CLV-013 a second deliver of one operation starts no second process: 
     assert.equal(scene.turns().length, 2);
   }));
 
-await test("CLV-013 a turn that ends with an exit code, with an error result, with no result line or with a command that does not start gets the outcome failed with the reason claude-turn-failed, and a failed turn with a result line keeps its cost in the result", () =>
+await test("CLV-013 a turn that ends with an exit code, with an error result, with no result line or with a command that does not start gets the outcome failed with the reason agent-turn-failed, and a failed turn with a result line keeps its cost in the result", () =>
   withScene(async (scene) => {
     const absent = join(scene.directory, "no-such-command");
     const commands = ["exit-code", "error-result", "no-result", absent];
@@ -148,14 +148,14 @@ await test("CLV-013 a turn that ends with an exit code, with an error result, wi
       const report = scene.reports[index];
       assert.deepEqual(
         [report?.operationId, report?.outcome, report?.reason],
-        [operationId, "failed", "claude-turn-failed"],
+        [operationId, "failed", "agent-turn-failed"],
       );
       const result =
         report?.result === undefined ? {} : { result: report.result };
       assert.deepEqual(await worker.reconcile(failing, signal), {
         kind: "failed",
         ...identity(operationId),
-        reason: "claude-turn-failed",
+        reason: "agent-turn-failed",
         ...result,
       });
     }

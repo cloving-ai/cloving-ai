@@ -48,7 +48,7 @@ export async function reportTurn(
     worker: "worker-1",
     outcome,
     ...(result === undefined ? {} : { result }),
-    ...(outcome === "failed" ? { reason: "claude-turn-failed" } : {}),
+    ...(outcome === "failed" ? { reason: "agent-turn-failed" } : {}),
   };
   assert.equal(
     (await scene.service.worker.reportEffect(report)).disposition?.disposition,

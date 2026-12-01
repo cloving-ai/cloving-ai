@@ -62,7 +62,7 @@ await test("CLV-229 three network failures exhaust the shared three-attempt limi
     await worker.deliver(intent(), signal);
     await until(() => scene.reports.length === 1);
     assert.equal(scene.turns().length, 3);
-    assert.equal(scene.reports[0]?.reason, "claude-turn-failed");
+    assert.equal(scene.reports[0]?.reason, "agent-turn-failed");
     assert.deepEqual(waits, [600_000, 2_400_000]);
   }));
 
@@ -75,7 +75,7 @@ await test("CLV-229 an API 400 failure does not retry", () =>
     await worker.deliver(intent(), signal);
     await until(() => scene.reports.length === 1);
     assert.equal(scene.turns().length, 1);
-    assert.equal(scene.reports[0]?.reason, "claude-turn-failed");
+    assert.equal(scene.reports[0]?.reason, "agent-turn-failed");
   }));
 
 await test("CLV-229 stopping a network wait starts no second attempt", () =>

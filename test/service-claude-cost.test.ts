@@ -52,7 +52,7 @@ async function reported(
     worker: "worker-1",
     outcome,
     result,
-    ...(outcome === "failed" ? { reason: "claude-turn-failed" } : {}),
+    ...(outcome === "failed" ? { reason: "agent-turn-failed" } : {}),
   });
   assert.equal(report.disposition?.disposition, "applied");
 }

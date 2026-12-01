@@ -80,7 +80,7 @@ const reviewers = ["review-claude", "review-codex", "review-gemini"];
 const failed: ProtectedResult = {
   kind: "failed",
   operationId: "review",
-  reason: "claude-turn-failed",
+  reason: "agent-turn-failed",
 };
 
 function rounds<T>(count: number, value: (round: number) => T): T[] {
