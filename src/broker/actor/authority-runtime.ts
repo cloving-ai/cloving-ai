@@ -8,11 +8,10 @@ import {
   type JsonObject,
   type Logger,
   type SolidObjectsRuntime,
-  StateMigrationError,
 } from "solid-objects";
 import { sqlite } from "solid-objects/database/sqlite";
 import { recoveryBatch } from "./turn-state.ts";
-import { integer, latestSequence, text } from "../../storage/domain-rows.ts";
+import { integer } from "../../storage/domain-rows.ts";
 import { trackedDelivery } from "./authority-release.ts";
 import { authorityActor, type AuthorityActorClass } from "./authority-actor.ts";
 import {
@@ -57,7 +56,15 @@ import {
   type StrandingWatchdog,
 } from "./authority-watchdog.ts";
 import {
+  outcomesOf,
+  reconcilerOf,
+  settledMessages,
+  storedActorRefusal,
+  type Reconciler,
+} from "./authority-reconciliation.ts";
+import {
   projectionMemory,
+  type OutcomeLookup,
   type ProjectionMemory,
 } from "./projection-memory.ts";
 
@@ -236,77 +243,29 @@ async function releaseEarlierOwners(release: {
   }
 }
 
-const actorSequenceMismatch: Refusal = {
-  kind: "refused",
-  reason: "projection-mismatch",
-  detail: "actor-sequence",
-};
-
-async function storedActorRefusal(check: {
-  readonly runtime: SolidObjectsRuntime;
-  readonly broker: object;
-  readonly database: Database;
-  readonly actorId: string;
-}): Promise<Refusal | undefined> {
-  const { runtime, broker, database, actorId } = check;
-  let states: Readonly<Record<string, unknown>>;
-  try {
-    states = await runtime.reconciliation.statesFor({
-      actorType: "ClovingAuthority",
-      actorIds: [actorId],
-      authorizationContext: broker,
-    });
-  } catch (error) {
-    if (error instanceof StateMigrationError)
-      return refused("incompatible-state-version", error);
-    throw error;
-  }
-  const state = states[actorId];
-  const sequence = state === undefined ? 0 : integer(state, "sequence");
-  const latest = await database.connection(latestSequence);
-  return sequence === latest ? undefined : actorSequenceMismatch;
-}
-
 async function condition(watch: {
-  readonly runtime: SolidObjectsRuntime;
-  readonly broker: object;
+  readonly reconciler: Reconciler;
   readonly database: Database;
   readonly watchdog: StrandingWatchdog;
 }): Promise<string | undefined> {
-  const { runtime, broker, database, watchdog } = watch;
+  const { reconciler, database, watchdog } = watch;
   const report = await watchdog.report((messageIds) =>
-    messageRuns(database, messageIds),
+    settledMessages({ ...reconciler, database }, messageIds),
   );
   if (report === undefined) return undefined;
   const { kind, messageId } = report;
   if (kind === "stranded") return `stranded message ${messageId}`;
-  return `dead-lettered message ${messageId}: ${await deadLetterCause({ runtime, broker, messageId })}`;
-}
-
-async function messageRuns(
-  database: Database,
-  messageIds: readonly string[],
-): Promise<ReadonlyMap<string, string>> {
-  const rows = await database.connection((connection) =>
-    connection.all(
-      `SELECT messages.id AS message_id, runs.status AS status FROM solid_messages AS messages JOIN runs ON runs.run_id = coalesce(json_extract(messages.arguments, '$.command.runId'), json_extract(messages.arguments, '$.arguments.runId')) WHERE messages.id IN (${messageIds.map(() => "?").join(", ")})`,
-      messageIds,
-    ),
-  );
-  return new Map(
-    rows.map((row) => [text(row, "message_id"), text(row, "status")]),
-  );
+  return `dead-lettered message ${messageId}: ${await deadLetterCause({ reconciler, messageId })}`;
 }
 
 async function deadLetterCause(lookup: {
-  readonly runtime: SolidObjectsRuntime;
-  readonly broker: object;
+  readonly reconciler: Reconciler;
   readonly messageId: string;
 }): Promise<string> {
-  const { runtime, broker, messageId } = lookup;
+  const { reconciler, messageId } = lookup;
   try {
-    const letters = await runtime.deadLetters.all({
-      authorizationContext: broker,
+    const letters = await reconciler.deadLetters.all({
+      authorizationContext: reconciler.broker,
     });
     const letter = letters.find((item) => item.messageId === messageId);
     return String(Reflect.get(Object(letter?.error), "message"));
@@ -330,6 +289,21 @@ function invokerOf(parts: {
     });
 }
 
+function reconciledChecks(parts: {
+  readonly reconciler: Reconciler;
+  readonly database: Database;
+  readonly watchdog: StrandingWatchdog;
+  readonly ClovingAuthority: AuthorityActorClass;
+}): Pick<AuthorityRuntime, "storedActorRefusal" | "condition"> {
+  const { reconciler, database, watchdog } = parts;
+  const { stateVersion } = parts.ClovingAuthority;
+  return {
+    storedActorRefusal: (actorId) =>
+      storedActorRefusal({ reconciler, database, actorId, stateVersion }),
+    condition: () => condition({ reconciler, database, watchdog }),
+  };
+}
+
 export function authorityRuntime(
   database: Database,
   options: AuthorityOptions,
@@ -343,7 +317,8 @@ export function authorityRuntime(
   });
   const effects = effectConfiguration(options);
   const logger = authorityLogger(options.log);
-  const memory = projectionMemory({ logger });
+  const outcomes: OutcomeLookup = (ids) => outcomesOf(reconciler, ids);
+  const memory = projectionMemory({ logger, outcomes });
   const shared = { reader, effects, clock: options.clock ?? wallClock };
   const ClovingAuthority = authorityActor({
     ...shared,
@@ -356,6 +331,7 @@ export function authorityRuntime(
     settings: runtimeSettings({ timing, options, broker, watchdog }),
     record: memory.record,
   });
+  const reconciler = reconcilerOf(runtime, broker);
   const delivery = trackedDelivery({
     runtime,
     database,
@@ -382,9 +358,7 @@ export function authorityRuntime(
     releaseEarlierOwners: () =>
       releaseEarlierOwners({ runtime, broker, timing }),
     retryDeliveryCallbacks: () => retryDeliveryCallbacks({ runtime, broker }),
-    storedActorRefusal: (actorId) =>
-      storedActorRefusal({ runtime, broker, database, actorId }),
-    condition: () => condition({ runtime, broker, database, watchdog }),
+    ...reconciledChecks({ reconciler, database, watchdog, ClovingAuthority }),
     subscribe: sequenceSubscriber({ realtime: runtime.realtime, broker }),
   };
 }

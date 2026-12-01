@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import type { Database, Logger } from "solid-objects";
+import { createRuntime, type Database, type Logger } from "solid-objects";
 import { sqlite } from "solid-objects/database/sqlite";
 import { currentState } from "../src/broker/authority-restore.ts";
-import { projectionMemory } from "../src/broker/actor/projection-memory.ts";
+import {
+  projectionMemory,
+  type OutcomeLookup,
+} from "../src/broker/actor/projection-memory.ts";
 import { loadProjections } from "../src/storage/decision-snapshots.ts";
 import type { DomainChange } from "../src/storage/domain-changes.ts";
 import { executePinned, openedAuthority } from "./authority-actor-fixture.ts";
@@ -73,17 +76,21 @@ async function admittedDirectory(): Promise<{
   };
 }
 
-function failingOnce(database: Database): Pick<Database, "connection"> {
+function outcomesFrom(database: Database): OutcomeLookup {
+  const runtime = createRuntime({
+    database,
+    tableNamePrefix: "solid_",
+    authorizeAdministration: () => true,
+  });
+  return (messageIds) => runtime.reconciliation.outcomesFor({ messageIds });
+}
+
+function failingOnceLookup(lookup: OutcomeLookup): OutcomeLookup {
   let failed = false;
-  return {
-    connection: (callback) =>
-      database.connection((connection) => {
-        if (failed) return callback(connection);
-        failed = true;
-        const failure = (): Promise<never> =>
-          Promise.reject(new Error("disk I/O error"));
-        return callback({ ...connection, get: failure, all: failure });
-      }),
+  return (messageIds) => {
+    if (failed) return lookup(messageIds);
+    failed = true;
+    return Promise.reject(new Error("disk I/O error"));
   };
 }
 
@@ -127,7 +134,10 @@ await test("CLV-276 a recorded change that does not follow the sequence in memor
   const { directory, messageId, latest } = await admittedDirectory();
   const database = sqlite({ path: join(directory, "authority.sqlite") });
   const entries: unknown[] = [];
-  const memory = projectionMemory({ logger: recordingLogger(entries) });
+  const memory = projectionMemory({
+    logger: recordingLogger(entries),
+    outcomes: outcomesFrom(database),
+  });
   try {
     await memory.load(database);
     alterDatabase(directory, paused);
@@ -156,7 +166,10 @@ await test("CLV-276 a failure of the update fails the read, and the next read re
   const { directory, messageId, latest } = await admittedDirectory();
   const database = sqlite({ path: join(directory, "authority.sqlite") });
   const entries: unknown[] = [];
-  const memory = projectionMemory({ logger: recordingLogger(entries) });
+  const memory = projectionMemory({
+    logger: recordingLogger(entries),
+    outcomes: failingOnceLookup(outcomesFrom(database)),
+  });
   try {
     await memory.load(database);
     alterDatabase(directory, paused);
@@ -164,7 +177,7 @@ await test("CLV-276 a failure of the update fails the read, and the next read re
       messageId,
       change: { ...unchanged, previous: latest, sequence: latest },
     });
-    await assert.rejects(memory.read(failingOnce(database)), /disk I\/O error/);
+    await assert.rejects(memory.read(database), /disk I\/O error/);
     const projection = await memory.read(database);
     assert.equal(projection.state().runs["run-1"]?.status, "paused");
     assert.deepEqual(entries, [
@@ -182,11 +195,14 @@ await test("CLV-276 after a failed update, the next read rebuilds the memory and
   const { directory, messageId, latest } = await admittedDirectory();
   const database = sqlite({ path: join(directory, "authority.sqlite") });
   const entries: unknown[] = [];
-  const memory = projectionMemory({ logger: recordingLogger(entries) });
+  const memory = projectionMemory({
+    logger: recordingLogger(entries),
+    outcomes: failingOnceLookup(outcomesFrom(database)),
+  });
   try {
     await memory.load(database);
     memory.record({ messageId, change: { ...unchanged, previous: latest } });
-    await assert.rejects(memory.read(failingOnce(database)), /disk I\/O error/);
+    await assert.rejects(memory.read(database), /disk I\/O error/);
     memory.record({
       messageId,
       change: {
@@ -217,7 +233,10 @@ await test("CLV-276 more than 1000 recorded changes with no read make the memory
   const { directory, latest } = await admittedDirectory();
   const database = sqlite({ path: join(directory, "authority.sqlite") });
   const entries: unknown[] = [];
-  const memory = projectionMemory({ logger: recordingLogger(entries) });
+  const memory = projectionMemory({
+    logger: recordingLogger(entries),
+    outcomes: outcomesFrom(database),
+  });
   try {
     await memory.load(database);
     alterDatabase(directory, paused);
@@ -238,7 +257,10 @@ await test("CLV-276 a recorded change of a message that the database no longer s
   const { directory, latest } = await admittedDirectory();
   const database = sqlite({ path: join(directory, "authority.sqlite") });
   const entries: unknown[] = [];
-  const memory = projectionMemory({ logger: recordingLogger(entries) });
+  const memory = projectionMemory({
+    logger: recordingLogger(entries),
+    outcomes: outcomesFrom(database),
+  });
   try {
     await memory.load(database);
     alterDatabase(directory, paused);
@@ -263,11 +285,14 @@ await test("CLV-276 a recorded change of a turn that did not commit leaves the m
   const { directory, messageId, latest } = await admittedDirectory();
   alterDatabase(
     directory,
-    `UPDATE solid_messages SET error = '{"message":"lost"}' WHERE id = '${messageId}'`,
+    `UPDATE solid_messages SET completed_at_ms = NULL WHERE id = '${messageId}'`,
   );
   const database = sqlite({ path: join(directory, "authority.sqlite") });
   const entries: unknown[] = [];
-  const memory = projectionMemory({ logger: recordingLogger(entries) });
+  const memory = projectionMemory({
+    logger: recordingLogger(entries),
+    outcomes: outcomesFrom(database),
+  });
   try {
     await memory.load(database);
     memory.record({
@@ -287,6 +312,37 @@ await test("CLV-276 a recorded change of a turn that did not commit leaves the m
   }
 });
 
+await test("CLV-276 a recorded change of a completed message that still carries the error of an earlier failed attempt is committed", async () => {
+  const { directory, messageId, latest } = await admittedDirectory();
+  alterDatabase(
+    directory,
+    `UPDATE solid_messages SET error = '{"message":"lost"}' WHERE id = '${messageId}'`,
+  );
+  const database = sqlite({ path: join(directory, "authority.sqlite") });
+  const entries: unknown[] = [];
+  const memory = projectionMemory({
+    logger: recordingLogger(entries),
+    outcomes: outcomesFrom(database),
+  });
+  try {
+    await memory.load(database);
+    memory.record({
+      messageId,
+      change: {
+        ...unchanged,
+        previous: latest,
+        sequence: latest,
+        runs: [storedRun({ runId: "run-1", sequence: latest })],
+      },
+    });
+    const projection = await memory.read(database);
+    assert.equal(projection.state().runs["run-1"]?.status, "paused");
+    assert.deepEqual(entries, []);
+  } finally {
+    await database.close();
+  }
+});
+
 await test("CLV-276 a committed change takes run times and workflow IDs from the stored events and documents when the change does not carry them", async () => {
   const { directory, messageId, latest } = await admittedDirectory();
   const [first] = queryDatabase(
@@ -294,7 +350,10 @@ await test("CLV-276 a committed change takes run times and workflow IDs from the
     "SELECT recorded_at FROM events WHERE sequence = 1",
   );
   const database = sqlite({ path: join(directory, "authority.sqlite") });
-  const memory = projectionMemory({ logger: recordingLogger([]) });
+  const memory = projectionMemory({
+    logger: recordingLogger([]),
+    outcomes: outcomesFrom(database),
+  });
   try {
     await memory.load(database);
     memory.record({

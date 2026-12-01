@@ -5,28 +5,10 @@ import {
   type SqlConnection,
 } from "./domain-rows.ts";
 
-export type MessageOutcome = "committed" | "rolled-back" | "missing";
-
 const workflowColumn =
   "json_extract(s.body, '$.workflowId') AS workflow_id FROM documents s";
 const workflowFilter =
   "json_valid(s.body) AND json_type(s.body, '$.workflowId') = 'text'";
-
-export async function messageOutcomes(
-  connection: SqlConnection,
-  messageIds: readonly string[],
-): Promise<ReadonlyMap<string, MessageOutcome>> {
-  const rows = await connection.all(
-    "SELECT id, completed_at_ms IS NOT NULL AND rejection IS NULL AND error IS NULL AS committed FROM solid_messages WHERE id IN (SELECT value FROM json_each(?))",
-    [JSON.stringify(messageIds)],
-  );
-  return new Map(
-    rows.map((row) => [
-      text(row, "id"),
-      integer(row, "committed") === 1 ? "committed" : "rolled-back",
-    ]),
-  );
-}
 
 export async function runTimes(
   connection: SqlConnection,

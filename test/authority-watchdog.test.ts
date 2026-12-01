@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { terminal } from "../src/authority/transitions.ts";
 import {
   strandingWatchdog,
   type WatchedEvent,
@@ -51,10 +52,14 @@ function timed(): Timed {
       return watchdog.report((messageIds) => {
         lookups.push(messageIds);
         return Promise.resolve(
-          new Map(
-            Object.entries(runs).filter(([messageId]) =>
-              messageIds.includes(messageId),
-            ),
+          new Set(
+            Object.entries(runs)
+              .filter(
+                ([messageId, status]) =>
+                  messageIds.includes(messageId) &&
+                  terminal.some((candidate) => candidate === status),
+              )
+              .map(([messageId]) => messageId),
           ),
         );
       });
@@ -71,8 +76,8 @@ function deadLettered(messageId: string): WatchReport {
   return { kind: "dead-lettered", messageId };
 }
 
-function noRuns(): Promise<ReadonlyMap<string, string>> {
-  return Promise.resolve(new Map());
+function noRuns(): Promise<ReadonlySet<string>> {
+  return Promise.resolve(new Set());
 }
 
 async function afterClockStep(
