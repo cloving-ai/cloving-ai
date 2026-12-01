@@ -48,7 +48,16 @@ await test("CLV-209 init refuses an ambiguous name and shell:codex selects the f
       environment,
     });
     assert.equal(ambiguous.status, 2);
-    assert.match(ambiguous.stderr, /harness-ambiguous/);
+    assert.match(ambiguous.stderr, /^harness-ambiguous\n/);
+    assert.match(ambiguous.stderr, / {2}\S+\/codex {2}\(binary\)/);
+    assert.match(
+      ambiguous.stderr,
+      / {2}shell:codex {2}\(shell function or alias\)/,
+    );
+    assert.match(
+      ambiguous.stderr,
+      /Name one file path, or shell:codex for your shell function or alias: cloving init --harness \S+\/codex/,
+    );
     const selected = initCli(scene, {
       arguments: ["--harness", "shell:codex"],
       environment,

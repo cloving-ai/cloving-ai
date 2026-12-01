@@ -114,7 +114,7 @@ The command does these steps:
 5. It runs the workflow tests and shows the diff of `.cloving/` before it asks about a commit.
 6. It prints the start command and the first run command. It does not start the service or submit a run. It makes no GitHub write without a yes from you.
 
-When `cloving init` refuses, it prints the refusal code and a second line with the fix and the command to run, for example `cloving init --harness claude` when no terminal can ask the agent question. `cloving init --harness <name or path>` skips the agent question. A name with both a file and a shell entry needs an explicit path or `--harness shell:<name>`. A later `cloving init` lists your current default first. The agent stays attached to your terminal, uses its normal permissions and returns its exit status when the session ends.
+When `cloving init` refuses, it prints the refusal code and a second line with the fix and the command to run, for example `cloving init --harness claude` when no terminal can ask the agent question. `cloving init --harness <name or path>` skips the agent question. When a name matches more than one working entry, `harness-ambiguous` lists each path and its type (a shim, the real binary, or a shell function or alias) and the `--harness` flag that picks one, including `--harness shell:<name>` for a shell function or alias. A later `cloving init` lists your current default first. The agent stays attached to your terminal, uses its normal permissions and returns its exit status when the session ends.
 
 ### A first useful run
 

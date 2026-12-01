@@ -1,5 +1,9 @@
 import type { HarnessSettings } from "../harness-defaults.ts";
 import {
+  describeCandidate,
+  type HarnessCandidate,
+} from "./harness-candidates.ts";
+import {
   discoverHarnesses,
   probeHarness,
   type HarnessEntry,
@@ -22,6 +26,14 @@ export class HarnessRefusal extends Error {
   }
 }
 
+export class AmbiguousHarness extends Error {
+  readonly candidates: readonly HarnessCandidate[];
+  constructor(candidates: readonly HarnessCandidate[]) {
+    super("harness-ambiguous");
+    this.candidates = candidates;
+  }
+}
+
 export async function selectedHarness(
   target: string,
   context: SelectionContext,
@@ -36,7 +48,10 @@ export async function selectedHarness(
   const entries = discovery.entries.filter(
     (entry) => entry.working && (!shell || entry.kind === "shell"),
   );
-  if (entries.length > 1) throw new Error("harness-ambiguous");
+  if (entries.length > 1)
+    throw new AmbiguousHarness(
+      await Promise.all(entries.map(describeCandidate)),
+    );
   const entry = entries[0];
   if (entry === undefined)
     throw new Error(
