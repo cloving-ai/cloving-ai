@@ -1,3 +1,4 @@
+import type { AgentLogin } from "../agent-login.ts";
 import { piSessionHarness } from "../harness-defaults.ts";
 import { piAccountingOf, type PiAccounting } from "../pi-usage.ts";
 import type { ReviewVerdict } from "../review-subject.ts";
@@ -16,6 +17,7 @@ import {
 export type Worker = string;
 
 export interface StreamResult {
+  readonly login?: AgentLogin;
   readonly piAccounting?: PiAccounting;
   readonly reviewFeedback?: string;
   readonly reviewVerdict?: ReviewVerdict | null;

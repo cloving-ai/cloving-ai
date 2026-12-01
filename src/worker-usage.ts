@@ -1,3 +1,4 @@
+import type { AgentLogin } from "./agent-login.ts";
 import { record, type Fields } from "./protocol.ts";
 
 export type RetryKind = "capacity" | "network";
@@ -14,6 +15,7 @@ export interface WorkerTurnUsage {
   readonly model?: string;
   readonly summary?: string;
   readonly harness?: string;
+  readonly login?: AgentLogin;
   readonly attempts?: readonly WorkerAttemptUsage[];
   readonly estimatedCostUsd: number | null;
   readonly operationId: string;

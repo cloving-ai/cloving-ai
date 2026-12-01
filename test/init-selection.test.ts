@@ -48,7 +48,16 @@ await test("CLV-209 init refuses an ambiguous name and shell:codex selects the f
       environment,
     });
     assert.equal(ambiguous.status, 2);
-    assert.match(ambiguous.stderr, /harness-ambiguous/);
+    assert.match(ambiguous.stderr, /^harness-ambiguous\n/);
+    assert.match(ambiguous.stderr, / {2}\S+\/codex {2}\(binary\)/);
+    assert.match(
+      ambiguous.stderr,
+      / {2}shell:codex {2}\(shell function or alias\)/,
+    );
+    assert.match(
+      ambiguous.stderr,
+      /Name one file path, or shell:codex for your shell function or alias: cloving init --harness \S+\/codex/,
+    );
     const selected = initCli(scene, {
       arguments: ["--harness", "shell:codex"],
       environment,
@@ -238,6 +247,26 @@ await test("G2 init with an agent without a worker asks for a one-shot command",
     );
   }));
 
+await test("G2 a missing bun gets its own fix line for omp", () => {
+  const options = {
+    program: "npx cloving@1.0.0",
+    harness: "codex",
+    path: undefined,
+  };
+  assert.equal(
+    initFix("harness-unusable: bun-not-found", { ...options, harness: "omp" }),
+    "Install bun: https://bun.com/docs/installation (omp needs bun 1.4.4 or newer), then rerun: npx cloving@1.0.0 init --harness omp",
+  );
+  assert.equal(
+    initFix("harness-unusable: bun-not-found", {
+      ...options,
+      harness: "/opt/bin/omp",
+      path: "local",
+    }),
+    "Install bun: https://bun.com/docs/installation (omp needs bun 1.4.4 or newer), then rerun: npx cloving@1.0.0 init --local --harness /opt/bin/omp",
+  );
+});
+
 await test("G2 each init refusal code has a fix line", () => {
   const options = {
     program: "npx cloving@1.0.0",
@@ -272,11 +301,11 @@ await test("G2 each init refusal code has a fix line", () => {
       harness: "/opt/bin/pi",
       path: "local",
     }),
-    "Install pi 1.5.2, or name another agent: npx cloving@1.0.0 init --local --harness <name or path>",
+    "Install pi 1.5.2 or a 1.7 release, or name another agent: npx cloving@1.0.0 init --local --harness <name or path>",
   );
   assert.equal(
     initFix("harness-unusable: no-version", { ...options, harness: "omp" }),
-    "Install an omp 18 release, or name another agent: npx cloving@1.0.0 init --harness <name or path>",
+    "Install an omp 18 or 19 release, or name another agent: npx cloving@1.0.0 init --harness <name or path>",
   );
   assert.equal(
     initFix("harness-unusable: no-version", {

@@ -4,6 +4,7 @@ import { access, constants, stat } from "node:fs/promises";
 import { basename, delimiter, resolve } from "node:path";
 import {
   harnessDefinition,
+  harnessProbeReason,
   harnessVersion,
   harnessVersionReason,
   knownHarnesses,
@@ -32,6 +33,8 @@ export interface HarnessEntry {
 }
 
 export type HarnessPurpose = "factory-setup" | "local-worker";
+
+export const unprobedReason = "not-probed";
 
 export interface HarnessDiscovery {
   readonly entries: HarnessEntry[];
@@ -75,15 +78,24 @@ async function findFile(
   name: string,
   env: Environment,
 ): Promise<string | null> {
+  const [path] = await findFiles(name, env);
+  return path ?? null;
+}
+
+async function findFiles(name: string, env: Environment): Promise<string[]> {
   if (name.includes("/")) {
     const path = resolve(name);
-    return (await executableFile(path)) ? path : null;
+    return (await executableFile(path)) ? [path] : [];
   }
+  const paths: string[] = [];
+  const seen = new Set<string>();
   for (const directory of (env["PATH"] ?? "").split(delimiter)) {
     const path = resolve(directory, name);
-    if (await executableFile(path)) return path;
+    if (seen.has(path)) continue;
+    seen.add(path);
+    if (await executableFile(path)) paths.push(path);
   }
-  return null;
+  return paths;
 }
 
 function versionName(
@@ -119,7 +131,7 @@ function probeEntry(
   const definition = versionDefinition(entry, observed);
   const version = harnessVersion(output.stdout, definition.versionPattern);
   const reason =
-    output.reason ??
+    harnessProbeReason(output, definition.name) ??
     (version === null
       ? harnessVersionReason(output.stdout, definition.name)
       : null);
@@ -147,6 +159,17 @@ async function probeFile(
   );
 }
 
+function unprobedFile(name: string, path: string): HarnessEntry {
+  return {
+    name,
+    kind: "file",
+    path,
+    version: null,
+    working: false,
+    reason: unprobedReason,
+  };
+}
+
 async function discoverFiles(
   definitions: readonly KnownHarness[],
   context: ProbeContext,
@@ -154,8 +177,13 @@ async function discoverFiles(
   const { env } = context;
   const entries = await Promise.all(
     definitions.map(async ({ name }) => {
-      const path = await findFile(name, env);
-      return path === null ? [] : [await probeFile({ name, path }, context)];
+      const paths = await findFiles(name, env);
+      const [first, ...rest] = paths;
+      if (first === undefined) return [];
+      return [
+        await probeFile({ name, path: first }, context),
+        ...rest.map((path) => unprobedFile(name, path)),
+      ];
     }),
   );
   return entries.flat();
@@ -215,6 +243,7 @@ async function probeShell(
     {
       output: {
         stdout: stdout ?? "",
+        ...(output.stderr === undefined ? {} : { stderr: output.stderr }),
         reason: output.reason ?? (stdout === null ? "shell-protocol" : null),
       },
       harness: context.harness,

@@ -1,5 +1,3 @@
-import { terminal } from "../../authority/transitions.ts";
-
 export interface WatchedEvent {
   readonly name: string;
   readonly messageId: string | null;
@@ -11,13 +9,15 @@ export interface WatchReport {
   readonly messageId: string;
 }
 
-export type MessageRuns = (
+export type SettledMessages = (
   messageIds: readonly string[],
-) => Promise<ReadonlyMap<string, string>>;
+) => Promise<ReadonlySet<string>>;
 
 export interface StrandingWatchdog {
   readonly observe: (event: WatchedEvent) => void;
-  readonly report: (runs: MessageRuns) => Promise<WatchReport | undefined>;
+  readonly report: (
+    settled: SettledMessages,
+  ) => Promise<WatchReport | undefined>;
 }
 
 const callbacks = ["deliveryCompleted", "deliveryFailed"];
@@ -47,14 +47,12 @@ export function strandingWatchdog(bound: {
         lost.set(messageId, clock());
       if (finished.includes(event.name)) lost.delete(messageId);
     },
-    report: async (runs) => {
+    report: async (settled) => {
       const overdue = overdueMessages(lost, clock() - bound.boundMilliseconds);
       const suspects = [...dead, ...overdue];
       if (suspects.length === 0) return undefined;
-      const statuses = await runs(suspects);
-      const released = suspects.filter((messageId) =>
-        settled(statuses.get(messageId)),
-      );
+      const done = await settled(suspects);
+      const released = suspects.filter((messageId) => done.has(messageId));
       for (const messageId of released) {
         lost.delete(messageId);
         dead.delete(messageId);
@@ -75,10 +73,6 @@ function overdueMessages(
   return [...lost]
     .filter(([, at]) => at < limit)
     .map(([messageId]) => messageId);
-}
-
-function settled(status: string | undefined): boolean {
-  return terminal.some((candidate) => candidate === status);
 }
 
 function firstReport(found: {

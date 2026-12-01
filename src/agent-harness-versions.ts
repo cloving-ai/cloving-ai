@@ -31,7 +31,7 @@ export const knownHarnesses: readonly KnownHarness[] = [
   {
     name: "grok",
     versionOption: "--version",
-    versionPattern: `^(?:grok )?${semanticVersion}(?: \\([0-9a-f]+\\))?$`,
+    versionPattern: `^(?:grok )?${semanticVersion}(?: \\([0-9a-f]+\\)(?: \\[stable\\])?)?$`,
   },
   {
     name: "cursor-agent",
@@ -41,12 +41,12 @@ export const knownHarnesses: readonly KnownHarness[] = [
   {
     name: "pi",
     versionOption: "--version",
-    versionPattern: String.raw`^1\.5\.2$`,
+    versionPattern: String.raw`^(?:1\.5\.2|1\.7\.\d+)$`,
   },
   {
     name: "omp",
     versionOption: "--version",
-    versionPattern: String.raw`^omp/18\.\d+\.\d+$`,
+    versionPattern: String.raw`^omp/(?:18|19)\.\d+\.\d+$`,
   },
   { name: "amp", versionOption: "--version", versionPattern: fallbackVersion },
 ];
@@ -84,8 +84,35 @@ export function harnessVersionReason(
 ): string | null {
   if (harnessVersion(output, harnessDefinition(name).versionPattern) !== null)
     return null;
-  return name === "pi" &&
-    harnessVersion(output, `^${semanticVersion}$`) !== null
+  const recognizable = recognizableVersion(name);
+  return recognizable !== undefined &&
+    harnessVersion(output, recognizable) !== null
     ? "unsupported-version"
     : "no-version";
+}
+
+function recognizableVersion(name: string): string | undefined {
+  if (name === "pi") return `^${semanticVersion}$`;
+  if (name === "omp") return `^omp/${semanticVersion}$`;
+  return undefined;
+}
+
+export const bunInstallLink = "https://bun.com/docs/installation";
+
+const missingBun =
+  /(?:^|\s)['"]?bun['"]?: (?:No such file or directory|(?:command )?not found)/im;
+
+/**
+ * The npm package of omp starts with `#!/usr/bin/env bun`. Without bun, the
+ * version probe exits nonzero and names bun on standard error.
+ */
+export function harnessProbeReason(
+  output: { readonly reason: string | null; readonly stderr?: string },
+  name: string,
+): string | null {
+  return output.reason === "probe-exit" &&
+    name === "omp" &&
+    missingBun.test(output.stderr ?? "")
+    ? "bun-not-found"
+    : output.reason;
 }

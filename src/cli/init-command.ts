@@ -4,18 +4,26 @@ import {
   harnessStartRequest,
   type HarnessStartRequest,
 } from "../harness-start.ts";
+import { bunInstallLink } from "../agent-harness-versions.ts";
 import { isTurnCommand, nativeHarness } from "../harness-defaults.ts";
 import type { HarnessEntry, HarnessPurpose } from "./harness-probes.ts";
 import type { ProbeRunner } from "./probe-command.ts";
 import { offerSigningOff } from "./commit-signing.ts";
 import { changeConfigFile } from "./config-file.ts";
 import {
+  formatAmbiguousCandidates,
+  preferredHarnessPick,
+  quoteHarnessPick,
+  type HarnessCandidate,
+} from "./harness-candidates.ts";
+import {
+  AmbiguousHarness,
   chooseHarness,
   HarnessRefusal,
   selectedHarness,
 } from "./init-selection.ts";
 import { privateSettingsPath, projectSettings } from "./project-settings.ts";
-import { clientProgram } from "./runtime-directory.ts";
+import { clientProgram, shellArgument } from "./runtime-directory.ts";
 
 export async function chooseInitPath(context: {
   readonly question: (text: string) => Promise<string>;
@@ -109,12 +117,22 @@ function writeRefusal(
   },
 ): void {
   const message = error instanceof Error ? error.message : "init-failed";
+  const candidates =
+    error instanceof AmbiguousHarness ? error.candidates : undefined;
+  const listed =
+    candidates === undefined ? "" : formatAmbiguousCandidates(candidates);
   const fix = initFix(message, {
     program: clientProgram(),
     harness: error instanceof HarnessRefusal ? error.harness : context.harness,
     path: context.path,
+    ...(candidates === undefined ? {} : { candidates }),
   });
-  process.stderr.write(message + "\n" + (fix === undefined ? "" : fix + "\n"));
+  process.stderr.write(
+    message +
+      "\n" +
+      (listed === "" ? "" : listed + "\n") +
+      (fix === undefined ? "" : fix + "\n"),
+  );
 }
 
 const agentNames = "claude, codex, cursor-agent, gemini, grok or opencode";
@@ -124,6 +142,7 @@ interface FixContext {
   readonly init: string;
   readonly target: string;
   readonly detail: string;
+  readonly candidates: readonly HarnessCandidate[] | undefined;
 }
 
 const initFixes: Readonly<Record<string, (fix: FixContext) => string>> = {
@@ -131,17 +150,18 @@ const initFixes: Readonly<Record<string, (fix: FixContext) => string>> = {
     `Select 1 or 2, or pass the path: ${fix.program} init --local`,
   "harness-not-selected": (fix) =>
     `Name a coding agent on the search path (${agentNames}) or a file path: ${fix.init} --harness claude`,
-  "harness-ambiguous": (fix) =>
-    `Name one file path, or shell:${fix.target} for your shell function or alias: ${fix.init} --harness <file path>`,
+  "harness-ambiguous": (fix) => ambiguousFix(fix),
   "harness-no-worker": (fix) =>
     `Run init in a terminal and enter the one-shot command as a JSON list, or name a built-in agent: ${fix.program} init --local --harness claude`,
   "harness-unusable": (fix) =>
-    `${unusableStep(fix.detail, fix.target)}, or name another agent: ${fix.init} --harness <name or path>`,
+    fix.detail === "bun-not-found"
+      ? `Install bun: ${bunInstallLink} (omp needs bun 1.4.4 or newer), then rerun: ${fix.init} --harness ${shellArgument(fix.target)}`
+      : `${unusableStep(fix.detail, fix.target)}, or name another agent: ${fix.init} --harness <name or path>`,
 };
 
 const supportedVersions: Readonly<Record<string, string>> = {
-  omp: "an omp 18 release",
-  pi: "pi 1.5.2",
+  omp: "an omp 18 or 19 release",
+  pi: "pi 1.5.2 or a 1.7 release",
 };
 
 function supportedVersion(target: string): string {
@@ -159,12 +179,23 @@ function unusableStep(reason: string, target: string): string {
   return `Check that \`${target} --version\` runs in this terminal`;
 }
 
+function ambiguousFix(fix: FixContext): string {
+  const pick = preferredHarnessPick(fix.candidates ?? []);
+  const shellHint =
+    fix.candidates === undefined ||
+    fix.candidates.some((candidate) => candidate.kind === "shell")
+      ? `, or shell:${fix.target} for your shell function or alias`
+      : "";
+  return `Name one file path${shellHint}: ${fix.init} --harness ${quoteHarnessPick(pick ?? "<file path>")}`;
+}
+
 export function initFix(
   message: string,
   input: {
     readonly program: string;
     readonly harness: string | undefined;
     readonly path: "local" | "factory" | undefined;
+    readonly candidates?: readonly HarnessCandidate[];
   },
 ): string | undefined {
   const separator = message.indexOf(": ");
@@ -178,6 +209,7 @@ export function initFix(
         : `${input.program} init --${input.path}`,
     target: (input.harness ?? "<name>").replace(/^shell:/, ""),
     detail: separator === -1 ? "" : message.slice(separator + 2),
+    candidates: input.candidates,
   });
 }
 
