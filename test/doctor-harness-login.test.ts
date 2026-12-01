@@ -128,3 +128,39 @@ await test("G2 doctor does not run an agent status command through a custom comm
     assert.equal(found["result"], "skip");
     assert.match(String(found["detail"]), /login not checked/);
   }));
+
+await test("G2 doctor does not check the login of a command that is named claude but runs with other arguments", () =>
+  withDoctor(async (scene) => {
+    const path = await scene.program(
+      "claude",
+      statusProgram(
+        'if (first === "auth" && second === "status") { console.log(JSON.stringify({ loggedIn: false })); process.exit(1); }',
+      ).replace("process.env.VERSION_LINE", '"2.1.1 (Claude Code)"'),
+    );
+    const found = check(
+      await scene.report({
+        CLOVING_CLAUDE_COMMAND: JSON.stringify([
+          path,
+          "-p",
+          "--settings",
+          "other.json",
+        ]),
+      }),
+      "harness-login",
+    );
+    assert.equal(found["result"], "skip");
+    assert.match(String(found["detail"]), /login not checked/);
+    assert.match(String(found["detail"]), /arguments/);
+  }));
+
+await test("G2 doctor still checks the login of the default arguments of a saved path of claude", () =>
+  withDoctor(async (scene) => {
+    await claude(
+      scene,
+      'if (first === "auth" && second === "status") { console.log(JSON.stringify({ loggedIn: false })); process.exit(1); }',
+    );
+    assert.equal(
+      check(await scene.report(), "harness-login")["result"],
+      "fail",
+    );
+  }));

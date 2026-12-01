@@ -1,4 +1,5 @@
 import { basename } from "node:path";
+import { harnessDefaults } from "../harness-defaults.ts";
 import {
   agentLogin,
   loginCheck,
@@ -63,6 +64,15 @@ function notAgentProgram(selected: Selected): boolean {
   );
 }
 
+function otherArguments(selected: Selected): boolean {
+  const own = harnessDefaults(selected.worker).command.slice(1);
+  const given = selected.command.slice(1);
+  return (
+    own.length !== given.length ||
+    own.some((argument, index) => argument !== given[index])
+  );
+}
+
 function ignoredKey(
   check: LoginStatusCommand,
   environment: Readonly<NodeJS.ProcessEnv>,
@@ -81,6 +91,8 @@ function skipReason(
   const asked = `${selected.worker} ${command.arguments.join(" ")}`;
   if (notAgentProgram(selected))
     return `the command of ${selected.worker} is not the agent program`;
+  if (otherArguments(selected))
+    return `the command of ${selected.worker} runs with other arguments than the default, so its login settings are unknown`;
   const key = ignoredKey(command, asking.environment);
   return key === undefined
     ? undefined
