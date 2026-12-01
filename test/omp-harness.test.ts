@@ -177,11 +177,22 @@ await test("omp settings select the native command, its override and a custom te
   );
 });
 
-await test("omp discovery accepts omp 18 releases only", () => {
+await test("omp discovery accepts omp 18 and 19 releases only", () => {
   const pattern = harnessDefinition("omp").versionPattern;
   assert.equal(harnessVersion("omp/18.13.3\n", pattern), "omp/18.13.3");
-  assert.equal(harnessVersion("omp/19.0.0", pattern), null);
-  assert.equal(harnessVersion("18.13.3", pattern), null);
+  assert.equal(harnessVersion("omp/18.22.2", pattern), "omp/18.22.2");
+  assert.equal(harnessVersion("omp/19.4.0\n", pattern), "omp/19.4.0");
+  assert.equal(harnessVersion("omp/19.4.1", pattern), "omp/19.4.1");
+  for (const output of [
+    "omp/17.9.0",
+    "omp/20.0.0",
+    "omp/190.0.0",
+    "omp/19.4",
+    "omp/19.4.0-beta",
+    "19.4.0",
+    "omp v19.4.0",
+  ])
+    assert.equal(harnessVersion(output, pattern), null, output);
 });
 
 await test("init and doctor select a working omp", () =>
@@ -198,7 +209,12 @@ await test("init and doctor select a working omp", () =>
       check(await scene.report(), "default-harness")["result"],
       "ok",
     );
-    await scene.program("omp", 'console.log("omp/19.0.0")');
+    await scene.program("omp", 'console.log("omp/19.4.0")');
+    assert.equal(
+      check(await scene.report(), "default-harness")["result"],
+      "ok",
+    );
+    await scene.program("omp", 'console.log("omp/20.0.0")');
     assert.equal(
       check(await scene.report(), "default-harness")["result"],
       "fail",
@@ -232,13 +248,13 @@ await test("native omp turns keep Pi session recovery without Pi-only resume", a
   );
 });
 
-async function savedOmp19(
+async function savedOmp20(
   scene: Parameters<Parameters<typeof withDoctor>[0]>[0],
   selection: "custom-text" | "native",
 ): Promise<string> {
   const program = await scene.program(
     "omp",
-    'if (process.argv[2] === "--version") console.log("omp/19.0.0"); else process.exit(7);',
+    'if (process.argv[2] === "--version") console.log("omp/20.0.0"); else process.exit(7);',
   );
   const file = privateSettingsPath(scene.environment, scene.repository);
   await mkdir(dirname(file), { recursive: true });
@@ -258,15 +274,15 @@ async function savedOmp19(
     .stderr;
 }
 
-await test("omp 19 stays usable as a custom text harness", () =>
+await test("omp 20 stays usable as a custom text harness", () =>
   withDoctor(async (scene) => {
     assert.doesNotMatch(
-      await savedOmp19(scene, "custom-text"),
+      await savedOmp20(scene, "custom-text"),
       /harness-unusable/,
     );
   }));
 
-await test("omp 19 is refused as a native harness", () =>
+await test("omp 20 is refused as a native harness", () =>
   withDoctor(async (scene) => {
-    assert.match(await savedOmp19(scene, "native"), /harness-unusable/);
+    assert.match(await savedOmp20(scene, "native"), /harness-unusable/);
   }));

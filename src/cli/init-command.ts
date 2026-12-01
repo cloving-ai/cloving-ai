@@ -4,6 +4,7 @@ import {
   harnessStartRequest,
   type HarnessStartRequest,
 } from "../harness-start.ts";
+import { bunInstallLink } from "../agent-harness-versions.ts";
 import { isTurnCommand, nativeHarness } from "../harness-defaults.ts";
 import type { HarnessEntry, HarnessPurpose } from "./harness-probes.ts";
 import type { ProbeRunner } from "./probe-command.ts";
@@ -116,12 +117,14 @@ const initFixes: Readonly<Record<string, (fix: FixContext) => string>> = {
   "harness-no-worker": (fix) =>
     `Run init in a terminal and enter the one-shot command as a JSON list, or name a built-in agent: ${fix.program} init --local --harness claude`,
   "harness-unusable": (fix) =>
-    `${unusableStep(fix.detail, fix.target)}, or name another agent: ${fix.init} --harness <name or path>`,
+    fix.detail === "bun-not-found"
+      ? `Install bun: ${bunInstallLink} (omp needs bun 1.4.4 or newer), then rerun: ${fix.init} --harness ${fix.target}`
+      : `${unusableStep(fix.detail, fix.target)}, or name another agent: ${fix.init} --harness <name or path>`,
 };
 
 const supportedVersions: Readonly<Record<string, string>> = {
-  omp: "an omp 18 release",
-  pi: "pi 1.5.2",
+  omp: "an omp 18 or 19 release",
+  pi: "pi 1.5.2 or a 1.7 release",
 };
 
 function supportedVersion(target: string): string {
