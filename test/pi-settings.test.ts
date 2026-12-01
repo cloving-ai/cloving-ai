@@ -75,18 +75,28 @@ await test("CLV-364 native Pi settings, environment and profiles share command s
   assert.equal(resultOf(changed)["harness"] !== undefined, true);
 });
 
-await test("CLV-364 discovery accepts only the qualified Pi version", () => {
+await test("CLV-364 discovery accepts only the qualified Pi versions", () => {
   const pattern = harnessDefinition("pi").versionPattern;
   assert.equal(harnessVersion("1.5.2\n", pattern), "1.5.2");
+  assert.equal(harnessVersion("1.7.0\n", pattern), "1.7.0");
+  assert.equal(harnessVersion("1.7.3", pattern), "1.7.3");
   for (const output of [
     "1.5.1",
     "1.5.20",
+    "1.5.3",
+    "1.6.1",
+    "1.7",
+    "1.70.0",
+    "1.8.0",
+    "2.0.0",
     "Pi shim 1.5.2 unavailable",
     "Configured agent is unavailable.",
     "oops 1.5.2",
+    "oops 1.7.0",
     "1.5.2-beta",
+    "1.7.0-beta",
   ])
-    assert.equal(harnessVersion(output, pattern), null);
+    assert.equal(harnessVersion(output, pattern), null, output);
 });
 
 await test("CLV-364 help names the native Pi override", () => {

@@ -37,6 +37,30 @@ await test("CLV-366 Pi setup diagnoses unsupported versions without a provider c
     assert.match(String(selected["detail"]), /unsupported-version/);
   }));
 
+await test("Pi 1.7 is accepted by discovery, init and doctor", () =>
+  withDoctor(async (scene) => {
+    const program = await scene.program(
+      "pi",
+      'if (process.argv.length !== 3 || process.argv[2] !== "--version") process.exit(91); console.log("1.7.0")',
+    );
+    const discovery = await probeHarness(program, { env: scene.environment });
+    const entry = discovery.entries[0];
+    assert.equal(entry?.reason, null);
+    assert.equal(entry.version, "1.7.0");
+    const initialized = initCli(scene, {
+      arguments: ["--local", "--harness", program],
+    });
+    assert.equal(initialized.status, 0, initialized.stderr);
+    const selected = check(
+      await scene.report({
+        CLOVING_WORKER: "pi",
+        CLOVING_PI_COMMAND: JSON.stringify([program, "--mode", "json"]),
+      }),
+      "default-harness",
+    );
+    assert.equal(selected["result"], "ok", String(selected["detail"]));
+  }));
+
 await test("CLV-366 absent, shim and usable Pi entries preserve other setup paths", () =>
   withDoctor(async (scene) => {
     const absent = await probeHarness("pi", { env: scene.environment });
