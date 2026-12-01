@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
+  harnessDefinition,
   harnessProbeReason,
+  harnessVersion,
   harnessVersionReason,
 } from "../src/agent-harness-versions.ts";
 import { piStream } from "../src/daemon/pi-stream.ts";
@@ -23,6 +25,15 @@ await test("omp names an unqualified release as unsupported, and anything else a
   assert.equal(harnessVersionReason("19.4.0\n", "omp"), "no-version");
   assert.equal(harnessVersionReason("omp v19.4.0\n", "omp"), "no-version");
   assert.equal(harnessVersionReason("", "omp"), "no-version");
+});
+
+await test("the version lines that macOS printed are accepted", () => {
+  const omp = harnessDefinition("omp").versionPattern;
+  assert.equal(harnessVersion("omp/19.4.1\n", omp), "omp/19.4.1");
+  assert.equal(harnessVersionReason("omp/19.4.1\n", "omp"), null);
+  const pi = harnessDefinition("pi").versionPattern;
+  assert.equal(harnessVersion("1.7.0\n", pi), "1.7.0");
+  assert.equal(harnessVersionReason("1.7.0\n", "pi"), null);
 });
 
 await test("a missing bun is named only for omp, from the launcher's own message", () => {
