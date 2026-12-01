@@ -11,6 +11,7 @@ export const doctorCodes = [
   "node-version",
   "harnesses",
   "default-harness",
+  "harness-login",
   "gh-login",
   "github-origin",
   "greptile-review",
@@ -57,6 +58,8 @@ export function doctorFixes(
     "node-version": nodeVersionFix,
     harnesses: "Install a harness: npm install -g @anthropic-ai/claude-code",
     "default-harness": `Install a harness: npm install -g @anthropic-ai/claude-code; select it: CLOVING_WORKER=claude ${client} doctor; clear command overrides: unset CLOVING_CLAUDE_COMMAND CLOVING_CODEX_COMMAND; edit private harness.command if configured; for another harness: ${client} config set harness.turn '[...]'`,
+    "harness-login":
+      "Log in with the login command of the selected agent, then run the doctor again",
     "gh-login": "Log in with the configured GitHub command: gh auth login",
     "github-origin":
       "Set a GitHub origin: git remote add origin git@github.com:OWNER/REPO.git || git remote set-url origin git@github.com:OWNER/REPO.git",

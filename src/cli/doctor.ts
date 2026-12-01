@@ -158,6 +158,7 @@ async function repositoryObservations(
   });
   observations["harnesses"] = harnesses.harnesses;
   observations["default-harness"] = harnesses.selected;
+  observations["harness-login"] = harnesses.login;
   const workflowContext = await workflowRequirements(repository, {
     settingsValid,
     environment,

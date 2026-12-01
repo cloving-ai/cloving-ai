@@ -12,13 +12,11 @@ import {
 } from "../agent-harness-versions.ts";
 import type { DoctorObservation } from "../doctor-report.ts";
 import {
-  harnessDefaults,
   nativeHarness,
   nativePiSelected,
   piSessionHarness,
   turnHarness,
   type HarnessSettings,
-  type NativeHarness,
 } from "../harness-defaults.ts";
 import type { TurnProfiles } from "../turn-profile.ts";
 import {
@@ -27,7 +25,10 @@ import {
   executableProgram,
   listedSetting,
 } from "./doctor-local.ts";
+import { loginObservation } from "./doctor-login.ts";
+import { configuredHarnessName, selectedHarness } from "./doctor-selection.ts";
 import { configuredProfiles } from "./doctor-runners.ts";
+import { clientProgram } from "./runtime-directory.ts";
 import { discoverHarnesses, type HarnessPurpose } from "./harness-probes.ts";
 import type { ProbeRunner } from "./probe-command.ts";
 
@@ -44,6 +45,7 @@ export async function harnessObservations(
 ): Promise<{
   readonly harnesses: DoctorObservation;
   readonly selected: DoctorObservation;
+  readonly login: DoctorObservation & { readonly fix?: string };
 }> {
   const discovery = await discoverHarnesses({
     env: environment,
@@ -55,14 +57,26 @@ export async function harnessObservations(
     result: discovery.entries.some((entry) => entry.working) ? "ok" : "fail",
     detail: JSON.stringify(discovery),
   };
-  if (!location.settingsValid)
-    return {
-      harnesses,
-      selected: { result: "skip", detail: "Settings files are invalid" },
+  if (!location.settingsValid) {
+    const skipped: DoctorObservation = {
+      result: "skip",
+      detail: "Settings files are invalid",
     };
+    return { harnesses, selected: skipped, login: skipped };
+  }
+  const selected = selectedHarness(environment, location.harness);
   return {
     harnesses,
     selected: await selectedHarnessObservation(environment, location),
+    login:
+      selected === undefined
+        ? { result: "skip", detail: "login not checked: no harness selected" }
+        : await loginObservation(selected, {
+            directory: location.directory,
+            commandEnvironment: location.commandEnvironment,
+            probe: location.probe,
+            client: clientProgram(),
+          }),
   };
 }
 
@@ -279,37 +293,6 @@ function probeName(
   return selected.output === "text" ? "" : selected.worker;
 }
 
-function workerCommands(
-  environment: Readonly<NodeJS.ProcessEnv>,
-  name: string,
-): Readonly<Partial<Record<NativeHarness, readonly string[]>>> {
-  const variable = harnessDefaults(name).variable;
-  if (variable === undefined) return {};
-  const command = listedSetting(environment[variable]);
-  return command === undefined ? {} : { [name]: command };
-}
-
-function selectedHarness(
-  environment: Readonly<NodeJS.ProcessEnv>,
-  harness: HarnessSettings["harness"],
-): ReturnType<typeof turnHarness> | undefined {
-  try {
-    return turnHarness({
-      ...(environment["CLOVING_WORKER"] === undefined
-        ? {}
-        : { worker: environment["CLOVING_WORKER"] }),
-      workerCommands: workerCommands(
-        environment,
-        configuredHarnessName(environment, harness) ?? "claude",
-      ),
-      ...(harness === undefined ? {} : { harness }),
-      shell: environment["SHELL"] ?? "/bin/sh",
-    });
-  } catch {
-    return undefined;
-  }
-}
-
 async function usableShellHarness(
   selected: ReturnType<typeof turnHarness> & { readonly shell: string },
   location: HarnessCommandLocation,
@@ -361,13 +344,6 @@ async function selectedProbe(
       environment: location.commandEnvironment,
     }),
   };
-}
-
-function configuredHarnessName(
-  environment: Readonly<NodeJS.ProcessEnv>,
-  harness: HarnessSettings["harness"],
-): string | undefined {
-  return environment["CLOVING_WORKER"] ?? harness?.name;
 }
 
 export async function selectedHarnessObservation(

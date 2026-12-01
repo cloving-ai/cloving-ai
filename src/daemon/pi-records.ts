@@ -191,3 +191,18 @@ export function piSettlement(
     return "omp malformed agent_end record";
   return event["isTerminal"] ? { aborted: false } : undefined;
 }
+
+export function piResponded(
+  event: Record<string, unknown>,
+  state: { failure: string | undefined },
+): readonly string[] {
+  const error = event["error"];
+  if (
+    event["command"] === "prompt" &&
+    event["success"] === false &&
+    typeof error === "string" &&
+    error !== ""
+  )
+    state.failure ??= error;
+  return [];
+}

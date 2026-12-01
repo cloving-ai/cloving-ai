@@ -1,3 +1,4 @@
+import type { AgentLogin } from "../agent-login.ts";
 import type { Recorded } from "./operation-journal.ts";
 import { ticketStatus, type TicketStatus } from "../ticket-status.ts";
 import { reviewReport, type ReviewVerdict } from "../review-subject.ts";
@@ -15,6 +16,7 @@ type ReportFields = Changes &
       readonly responseCount: number;
     };
     readonly harness: string;
+    readonly login?: AgentLogin;
     readonly ticketStatus: TicketStatus;
     readonly summary: string;
     readonly reviewVerdict: ReviewVerdict | null;
@@ -105,6 +107,7 @@ export async function turnReport(
   return boundedReport(
     {
       harness: harness.worker,
+      ...(result.login === undefined ? {} : { login: result.login }),
       ticketStatus: ticketStatus(result.text, result.ticketStatus),
       reviewVerdict:
         result.reviewVerdict === undefined
@@ -170,7 +173,23 @@ export async function turnOutcome(
     return { outcome: "completed", result: text, endedAt };
   if (running.stopping.requested)
     return stoppedOutcome(running.stopping, endedAt);
-  return failedOutcome(end, { ...report, endedAt });
+  return failedOutcome(end, {
+    ...report,
+    worker: running.harness.worker,
+    endedAt,
+  });
+}
+
+function failedReason(
+  end: TurnEnd,
+  report: { readonly reason?: string; readonly worker: string },
+): string {
+  if (end.result?.login !== undefined) return "agent-login-required";
+  return (
+    end.reason ??
+    report.reason ??
+    (report.worker === "claude" ? "claude-turn-failed" : "agent-turn-failed")
+  );
 }
 
 function failedOutcome(
@@ -178,13 +197,14 @@ function failedOutcome(
   report: {
     readonly text?: string;
     readonly reason?: string;
+    readonly worker: string;
     readonly endedAt: string;
   },
 ): Recorded {
-  const { text, reason, endedAt } = report;
+  const { text, endedAt } = report;
   return {
     outcome: "failed",
-    reason: end.reason ?? reason ?? "claude-turn-failed",
+    reason: failedReason(end, report),
     ...(end.detail === undefined ? {} : { detail: end.detail }),
     ...(text === undefined ? {} : { result: text }),
     endedAt,

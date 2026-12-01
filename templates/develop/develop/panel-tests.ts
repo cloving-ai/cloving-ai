@@ -13,7 +13,7 @@ type Result = ProtectedResult;
 const failed: Result = {
   kind: "failed",
   operationId: "review",
-  reason: "claude-turn-failed",
+  reason: "agent-turn-failed",
 };
 
 function verdict(reviewVerdict: "accept" | "change" | null, summary: string) {
@@ -207,7 +207,7 @@ export const panelTests = [
         synthesis.includes("Report of review-claude (verdict: accept):\nGood."),
       );
       assert.ok(
-        synthesis.includes("review-codex gave no report (claude-turn-failed)."),
+        synthesis.includes("review-codex gave no report (agent-turn-failed)."),
       );
       assert.ok(synthesis.includes("review-gemini gave no report (failed)."));
     },

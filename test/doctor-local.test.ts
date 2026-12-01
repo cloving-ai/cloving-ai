@@ -24,6 +24,7 @@ const codes = [
   "node-version",
   "harnesses",
   "default-harness",
+  "harness-login",
   "gh-login",
   "github-origin",
   "greptile-review",

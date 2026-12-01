@@ -1,3 +1,5 @@
+import { loginOf, type AgentLogin } from "../agent-login.ts";
+import type { Fields } from "../protocol.ts";
 import {
   priceOf,
   reportFields,
@@ -26,6 +28,11 @@ async function continuedDeliveries(
       .filter((operation) => operation.result !== null)
       .map(deliveryKey),
   );
+}
+
+function loginField(report: Fields): { readonly login?: AgentLogin } {
+  const login = loginOf(report["login"]);
+  return login === undefined ? {} : { login };
 }
 
 export async function usageTotals(
@@ -59,6 +66,7 @@ export async function usageTotals(
       ...(typeof model === "string" ? { model } : {}),
       ...(typeof summary === "string" ? { summary } : {}),
       ...(typeof harness === "string" ? { harness } : {}),
+      ...loginField(report),
       ...(attempts === undefined ? {} : { attempts }),
       operationId: operation.operationId,
       usage: usageOf(report["usage"]),

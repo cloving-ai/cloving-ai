@@ -1,3 +1,4 @@
+import { loginFailure } from "../agent-login.ts";
 import { piSessionHarness } from "../harness-defaults.ts";
 import { piStream } from "./pi-stream.ts";
 import type { PiSession } from "./pi-session.ts";
@@ -66,6 +67,27 @@ function errorReader(
   return adapter?.error;
 }
 
+const errorTailCharacters = 16_000;
+
+function withLogin(
+  result: StreamResult | undefined,
+  ending: {
+    readonly worker: string | undefined;
+    readonly exitCode: number | null;
+    readonly stderr: string;
+  },
+): StreamResult | undefined {
+  if (result === undefined || !result.failed || ending.worker === undefined)
+    return result;
+  const login = loginFailure(ending.worker, {
+    exitCode: ending.exitCode,
+    stderr: ending.stderr,
+    text: result.text,
+    ...(result.errorType === undefined ? {} : { errorType: result.errorType }),
+  });
+  return login === undefined ? result : { ...result, login };
+}
+
 export function harnessReader(
   start: ReaderStart,
   transcript: (text: string) => void,
@@ -73,6 +95,9 @@ export function harnessReader(
   const stream = streamState();
   const adapter = harnessAdapter(start.worker, start.piSession);
   const warnings = start.worker === "grok" ? grokUsageWarnings() : undefined;
+  const adapterError = errorReader(adapter, warnings);
+  let errors = "";
+  let exitCode: number | null = null;
   const emitted = (lines: readonly string[]): void => {
     transcript(lines.map((line) => `${line}\n`).join(""));
     receivedLines(stream, { ...start, lines });
@@ -88,8 +113,12 @@ export function harnessReader(
       stream.pending = lines.pop() ?? "";
       emitted(lines.flatMap(adapter.line));
     },
-    error: errorReader(adapter, warnings),
-    finish: ({ exitCode, refused }) => {
+    error: (chunk) => {
+      errors = (errors + chunk).slice(-errorTailCharacters);
+      adapterError?.(chunk);
+    },
+    finish: ({ exitCode: code, refused }) => {
+      exitCode = code;
       const pending = stream.pending;
       stream.pending = "";
       if (adapter === undefined) {
@@ -101,9 +130,15 @@ export function harnessReader(
     },
     result: async () => {
       const result = await streamEnd(stream, start.command);
-      return result !== undefined && warnings?.incomplete() === true
-        ? { ...result, usage: usageOf(null), costUsd: null }
-        : result;
+      const settled =
+        result !== undefined && warnings?.incomplete() === true
+          ? { ...result, usage: usageOf(null), costUsd: null }
+          : result;
+      return withLogin(settled, {
+        worker: start.worker,
+        exitCode,
+        stderr: errors,
+      });
     },
   };
 }
