@@ -70,7 +70,10 @@ function recorder(): Recorded {
 const parts = {
   database: unusable,
   reader: unusable,
-  memory: projectionMemory({ logger: recorder().logger }),
+  memory: projectionMemory({
+    logger: recorder().logger,
+    outcomes: () => Promise.resolve({}),
+  }),
   execute: (): Promise<unknown> => Promise.resolve({}),
   run: (): Promise<void> => Promise.resolve(),
   stop: (): Promise<void> => Promise.resolve(),

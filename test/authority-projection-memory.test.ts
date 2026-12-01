@@ -48,7 +48,11 @@ await test("CLV-276 after a scripted series of runs, decisions, effects, deliver
   assert.deepEqual(restoredReads, await rebuiltReads(directory));
 });
 
-await test("CLV-276 the first read after a batch of 200 admissions with no read between them equals a rebuild from the tables, and prepares the statements of a read after one admission", async () => {
+function placeholdersFolded(statements: readonly string[]): readonly string[] {
+  return statements.map((sql) => sql.replace(/IN \((?:\?, )*\?\)/g, "IN (?)"));
+}
+
+await test("CLV-276 the first read after a batch of 200 admissions with no read between them equals a rebuild from the tables, and prepares the statements of a read after one admission, apart from the number of message ID placeholders", async () => {
   const directory = await temporaryDirectory();
   const options = externalService().options;
   const authority = await openedAuthority(directory, options);
@@ -59,9 +63,14 @@ await test("CLV-276 the first read after a batch of 200 admissions with no read 
   let remembered: unknown;
   try {
     await admittedBatch(authority, ["run-1"]);
-    const single = await preparedDuring(() => authority.state());
+    const single = placeholdersFolded(
+      await preparedDuring(() => authority.state()),
+    );
     await admittedBatch(authority, batch);
-    assert.deepEqual(await preparedDuring(() => authority.state()), single);
+    assert.deepEqual(
+      placeholdersFolded(await preparedDuring(() => authority.state())),
+      single,
+    );
     remembered = await memoryReads(authority);
   } finally {
     await authority.close();

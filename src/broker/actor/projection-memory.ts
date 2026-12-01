@@ -1,4 +1,4 @@
-import type { Database, Logger } from "solid-objects";
+import type { Database, Logger, ReconciliationOutcome } from "solid-objects";
 import { eligibleIntents, type EffectIntent } from "../../authority/reducer.ts";
 import {
   loadProjections,
@@ -7,12 +7,10 @@ import {
 import type { DomainChange } from "../../storage/domain-changes.ts";
 import type { SqlConnection } from "../../storage/domain-rows.ts";
 import {
-  messageOutcomes,
   recordedTimes,
   runTimes,
   storedWorkflows,
   submittedWorkflows,
-  type MessageOutcome,
 } from "../../storage/projection-lookups.ts";
 import {
   changedProjection,
@@ -55,6 +53,14 @@ export interface Projection {
 
 type Source = Pick<Database, "connection">;
 
+type MessageOutcome = "committed" | "rolled-back" | "missing";
+
+export type OutcomeLookup = (
+  messageIds: readonly string[],
+) => Promise<Readonly<Record<string, ReconciliationOutcome>>>;
+
+type Recorded = readonly (readonly [string, ProjectedChange])[];
+
 export interface ProjectionMemory {
   readonly record: (change: RecordedChange) => void;
   readonly load: (database: Source) => Promise<void>;
@@ -78,18 +84,23 @@ interface Memory {
   stale: string | null;
   readonly recorded: Map<string, ProjectedChange>;
   readonly logger: Logger;
+  readonly outcomes: OutcomeLookup;
+  queue: Promise<unknown>;
 }
 
 const pendingLimit = 1_000;
 
 export function projectionMemory(options: {
   readonly logger: Logger;
+  readonly outcomes: OutcomeLookup;
 }): ProjectionMemory {
   const memory: Memory = {
     held: undefined,
     stale: null,
     recorded: new Map(),
     logger: options.logger,
+    outcomes: options.outcomes,
+    queue: Promise.resolve(),
   };
   return {
     record: ({ messageId, change }) => {
@@ -100,48 +111,66 @@ export function projectionMemory(options: {
       memory.held = undefined;
     },
     load: (database) =>
-      database.connection(async (connection) => {
-        memory.recorded.clear();
-        memory.held = await rebuilt(connection);
-      }),
-    read: (database) =>
-      database.connection(async (connection) => {
-        const held = await advanced(memory, connection);
-        return held.projection;
-      }),
+      serialized(memory, () =>
+        database.connection(async (connection) => {
+          memory.recorded.clear();
+          memory.held = await rebuilt(connection);
+        }),
+      ),
+    read: (database) => serialized(memory, () => advanced(memory, database)),
   };
 }
 
-async function advanced(
+function serialized<Result>(
   memory: Memory,
-  connection: SqlConnection,
-): Promise<Held> {
+  work: () => Promise<Result>,
+): Promise<Result> {
+  const result = memory.queue.then(work);
+  memory.queue = result.catch(() => undefined);
+  return result;
+}
+
+async function advanced(memory: Memory, database: Source): Promise<Projection> {
   const recorded = [...memory.recorded];
   memory.recorded.clear();
   try {
-    memory.held = await updated(memory, { recorded, connection });
+    const outcomes = await lookedUp(memory, recorded);
+    return await database.connection(async (connection) => {
+      memory.held = await updated(memory, { recorded, outcomes, connection });
+      return memory.held.projection;
+    });
   } catch (error) {
     memory.held = undefined;
     memory.stale = `update failed: ${String(Reflect.get(Object(error), "message"))}`;
     throw error;
   }
-  return memory.held;
+}
+
+async function lookedUp(
+  memory: Memory,
+  recorded: Recorded,
+): Promise<ReadonlyMap<string, MessageOutcome>> {
+  if (memory.held === undefined || recorded.length === 0) return new Map();
+  const found = await memory.outcomes(recorded.map(([messageId]) => messageId));
+  return new Map(
+    Object.entries(found).map(([messageId, outcome]) => [
+      messageId,
+      outcome.status === "completed" ? "committed" : "rolled-back",
+    ]),
+  );
 }
 
 async function updated(
   memory: Memory,
   update: {
-    readonly recorded: readonly (readonly [string, ProjectedChange])[];
+    readonly recorded: Recorded;
+    readonly outcomes: ReadonlyMap<string, MessageOutcome>;
     readonly connection: SqlConnection;
   },
 ): Promise<Held> {
-  const { recorded, connection } = update;
+  const { recorded, outcomes, connection } = update;
   if (memory.held === undefined) return rebuiltAfter(memory, connection);
   if (recorded.length === 0) return memory.held;
-  const outcomes = await messageOutcomes(
-    connection,
-    recorded.map(([messageId]) => messageId),
-  );
   const committed: ProjectedChange[] = [];
   let sequence = memory.held.snapshot.sequence;
   for (const [messageId, change] of recorded) {
