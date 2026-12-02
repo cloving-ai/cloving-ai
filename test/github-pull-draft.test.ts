@@ -10,7 +10,7 @@ import {
   type GithubScene,
 } from "./github-worker-fixture.ts";
 
-const nonBooleans: readonly unknown[] = ["true", "false", 1, 0, null, {}, []];
+const nonBooleans = ["true", "false", 1, 0, null, {}, []] as const;
 
 function created(scene: GithubScene): readonly (readonly string[])[] {
   return scene
@@ -18,19 +18,9 @@ function created(scene: GithubScene): readonly (readonly string[])[] {
     .calls.filter((parts) => parts[0] === "pr" && parts[1] === "create");
 }
 
-function pushed(scene: GithubScene): string {
-  return git(scene.origin, ["branch", "--list", "cloving/ticket-one"]);
-}
-
-function converted(scene: GithubScene): readonly (readonly string[])[] {
-  return scene
-    .state()
-    .calls.filter((parts) => parts[0] === "pr" && parts[1] === "ready");
-}
-
 async function opened(
   scene: GithubScene,
-  payload: Readonly<Record<string, unknown>>,
+  payload: { readonly draft?: boolean | (typeof nonBooleans)[number] },
 ) {
   const worker = scene.worker();
   await scene.perform(worker, { method: "prepare", payload: {} });
@@ -99,7 +89,10 @@ await test("CLV-389 open-pr refuses a draft that is not a boolean with invalid-p
       );
       assert.deepEqual(scene.state().prs, []);
       assert.equal(created(scene).length, 0);
-      assert.equal(pushed(scene), "");
+      assert.equal(
+        git(scene.origin, ["branch", "--list", "cloving/ticket-one"]),
+        "",
+      );
     });
 });
 
@@ -111,14 +104,14 @@ for (const [name, first] of [
     withGithub(async (scene) => {
       const { worker } = await opened(scene, first);
       const state = "draft" in first;
-      const later: readonly Readonly<Record<string, unknown>>[] = [
+      const later = [
         { draft: true },
         { draft: false },
         {},
         { draft: true, replaceBody: true },
         { draft: false, replaceBody: true },
         { replaceBody: true },
-      ];
+      ] as const;
       let kept = body;
       for (const [index, payload] of later.entries()) {
         const revised = `Revised ${String(index)}.`;
@@ -145,7 +138,12 @@ for (const [name, first] of [
         );
       }
       assert.equal(created(scene).length, 1);
-      assert.equal(converted(scene).length, 0);
+      assert.equal(
+        scene
+          .state()
+          .calls.some((parts) => parts[0] === "pr" && parts[1] === "ready"),
+        false,
+      );
       assert.equal(
         scene.state().calls.filter((parts) => parts.includes("--draft")).length,
         state ? 1 : 0,
