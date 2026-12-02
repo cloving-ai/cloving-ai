@@ -1,24 +1,20 @@
-# Cloving
+# Cloving: plumbing for software and chief of staff factories
 
-The world's easiest software factory.
-
-Build a software factory with simple TypeScript for your project, and your project can build itself.
-
-The end of vibe coding. This is agentic engineering.
-
-Cloving lets you build a personal software factory from connected workflows. A workflow is a TypeScript file in your repository or in a private folder. Workflows plan, implement, review, revise and ship work. They stop for a person at each decision point that you select.
-
-Cloving runs the coding agent that you already use. It has native workers for Claude Code, Codex, Cursor Agent, Gemini CLI, Grok and opencode. Another command-line agent can work through a one-shot command form. Cloving keeps the state of each run and a record of each step on your computer.
-
-Workflows can hand work to one another. The output of one workflow can become the input of the next, and a loop can bring results back as new work. You set the part of each person in the factory. A step can belong to you, to an agent or to Cloving after its checks.
-
-The aim is not only faster code. The aim is less time to drive an agent harness, and more time for the work that needs a person: to select priorities, to shape solutions and to validate results.
+Cloving is plumbing for the factory you build. A factory is a set of workflows. A workflow is a TypeScript file that plans, implements, reviews, revises or ships a piece of work, hands the result to the next workflow, and stops for a person at the decisions you choose. Cloving keeps the state of each run and a record of each step, and a run continues after a restart of the service.
 
 ```sh
 npx cloving init
 ```
 
 Run this command in a git repository. [First run](#first-run) gives the requirements and tells what the command does.
+
+**For teams.** Commit your workflows and checks in the `.cloving/` folder of your repository. Each engineer runs the factory on their own computer, and the factories meet on GitHub through pull requests, issues and labels. Each person keeps their own agent, profiles and private texts in a private settings file outside the repository. Merge through a shared queue, or let each person merge their own pull requests.
+
+**For one developer.** The same folder works alone. Start with a template, change the copy, and the copy is your code.
+
+**What Cloving does, and what stays yours.** Cloving runs the coding agent you already use (native workers for Claude Code, Codex, Cursor Agent, Gemini CLI, Grok and opencode). It starts each agent turn in its own git work tree, runs your checks, and sends review findings and failed checks back for another round. You choose the priorities, you approve the draft before an agent writes code, and you decide whether a change merges. An approval belongs to one exact commit or draft, so a changed commit asks again.
+
+**Limits.** Cloving has no hosted team service, team dashboard or shared priority system. A service runs for one repository on one computer. GitHub and GitHub Enterprise are the only supported code hosts. Agent turns are not confined: a turn runs as your user and can read other files on the computer. See [Limits](#limits).
 
 - [How a factory works](#how-a-factory-works)
 - [First run](#first-run)

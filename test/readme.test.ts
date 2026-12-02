@@ -134,13 +134,14 @@ await test("CLV-203 development setup refreshes installed dependencies after a m
   );
 });
 
-await test("CLV-076 the README starts with the three exact lines of the product owner", () => {
+await test("CLV-076 the README starts with the approved title, opening paragraph and init command", () => {
   const opening = readme.split("\n").filter((line) => line.trim() !== "");
-  assert.deepEqual(opening.slice(0, 4), [
-    "# Cloving",
-    "The world's easiest software factory.",
-    "Build a software factory with simple TypeScript for your project, and your project can build itself.",
-    "The end of vibe coding. This is agentic engineering.",
+  assert.deepEqual(opening.slice(0, 5), [
+    "# Cloving: plumbing for software and chief of staff factories",
+    "Cloving is plumbing for the factory you build. A factory is a set of workflows. A workflow is a TypeScript file that plans, implements, reviews, revises or ships a piece of work, hands the result to the next workflow, and stops for a person at the decisions you choose. Cloving keeps the state of each run and a record of each step, and a run continues after a restart of the service.",
+    "```sh",
+    "npx cloving init",
+    "```",
   ]);
 });
 
@@ -197,7 +198,10 @@ function distinct(names: Iterable<string>): readonly string[] {
   return [...new Set(names)];
 }
 
-const expected = ["# Cloving", ...sections.map((name) => `## ${name}`)];
+const heading =
+  "# Cloving: plumbing for software and chief of staff factories";
+
+const expected = [heading, ...sections.map((name) => `## ${name}`)];
 
 function readmeFindings(text: string): readonly string[] {
   const named = Array.from(
@@ -247,7 +251,7 @@ function readmeFindings(text: string): readonly string[] {
 }
 
 const valid = [
-  "# Cloving",
+  heading,
   ...sections.map((section) => `## ${section}`),
   "Run `cloving --help`, then `cloving start` with CLOVING_WATCH_PORT=off.",
   "Import `cloving/workflows`. The state is in ~/.local/state/cloving/run.",
@@ -319,9 +323,9 @@ await test("CLV-073 the README checks reject sections that are missing or in a d
   ]);
   const exchanged = sections.map((name) => `## ${exchange.get(name) ?? name}`);
   assert.deepEqual(readmeFindings(swapped), [
-    `sections: ${["# Cloving", ...exchanged].join(", ")}`,
+    `sections: ${[heading, ...exchanged].join(", ")}`,
   ]);
-  assert.deepEqual(readmeFindings(valid.replace("# Cloving\n\n", "")), [
+  assert.deepEqual(readmeFindings(valid.replace(`${heading}\n\n`, "")), [
     `sections: ${sections.map((name) => `## ${name}`).join(", ")}`,
   ]);
 });
