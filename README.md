@@ -1590,30 +1590,43 @@ The copied test of the workflow checks the stock merge. Change its merge cases t
 
 #### 3. Wait for CI on the exact commit
 
-The command wait `pull-ci` runs an operator command each minute, for at most two hours (see `waitForCommand` in [Develop a workflow](#develop-a-workflow)). Cloving does not ship this command. This read-only script reads the check runs of the commit that the copy gives on standard input:
+The command wait `pull-ci` runs an operator command each minute, for at most two hours (see `waitForCommand` in [Develop a workflow](#develop-a-workflow)). Cloving does not ship this command. This read-only script reads every page of the check runs of the commit that the copy gives on standard input. It ends the wait only when each check that you name has finished. A check that does not exist yet counts as not finished, so a fast check cannot end the wait before a later workflow adds its checks:
 
 ```sh
 #!/bin/sh
 # EXAMPLE ONLY: not part of Cloving. A read-only check of the CI of one commit.
+# Usage: pull-ci <gh-config-folder> <required-check-name>...
 set -eu
-GH_CONFIG_DIR=$1
+GH_CONFIG_DIR=${1:?name the GitHub CLI configuration folder}
+shift
+[ "$#" -gt 0 ] || { echo "name at least one required check" >&2; exit 2; }
 export GH_CONFIG_DIR
 commit=$(sed -n 's/.*"commit":"\([0-9a-f]*\)".*/\1/p')
-gh api "repos/{owner}/{repo}/commits/$commit/check-runs?per_page=100" --jq '
-  [.check_runs[].conclusion] as $done
-  | if ($done | length) == 0 or any($done[]; . == null) then {ready: false}
-    elif all($done[]; . == "success" or . == "neutral" or . == "skipped")
-    then {ready: true, value: "passed"}
-    else {ready: true, value: "failed"} end'
+gh api --paginate "repos/{owner}/{repo}/commits/$commit/check-runs?per_page=100" \
+  --jq '.check_runs[] | {name, conclusion}' |
+  jq -sc --args '
+    . as $runs
+    | [$ARGS.positional[] as $name
+        | ($runs | map(select(.name == $name)) | .[0].conclusion // "pending")] as $done
+    | if any($done[]; . != "pending" and . != "success" and . != "neutral" and . != "skipped")
+      then {ready: true, value: "failed"}
+      elif all($done[]; . == "success" or . == "neutral" or . == "skipped")
+      then {ready: true, value: "passed"}
+      else {ready: false} end' \
+    "$@"
 ```
 
-A command gets no GitHub login from the service. Thus the script takes the GitHub CLI configuration folder of a login with read access as its argument. Save the script as an executable file. Then name it in the `commands` field of your private settings file (see [Repository settings](#repository-settings)):
+A command gets no GitHub login from the service. Thus the script takes the GitHub CLI configuration folder of a login with read access as its first argument, and the names of the required checks after it. Use the names that GitHub shows for the checks of your pull requests. Save the script as an executable file. Then name it in the `commands` field of your private settings file (see [Repository settings](#repository-settings)):
 
 ```json
-{ "commands": { "pull-ci": ["/opt/cloving/pull-ci", "/opt/cloving/gh-config"] } }
+{
+  "commands": {
+    "pull-ci": ["/opt/cloving/pull-ci", "/opt/cloving/gh-config", "quality", "coverage"]
+  }
+}
 ```
 
-Start the service with `cloving start`. A repository with no CI has no check runs, so the wait ends after two hours with `command-wait-timeout`.
+Start the service with `cloving start`. A required check that never appears, or never finishes, ends the wait after two hours with `command-wait-timeout`.
 
 #### 4. Watch the trusted label
 
@@ -1623,7 +1636,8 @@ Cloving has no label loop. This sketch submits a run for each issue with `ready-
 #!/bin/sh
 # EXAMPLE ONLY: not part of Cloving. Adapt the label names to your loop.
 set -eu
-runs=${XDG_STATE_HOME:-$HOME/.local/state}/label-watcher
+repository=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+runs=${XDG_STATE_HOME:-$HOME/.local/state}/label-watcher/$repository
 mkdir -p "$runs"
 for n in $(gh issue list --label ready-to-implement --json number --jq '.[].number'); do
   receipt=$(cloving run develop --ticket "$n" --json) || continue

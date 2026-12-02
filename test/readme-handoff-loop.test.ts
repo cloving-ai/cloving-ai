@@ -112,6 +112,26 @@ await test("CLV-379 each script sketch of the handoff loop is marked EXAMPLE ONL
   );
 });
 
+await test("CLV-379 the CI wait reads every page and waits for each named check", () => {
+  const script = fencedBlocks(handoffLoop(), "sh").find((block) =>
+    block.includes("check-runs"),
+  );
+  assert.ok(script);
+  assert.match(script, /gh api --paginate /);
+  assert.match(script, /\$ARGS\.positional/);
+  assert.match(script, /\.\[0\]\.conclusion \/\/ "pending"/);
+  assert.doesNotMatch(script, /\[\.check_runs\[\]\.conclusion\]/);
+});
+
+await test("CLV-379 the watcher keeps its receipts in a folder of the repository", () => {
+  const script = fencedBlocks(handoffLoop(), "sh").find((block) =>
+    block.includes("label-watcher"),
+  );
+  assert.ok(script);
+  assert.match(script, /nameWithOwner/);
+  assert.match(script, /label-watcher\/\$repository/);
+});
+
 await test("CLV-379 the handoff loop links to recovery and to the draft docs without repeating them", () => {
   const section = handoffLoop();
   assert.match(section, /\(#continue-a-stopped-run\)/);
