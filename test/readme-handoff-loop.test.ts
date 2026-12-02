@@ -53,6 +53,10 @@ await test("CLV-379 the handoff loop compares stock develop and the handoff loop
   ])
     assert.match(section, new RegExp("^\\| " + point + " \\|", "m"), point);
   assert.match(section, /no `--draft`/);
+  assert.match(
+    section,
+    /In the copy of `develop\/pull\.ts`, add `"draft": true` to the `open-pr` payload/,
+  );
   assert.match(section, /`waitForCi`.*only inside the merge method/);
 });
 
@@ -106,9 +110,10 @@ await test("CLV-379 each script sketch of the handoff loop is marked EXAMPLE ONL
   for (const script of scripts)
     assert.match(script, /^# EXAMPLE ONLY: not part of Cloving\./m);
   const section = handoffLoop();
+  assert.doesNotMatch(section, /gh pr ready <number> --undo/);
   assert.match(
     section,
-    /EXAMPLE ONLY, not part of Cloving: `gh pr ready <number> --undo`/,
+    /add `"draft": true` to the `open-pr` payload in the copy of `develop\/pull\.ts`/,
   );
 });
 

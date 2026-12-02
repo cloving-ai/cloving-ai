@@ -40,11 +40,16 @@ async function pullOf(
 
 async function created(
   operation: Operation,
-  place: { readonly tree: Place; readonly base: string },
+  place: {
+    readonly tree: Place;
+    readonly base: string;
+    readonly draft: boolean;
+  },
 ): Promise<TitledPull> {
   const printed = await operation.calls.gh([
     "pr",
     "create",
+    ...(place.draft ? ["--draft"] : []),
     "--head",
     place.tree.branch,
     "--base",
@@ -67,6 +72,10 @@ function bodyReplaced(operation: Operation): boolean {
 }
 
 export async function openPull(operation: Operation): Promise<unknown> {
+  const draft = Object.hasOwn(operation.payload, "draft")
+    ? operation.payload["draft"]
+    : false;
+  if (typeof draft !== "boolean") throw new Error("invalid-payload");
   const replace = bodyReplaced(operation);
   const tree = existingTree(operation);
   const base = await defaultBranch(operation);
@@ -82,7 +91,7 @@ export async function openPull(operation: Operation): Promise<unknown> {
   ).trim();
   const existing = await pullOf(operation, tree.branch);
   if (existing === undefined) {
-    const pull = await created(operation, { tree, base });
+    const pull = await created(operation, { tree, base, draft });
     return { number: pull.number, url: pull.url, commit, title: pull.title };
   }
   if (replace)

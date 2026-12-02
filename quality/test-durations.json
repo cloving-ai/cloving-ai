@@ -445,6 +445,7 @@
   "test/github-network-retry-reads.test.ts": 12.9,
   "test/github-network-retry.test.ts": 3.9,
   "test/github-prepare-lessons.test.ts": 1.8,
+  "test/github-pull-draft.test.ts": 1.5,
   "test/github-pull-title.test.ts": 1.4,
   "test/github-pull-tree.test.ts": 4.3,
   "test/github-read.test.ts": 0.4,

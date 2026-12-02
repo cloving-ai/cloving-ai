@@ -27,6 +27,10 @@ Cloving made this change for the ticket 375.
 
 A task without a GitHub issue uses only `Cloving made this change for this task.`
 
+The `open-pr` payload of `develop/pull.ts` has the fields `title` and `body`. The GitHub method `open-pr` also accepts the optional boolean `draft`. With `draft: true`, a new pull request is opened as a GitHub draft with `gh pr create --draft`. With `draft: false`, or with no `draft` field, it is a ready pull request. The bundled `openAttempt` omits `draft`, so the default `develop` workflow opens a ready pull request, and `cloving init` and the points of `template.json` do not change that. A `draft` value that is not a boolean, including the string `"true"`, fails with `invalid-payload` before the worker pushes the branch or opens a pull request.
+
+`draft` applies only when `open-pr` creates the pull request. When the branch already has an open pull request, a later `open-pr` pushes the new commits and leaves that pull request as it is, ready or draft, whether the payload says `true`, `false` or omits `draft`. `replaceBody: true` still changes only the body. To open a draft, copy this directory into your workflow folder as usual, and in your copy of `develop/pull.ts` add `draft: true` to the object that `openAttempt` passes to `JSON.stringify`.
+
 `develop.test.ts` and `develop/flow-tests.ts` test the default composition through the public fake
 step bridge. The alternative configurations use `develop/option-tests.ts`, with the selected
 point IDs in `develop/scenarios.ts`. For an edited copy, replace the default
