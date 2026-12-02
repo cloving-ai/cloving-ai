@@ -1590,7 +1590,7 @@ The copied test of the workflow checks the stock merge. Change its merge cases t
 
 #### 3. Wait for CI on the exact commit
 
-The command wait `pull-ci` runs an operator command each minute, for at most two hours (see `waitForCommand` in [Develop a workflow](#develop-a-workflow)). Cloving does not ship this command. This read-only script reads every page of the check runs of the commit that the copy gives on standard input. It ends the wait only when each check that you name has finished. A check that does not exist yet counts as not finished, so a fast check cannot end the wait before a later workflow adds its checks:
+The command wait `pull-ci` runs an operator command each minute, for at most two hours (see `waitForCommand` in [Develop a workflow](#develop-a-workflow)). Cloving does not ship this command. This read-only script reads every page of the check runs of the commit that the copy gives on standard input. It stops with the error of `gh` when the read fails, for example when the login has expired. It ends the wait only when each check that you name has finished. A check that does not exist yet counts as not finished, so a fast check cannot end the wait before a later workflow adds its checks:
 
 ```sh
 #!/bin/sh
@@ -1602,8 +1602,9 @@ shift
 [ "$#" -gt 0 ] || { echo "name at least one required check" >&2; exit 2; }
 export GH_CONFIG_DIR
 commit=$(sed -n 's/.*"commit":"\([0-9a-f]*\)".*/\1/p')
-gh api --paginate "repos/{owner}/{repo}/commits/$commit/check-runs?per_page=100" \
-  --jq '.check_runs[] | {name, conclusion}' |
+runs=$(gh api --paginate "repos/{owner}/{repo}/commits/$commit/check-runs?per_page=100" \
+  --jq '.check_runs[] | {name, conclusion}')
+printf '%s\n' "$runs" |
   jq -sc --args '
     . as $runs
     | [$ARGS.positional[] as $name

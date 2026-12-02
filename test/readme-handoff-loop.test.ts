@@ -117,7 +117,7 @@ await test("CLV-379 the CI wait reads every page and waits for each named check"
     block.includes("check-runs"),
   );
   assert.ok(script);
-  assert.match(script, /gh api --paginate /);
+  assert.match(script, /runs=\$\(gh api --paginate /);
   assert.match(script, /\$ARGS\.positional/);
   assert.match(script, /\.\[0\]\.conclusion \/\/ "pending"/);
   assert.doesNotMatch(script, /\[\.check_runs\[\]\.conclusion\]/);
