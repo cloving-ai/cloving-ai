@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The README opening now describes Cloving as plumbing for software factories and chief of staff factories, and the first command it gives is `npx cloving init`.
+
 ## 1.12.0 - 2026-12-02
 
 - When `cloving init` lists more than one harness and you pick a numbered candidate whose version check then fails, the refusal's fix line now names the path you picked, including when the advice is a Pi or omp version line. Before, that line could omit the path, so the install or retry advice did not say which file to fix. Goal G2.
