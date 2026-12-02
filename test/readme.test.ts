@@ -198,8 +198,7 @@ function distinct(names: Iterable<string>): readonly string[] {
   return [...new Set(names)];
 }
 
-const heading =
-  "# Cloving: plumbing for software and chief of staff factories";
+const heading = "# Cloving: plumbing for software and chief of staff factories";
 
 const expected = [heading, ...sections.map((name) => `## ${name}`)];
 
