@@ -73,6 +73,8 @@ cloving doctor reports a selected theme that is missing or refused.
   doctor: `Usage: cloving doctor [--json] [--repository <directory>]
 
 Checks repository requirements without repairs, model turns or GitHub writes.
+It runs only the --version probe of a native agent, in a new empty temporary folder.
+It never runs a custom harness command. It checks only that the command can start.
 Required failures or skipped prerequisites exit with status 1.
 `,
   queue: queueUsage,

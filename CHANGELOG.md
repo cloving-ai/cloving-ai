@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `init` and `doctor` no longer run a custom harness command; they only check that it exists and can start. They run only the `--version` probe of a native agent, in a new empty temporary folder. Before, a one-shot script that ignored `--version` could do its real work in the checkout, for example make a commit. The `default-harness` fix line for a custom command now names the setting to change, such as `harness.turn`, and `init --local --harness <path>` without a terminal gives the `cloving config set harness.turn` command.
 - The README opening now describes Cloving as plumbing for software factories and chief of staff factories, and the first command it gives is `npx cloving init`.
 - The README has a new guide, "Trusted-label loop to a handoff", which Daily development links to. It takes a repository from `npx cloving init` to a `develop` run that ends `handoff_requested` with the pull request and the issue open, and Cloving does not merge. It compares stock `develop` with this loop and says where stock `develop` has no option for a step. It explains the `cloving:` labels next to the labels of the loop. It gives a three-lane `queues` setting, the `round.ts` and declaration edits of a copy, a read-only CI wait on the exact commit through `waitForCommand`, an example label watcher, and a docs-only first run.
 

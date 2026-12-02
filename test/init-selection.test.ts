@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFile, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { chmod, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { initFix } from "../src/cli/init-command.ts";
@@ -26,7 +27,7 @@ await test("CLV-209 init needs an explicit harness without a terminal", () =>
 await test("CLV-209 init refuses unusable harnesses without starting them", () =>
   withDoctor(async (scene) => {
     const file = await scene.program(
-      "broken",
+      "claude",
       'console.log("Error: unavailable")',
     );
     for (const harness of [file, "missing", "shell:missing"]) {
@@ -87,9 +88,9 @@ else { console.log(JSON.stringify(process.argv.slice(2))); }`,
 await test("CLV-209 start failure prints manual fallback and exits one", () =>
   withDoctor(async (scene) => {
     const file = await scene.program(
-      "vanishing",
+      "claude",
       `import { unlinkSync } from "node:fs";
-unlinkSync(process.argv[1]); console.log("1.0.0");`,
+unlinkSync(process.argv[1]); console.log("2.1.1 (Claude Code)");`,
     );
     const result = initCli(scene, { arguments: ["--harness", file] });
     assert.equal(result.status, 1);
@@ -126,34 +127,12 @@ await test("CLV-209 init starts executable paths whose basenames contain spaces 
     assert.deepEqual(JSON.parse(result.stdout), ["run `cloving init-prompt`"]);
   }));
 
-await test("CLV-209 a shell function removed after probing prints the start fallback", () =>
-  withDoctor(async (scene) => {
-    await writeFile(
-      join(scene.root, ".bash_profile"),
-      'custom() { /bin/rm "$HOME/.bash_profile"; printf "1.0.0\\n"; }\n',
-    );
-    const result = initCli(scene, {
-      arguments: ["--harness", "shell:custom"],
-      environment: { SHELL: "/bin/bash" },
-    });
-    assert.equal(result.status, 1);
-    assert.ok(
-      result.stderr.includes(
-        "Open your agent in this repository and tell it: run `cloving init-prompt`.",
-      ),
-    );
-  }));
-
 for (const kind of ["function", "alias"]) {
-  await test(`CLV-209 init starts a Bash ${kind} from the interactive mode that passed probing`, () =>
+  await test(`CLV-209 init starts a Bash ${kind} from the interactive mode without a probe`, () =>
     withDoctor(async (scene) => {
       const file = await scene.program(
         "receiver",
         'if (process.argv[2] === "--version") console.log("1.0.0"); else { console.log(JSON.stringify(process.argv.slice(2))); process.exit(7); }',
-      );
-      await writeFile(
-        join(scene.root, ".bash_profile"),
-        'custom() { printf "Error: unavailable\\n"; }\n',
       );
       await writeFile(
         join(scene.root, ".bashrc"),
@@ -219,7 +198,7 @@ await test("G2 init with a missing agent says to install it or name another", ()
 await test("G2 init with an unusable agent version says what to check", () =>
   withDoctor(async (scene) => {
     const file = await scene.program(
-      "broken",
+      "claude",
       'console.log("Error: unavailable")',
     );
     const result = initCli(scene, {
@@ -243,8 +222,21 @@ await test("G2 init with an agent without a worker asks for a one-shot command",
     assert.match(result.stderr, /^harness-no-worker: amp\n/);
     assert.equal(
       fixLine(result.stderr),
-      "Run init in a terminal and enter the one-shot command as a JSON list, or name a built-in agent: cloving init --local --harness claude",
+      `Save the one-shot command as a JSON list: cloving config set harness.name amp && cloving config set harness.turn '["${file}"]'; or run init in a terminal, or name a native agent: cloving init --local --harness claude`,
     );
+    const script = join(scene.root, "agent.sh");
+    await writeFile(script, '#!/bin/sh\n/usr/bin/touch "$HOME/ran"\n');
+    await chmod(script, 0o755);
+    const custom = initCli(scene, {
+      arguments: ["--local", "--harness", script],
+    });
+    assert.equal(custom.status, 2);
+    assert.match(custom.stderr, /^harness-no-worker: agent-agent-sh\n/);
+    assert.equal(
+      fixLine(custom.stderr),
+      `Save the one-shot command as a JSON list: cloving config set harness.name agent-agent-sh && cloving config set harness.turn '["${script}"]'; or run init in a terminal, or name a native agent: cloving init --local --harness claude`,
+    );
+    assert.equal(existsSync(join(scene.root, "ran")), false);
   }));
 
 await test("G2 a missing bun gets its own fix line for omp", () => {

@@ -1,0 +1,116 @@
+import { access, constants, mkdtemp, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, delimiter, join, resolve } from "node:path";
+import { knownHarnesses } from "../agent-harness-versions.ts";
+import { nativeHarness, type HarnessSettings } from "../harness-defaults.ts";
+
+type Environment = Readonly<Record<string, string | undefined>>;
+
+interface FileEntry {
+  readonly name: string;
+  readonly kind: "file" | "shell";
+  readonly path: string;
+  readonly shellMode?: "login" | "interactive";
+}
+
+export async function withProbeFolder<T>(
+  use: (directory: string) => Promise<T>,
+): Promise<T> {
+  const directory = await mkdtemp(join(tmpdir(), "cloving-probe-"));
+  try {
+    return await use(directory);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+export function nativeAgent(name: string): boolean {
+  return knownHarnesses.some((entry) => entry.name === name);
+}
+
+async function executableFile(path: string): Promise<boolean> {
+  try {
+    await access(path, constants.X_OK);
+    return (await stat(path)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+async function missingPath(path: string): Promise<boolean> {
+  try {
+    await stat(path);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+export async function findFiles(
+  name: string,
+  env: Environment,
+): Promise<string[]> {
+  if (name.includes("/")) {
+    const path = resolve(name);
+    return (await executableFile(path)) ? [path] : [];
+  }
+  const paths: string[] = [];
+  const seen = new Set<string>();
+  for (const directory of (env["PATH"] ?? "").split(delimiter)) {
+    const path = resolve(directory, name);
+    if (seen.has(path)) continue;
+    seen.add(path);
+    if (await executableFile(path)) paths.push(path);
+  }
+  return paths;
+}
+
+export function customEntry<Entry extends FileEntry>(
+  entry: Entry,
+): Entry & {
+  readonly version: null;
+  readonly working: true;
+  readonly reason: null;
+} {
+  return { ...entry, version: null, working: true, reason: null };
+}
+
+export async function nativePath(
+  path: string,
+  context: {
+    readonly env: Environment;
+    readonly harness?: HarnessSettings["harness"];
+  },
+): Promise<string | undefined> {
+  const name = basename(path);
+  if (nativeAgent(name) && (await findFiles(name, context.env)).includes(path))
+    return name;
+  const saved = context.harness;
+  if (
+    saved?.name === undefined ||
+    !nativeHarness(saved.name, saved.turn) ||
+    saved.path === undefined ||
+    resolve(saved.path) !== path
+  )
+    return undefined;
+  return saved.name;
+}
+
+export async function customPath(target: string): Promise<
+  FileEntry & {
+    readonly version: null;
+    readonly working: boolean;
+    readonly reason: string | null;
+  }
+> {
+  const path = resolve(target);
+  const name = basename(target);
+  const entry = {
+    name: nativeAgent(name) ? `agent-${name}` : name,
+    kind: "file" as const,
+    path,
+  };
+  if (await executableFile(path)) return customEntry(entry);
+  const reason = (await missingPath(path)) ? "not-found" : "not-executable";
+  return { ...entry, version: null, working: false, reason };
+}

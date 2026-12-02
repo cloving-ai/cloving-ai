@@ -1,12 +1,5 @@
 import assert from "node:assert/strict";
-import {
-  access,
-  chmod,
-  mkdir,
-  readFile,
-  rename,
-  writeFile,
-} from "node:fs/promises";
+import { access, chmod, mkdir, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { nodeObservation } from "../src/cli/doctor-local.ts";
@@ -164,90 +157,42 @@ for (const [name, variable, version] of [
       );
     }));
 
-for (const body of ["process.exit(1)", 'console.log("no version")'])
-  await test(`CLV-207 working bare harness cannot hide configured probe failure: ${body}`, () =>
-    withDoctor(async (scene) => {
-      const configured = await scene.program("configured", body);
-      const output = await scene.report({
-        CLOVING_CLAUDE_COMMAND: JSON.stringify([configured]),
-      });
-      assert.equal(check(output, "harnesses")["result"], "ok");
-      assert.equal(check(output, "default-harness")["result"], "fail");
-      assert.equal(output.status, 1);
-    }));
-
-await test("CLV-207 Node wrappers cannot substitute the launcher version for a missing or failing worker", () =>
-  withDoctor(async (scene) => {
-    const command = {
-      CLOVING_CLAUDE_COMMAND: JSON.stringify([
-        process.execPath,
-        "worker.mjs",
-        "-p",
-        "must not run a turn",
-      ]),
-    };
-    for (const body of [
-      undefined,
-      "process.exit(91)",
-      'console.log("no version")',
-    ]) {
-      if (body !== undefined)
-        await writeFile(join(scene.repository, "worker.mjs"), body);
-      const output = await scene.report(command);
-      assert.equal(check(output, "harnesses")["result"], "ok");
-      assert.equal(check(output, "default-harness")["result"], "fail");
-      assert.equal(output.status, 1);
-    }
-  }));
-
-await test("CLV-207 Node wrapper probes keep the repository script and replace turn arguments with --version", () =>
-  withDoctorWorkflow(async (scene) => {
-    await writeFile(
-      join(scene.repository, "version.txt"),
-      "2.1.1 (Claude Code)\n",
-    );
-    await writeFile(
-      join(scene.repository, "worker.mjs"),
-      'import assert from "node:assert/strict"; import { readFileSync, writeFileSync } from "node:fs"; assert.deepEqual(process.argv.slice(2), ["--version"]); writeFileSync(process.env.DOCTOR_PROBE_MARKER, "probed"); process.stdout.write(readFileSync("./version.txt", "utf8"));',
-    );
-    for (const prefix of [[], ["--"]]) {
-      const marker = join(scene.root, `node-probe-${String(prefix.length)}`);
-      const output = await scene.report({
-        DOCTOR_PROBE_MARKER: marker,
-        CLOVING_CLAUDE_COMMAND: JSON.stringify([
-          process.execPath,
-          ...prefix,
-          "worker.mjs",
-          "-p",
-          "must not run a turn",
-        ]),
-      });
-      assert.equal(check(output, "default-harness")["result"], "ok");
-      assert.equal(output.status, 0);
-      assert.equal(await readFile(marker, "utf8"), "probed");
-    }
-  }));
-
-await test("CLV-207 unsupported launcher arguments cannot run a turn or pass on a launcher version", () =>
+await test("CLV-387 doctor checks a configured command and its script without a run", () =>
   withDoctor(async (scene) => {
     const marker = join(scene.root, "turn-started");
-    const launcher = await scene.program(
-      "unsupported-launcher",
-      `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(marker)}, "called"); console.log("9.9.9");`,
-    );
+    const write = `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(marker)}, "called");`;
+    const configured = await scene.program("configured", write);
+    await writeFile(join(scene.repository, "worker.mjs"), write);
+    const report = async (command: readonly string[]) =>
+      check(
+        await scene.report({ CLOVING_CLAUDE_COMMAND: JSON.stringify(command) }),
+        "default-harness",
+      );
     for (const command of [
-      [launcher, "worker.mjs"],
-      [process.execPath],
-      [process.execPath, "--version", "missing-worker.mjs"],
-      [process.execPath, "-e", `throw new Error("must not execute")`],
+      [configured],
+      [process.execPath, "worker.mjs", "-p", "must not run a turn"],
+      [process.execPath, "--", "worker.mjs", "-p", "must not run a turn"],
+      [process.execPath, "-e", write],
     ]) {
-      const output = await scene.report({
-        CLOVING_CLAUDE_COMMAND: JSON.stringify(command),
-      });
-      assert.equal(check(output, "default-harness")["result"], "fail");
-      assert.equal(output.status, 1);
+      const selected = await report(command);
+      assert.equal(selected["result"], "ok", String(selected["detail"]));
+      assert.match(String(selected["detail"]), /not run by doctor/);
     }
     await assert.rejects(access(marker), { code: "ENOENT" });
+    const missing = await report([process.execPath, "missing-worker.mjs"]);
+    assert.equal(missing["result"], "fail");
+    assert.match(
+      String(missing["detail"]),
+      /missing-script \S+\/repository\/missing-worker\.mjs$/,
+    );
+    assert.match(String(missing["fix"]), /CLOVING_CLAUDE_COMMAND/);
+    assert.doesNotMatch(String(missing["fix"]), /@anthropic-ai\/claude-code/);
+    await chmod(configured, 0o644);
+    const blocked = await report([configured]);
+    assert.equal(blocked["result"], "fail");
+    assert.match(String(blocked["detail"]), /not-executable \S+configured$/);
+    const absent = await report([join(scene.root, "absent")]);
+    assert.match(String(absent["detail"]), /not-found \S+absent$/);
   }));
 
 for (const [code, variable] of [

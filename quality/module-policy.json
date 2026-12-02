@@ -277,6 +277,7 @@
     "src/cli/github-ci-progress.ts": "cli",
     "src/cli/github-retry.ts": "cli",
     "src/cli/harness-candidates.ts": "cli",
+    "src/cli/harness-files.ts": "cli",
     "src/cli/harness-probes.ts": "cli",
     "src/cli/harness-processes.ts": "cli",
     "src/cli/init-command.ts": "cli",

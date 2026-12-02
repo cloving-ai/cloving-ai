@@ -1,7 +1,14 @@
 import type { ProbeRunner, ProbeOutput } from "./probe-command.ts";
 import { piSessionHarness, type HarnessSettings } from "../harness-defaults.ts";
-import { access, constants, stat } from "node:fs/promises";
-import { basename, delimiter, resolve } from "node:path";
+import { basename, resolve } from "node:path";
+import {
+  customEntry,
+  customPath,
+  findFiles,
+  nativeAgent,
+  nativePath,
+  withProbeFolder,
+} from "./harness-files.ts";
 import {
   harnessDefinition,
   harnessProbeReason,
@@ -21,6 +28,8 @@ import {
   type ShellEntry,
   type ShellMode,
 } from "../agent-harness-shell.ts";
+
+export { nativeAgent, withProbeFolder } from "./harness-files.ts";
 
 export interface HarnessEntry {
   readonly name: string;
@@ -54,6 +63,7 @@ type ProbeOptions = HarnessOptions & {
 type Environment = Readonly<Record<string, string | undefined>>;
 interface ProbeContext {
   readonly env: Environment;
+  readonly directory: string;
   readonly probe: ProbeRunner;
   readonly harness?: HarnessSettings["harness"];
   readonly purpose?: HarnessPurpose | undefined;
@@ -63,39 +73,6 @@ interface ProbeObservation {
   readonly output: ProbeOutput;
   readonly harness?: HarnessSettings["harness"];
   readonly purpose?: HarnessPurpose | undefined;
-}
-
-async function executableFile(path: string): Promise<boolean> {
-  try {
-    await access(path, constants.X_OK);
-    return (await stat(path)).isFile();
-  } catch {
-    return false;
-  }
-}
-
-async function findFile(
-  name: string,
-  env: Environment,
-): Promise<string | null> {
-  const [path] = await findFiles(name, env);
-  return path ?? null;
-}
-
-async function findFiles(name: string, env: Environment): Promise<string[]> {
-  if (name.includes("/")) {
-    const path = resolve(name);
-    return (await executableFile(path)) ? [path] : [];
-  }
-  const paths: string[] = [];
-  const seen = new Set<string>();
-  for (const directory of (env["PATH"] ?? "").split(delimiter)) {
-    const path = resolve(directory, name);
-    if (seen.has(path)) continue;
-    seen.add(path);
-    if (await executableFile(path)) paths.push(path);
-  }
-  return paths;
 }
 
 function versionName(
@@ -147,11 +124,13 @@ async function probeFile(
   entry: Pick<HarnessEntry, "name" | "path">,
   context: ProbeContext,
 ): Promise<HarnessEntry> {
-  const { env, probe } = context;
+  const { env, probe, directory } = context;
   const { name, path } = entry;
+  if (!nativeAgent(name)) return customEntry({ name, kind: "file", path });
   const output = await probe(path, {
     arguments: [harnessDefinition(name).versionOption],
     env,
+    directory,
   });
   return probeEntry(
     { name, kind: "file", path },
@@ -199,7 +178,7 @@ async function inspectShell(
   names: readonly string[],
   options: ProbeContext & { readonly mode: ShellMode },
 ): Promise<ShellScan> {
-  const { env, mode, probe } = options;
+  const { env, mode, probe, directory } = options;
   const shell = env["SHELL"];
   if (!shell) return { entries: [], reason: "shell-unavailable", bash: false };
   const output = await probe(shell, {
@@ -210,6 +189,7 @@ async function inspectShell(
       ...names,
     ],
     env,
+    directory,
   });
   const found = shellEntries(output.stdout, names);
   const reason = output.exitCode === 64 ? "unsupported-shell" : output.reason;
@@ -224,9 +204,16 @@ async function probeShell(
   candidate: ShellCandidate,
   context: ProbeContext,
 ): Promise<HarnessEntry> {
-  const { env, probe } = context;
+  const { env, probe, directory } = context;
   const { entry, mode } = candidate;
   const { name, kind, path } = entry;
+  if (kind === "shell" || !nativeAgent(name))
+    return customEntry({
+      name,
+      kind,
+      path,
+      ...(kind === "shell" ? { shellMode: mode } : {}),
+    });
   const output = await probe(env["SHELL"] ?? "", {
     arguments: [
       ...shellArguments(mode),
@@ -236,10 +223,11 @@ async function probeShell(
       kind,
     ],
     env,
+    directory,
   });
   const stdout = shellBlock(output.stdout, 0);
   return probeEntry(
-    { name, kind, path, ...(kind === "shell" ? { shellMode: mode } : {}) },
+    { name, kind, path },
     {
       output: {
         stdout: stdout ?? "",
@@ -293,12 +281,11 @@ async function discoverShell(
   names: readonly string[],
   options: ProbeContext & { readonly files: readonly HarnessEntry[] },
 ): Promise<HarnessDiscovery> {
-  const { env, probe } = options;
-  const login = await inspectShell(names, { env, mode: "login", probe });
+  const login = await inspectShell(names, { ...options, mode: "login" });
   const interactive =
     login.bash ||
-    (login.reason !== null && basename(env["SHELL"] ?? "") !== "zsh")
-      ? await inspectShell(names, { env, mode: "interactive", probe })
+    (login.reason !== null && basename(options.env["SHELL"] ?? "") !== "zsh")
+      ? await inspectShell(names, { ...options, mode: "interactive" })
       : null;
   const found = [
     ...login.entries.map((entry) => ({ entry, mode: "login" as const })),
@@ -333,44 +320,58 @@ async function discoverNames(
 export function discoverHarnesses(
   options: ProbeOptions,
 ): Promise<HarnessDiscovery> {
-  return discoverNames(knownHarnesses, {
-    ...options,
-    env: options.env ?? process.env,
-  });
+  return withProbeFolder((directory) =>
+    discoverNames(knownHarnesses, {
+      ...options,
+      env: options.env ?? process.env,
+      directory,
+    }),
+  );
 }
 
-export async function probeHarness(
+async function probePath(
+  target: string,
+  context: ProbeContext,
+): Promise<HarnessDiscovery> {
+  const path = resolve(target);
+  const name = await nativePath(path, context);
+  const entry =
+    name === undefined
+      ? await customPath(target)
+      : probeEntry(
+          { name, kind: "file", path },
+          {
+            output: await context.probe(path, {
+              arguments: ["--version"],
+              env: context.env,
+              directory: context.directory,
+            }),
+            harness: context.harness,
+            purpose: context.purpose,
+          },
+        );
+  return { entries: [entry], shellReason: null };
+}
+
+export function probeHarness(
   target: string,
   options: ProbeOptions,
 ): Promise<HarnessDiscovery> {
-  const env = options.env ?? process.env;
-  const probe = options.probe;
-  if (target.includes("/")) {
-    const path = await findFile(target, env);
-    const entry = {
-      name: basename(target),
-      kind: "file" as const,
-      path: path ?? target,
-    };
-    const output =
-      path === null
-        ? { stdout: "", reason: "not-found" }
-        : await probe(path, { arguments: ["--version"], env });
-    return {
-      entries: [
-        probeEntry(entry, {
-          output,
-          harness: options.harness,
-          purpose: options.purpose,
-        }),
-      ],
-      shellReason: null,
-    };
-  }
-  const found = await discoverNames([harnessDefinition(target)], {
-    ...options,
-    env,
-  });
+  return withProbeFolder((directory) =>
+    probeTarget(target, {
+      ...options,
+      env: options.env ?? process.env,
+      directory,
+    }),
+  );
+}
+
+async function probeTarget(
+  target: string,
+  context: ProbeContext,
+): Promise<HarnessDiscovery> {
+  if (target.includes("/")) return probePath(target, context);
+  const found = await discoverNames([harnessDefinition(target)], context);
   if (found.entries.length > 0) return found;
   return {
     ...found,
