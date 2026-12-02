@@ -1904,6 +1904,7 @@
     "test/queue-work-permit.test.ts": "test",
     "test/queue-work-stage.test.ts": "test",
     "test/readme-ci.test.ts": "test",
+    "test/readme-handoff-loop.test.ts": "test",
     "test/readme.test.ts": "test",
     "test/reconciliation.test.ts": "test",
     "test/record-archive.test.ts": "test",
