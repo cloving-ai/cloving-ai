@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The README opening now describes Cloving as plumbing for software factories and chief of staff factories, and the first command it gives is `npx cloving init`.
+- The README has a new guide, "Trusted-label loop to a handoff", which Daily development links to. It takes a repository from `npx cloving init` to a `develop` run that ends `handoff_requested` with the pull request and the issue open, and Cloving does not merge. It compares stock `develop` with this loop and says where stock `develop` has no option for a step. It explains the `cloving:` labels next to the labels of the loop. It gives a three-lane `queues` setting, the `round.ts` and declaration edits of a copy, a read-only CI wait on the exact commit through `waitForCommand`, an example label watcher, and a docs-only first run.
 
 ## 1.12.0 - 2026-12-02
 
