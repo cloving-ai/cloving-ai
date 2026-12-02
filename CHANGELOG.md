@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The GitHub method `open-pr` now accepts an optional boolean `draft`. `draft: true` opens a new pull request as a GitHub draft; a missing or `false` value opens a ready pull request, as before, so the bundled `develop` template still opens a ready pull request. A later `open-pr` for a branch that already has an open pull request pushes the new commits and leaves that pull request ready or draft, whatever `draft` says, and `replaceBody: true` still changes only the body. A `draft` value that is not a boolean, such as the string `"true"`, fails with `invalid-payload` and changes nothing. A factory that wants draft pull requests adds `draft: true` to the `open-pr` payload in its copy of `develop/pull.ts`. Goals G2, G4.
 - The README opening now describes Cloving as plumbing for software factories and chief of staff factories, and the first command it gives is `npx cloving init`.
 
 ## 1.12.0 - 2026-12-02
