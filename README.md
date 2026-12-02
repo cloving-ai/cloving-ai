@@ -947,6 +947,8 @@ cloving deny DECISION_REF --text "FEEDBACK" --expected-revision N --generation N
 
 The rule: read the diff before you approve.
 
+To run `develop` from a trusted GitHub label to a handoff label, with no merge by Cloving, see [Trusted-label loop to a handoff](#trusted-label-loop-to-a-handoff).
+
 Claude turns have web research tools by default, an empty GitHub CLI configuration folder, and no GitHub token environment variables. The PRD refusal rules catch the listed private text and common sensitive forms; unlisted private names can pass. A `post-uncertain` result requires checking GitHub before trying another run.
 
 ### What a turn can reach
@@ -1450,6 +1452,244 @@ Partial history, including its JSON block, is bounded by the 48,000-byte ticket-
 Merged runs retain `handoff_requested` with `ticketStatus: complete` or `partial`, visible in `cloving status` and watch. If the issue update fails, `issueUpdate: failed` is also shown. The queue reports each terminal run without a successful handoff and continues, stopping after three such runs in a row. A successful handoff resets the count; the queue journal preserves the count and run IDs across daemon restarts. Inspect failed GitHub operations and reconcile their issues before requeueing them. A later partial run does not mark an earlier blocked ticket as done.
 
 To resume a queue stopped at this limit, stop the service with Control-C, inspect the failures and reconcile the affected issues, then run `cloving start --reset-queue` with the same repository, runtime and queue settings. This clears the failure streak once and preserves tracked commands. Ordinary restarts, including automatic self-updates, preserve the count. Resetting the queue does not change issue labels or retry blocked issues.
+
+### Trusted-label loop to a handoff
+
+This guide takes a repository from `npx cloving init` to a run that ends at a handoff label. A trusted person adds a label to a GitHub issue. An operator script submits a `develop` run. The coding agent works in a separate work tree and runs targeted local checks. Cloving opens a pull request, waits for the review and the CI of the exact commit, and ends the run with `handoff_requested`. Cloving does not merge the pull request, and it does not close the issue. A verifier decides the next step.
+
+Stock `develop` cannot do this loop by option choice alone. The guide names each gap and gives the edit of your copy. It does not change the template under `templates/develop/`.
+
+#### Stock develop and the handoff loop
+
+| Point | Stock `develop` | Handoff loop |
+| --- | --- | --- |
+| When the pull request opens | After the worker report. `open-pr` runs `gh pr create` with no `--draft`. No option opens a GitHub draft. | At the same step, with the same `open-pr`. The optional draft step below is a separate `gh` command. |
+| When full CI runs | GitHub runs CI on each push. `waitForCi` waits for it only inside the merge method, after acceptance. No GitHub method waits for CI without a merge. | GitHub runs CI on each push. After acceptance, the copy waits on the declared command wait `pull-ci`, which reads the check runs of the exact commit. |
+| Who decides readiness | Cloving. `green` merges after acceptance and CI. `person` waits for an approval and then merges. `local` pushes nothing and opens no pull request. | A verifier, after the handoff label. Cloving checks only the review and the CI of the exact commit. |
+| What counts as finished | A merge. Then `finishPull` ends the run `handoff_requested` and closes the issue of complete work. | `handoff_requested` with the pull request and the issue open. The lane is free, and no person must merge first. |
+
+#### Labels of the loop
+
+Cloving adds and removes the `cloving:` labels (see [Pull requests of `develop`](#pull-requests-of-develop)). Your watcher owns the loop labels. This guide changes no label on an existing issue.
+
+| Label | Owner | Meaning |
+| --- | --- | --- |
+| `cloving: ready` | Cloving | The `developFeed` of the queue can select the issue. Do not add it to a loop issue, because then the queue also starts a run. |
+| `cloving: in progress` | Cloving | `develop` adds it after it prepares the work tree. The copy does not call `finishPull`, so the label stays on the issue at the handoff. |
+| `cloving: blocked` | Cloving | The run ended `blocked`, for example with `ci-failed`. `cloving status <run-id>` shows the reason. |
+| `ready-to-implement` | Watcher | A trusted person adds it. The watcher submits a run for the issue. |
+| `cloving-working` | Watcher | The watcher adds it after Cloving admits the run. The issue can have it together with `cloving: in progress`. |
+| `ready-to-verify` | Watcher | The watcher adds it after the run ends `handoff_requested`. The verifier starts from this label. |
+
+#### 1. Set up the repository
+
+```sh
+npx cloving init
+```
+
+Select the factory path. When the setup agent asks for a template, select `develop` and keep the first option at each decision point: the Greptile review and the merge after the checks. Step 2 removes that merge. Do not use the choices of [A first useful run](#a-first-useful-run), because `local` opens no pull request.
+
+Save the ticket command of [The ticket command](#the-ticket-command) as `github-ticket` on the search path. Then put the three lanes and the ticket command in `.cloving/config.json`:
+
+```json
+{
+  "queues": { "develop": { "lanes": 3, "workingLanes": 3 } },
+  "tickets": { "command": ["github-ticket"] }
+}
+```
+
+Three lanes let three issues run at the same time. Each run has its own branch and work tree, so two runs in one repository do not share files. Runs that the watcher submits share these lanes. When all lanes are busy, `cloving run` refuses with `workflow-active`, and the watcher tries the issue again on its next pass.
+
+#### 2. Edit the copy
+
+Replace `.cloving/workflows/develop/round.ts` with this file:
+
+```ts
+import type { CycleOutcome, PullRequest } from "cloving/workflows";
+import { waitForCommand } from "cloving/workflows/steps/wait-for-command";
+import { acceptWork } from "./accept.ts";
+import { developReport } from "./report.ts";
+import {
+  type DevelopState,
+  type DevelopFeedback,
+  type RoundResult,
+} from "./report.ts";
+import { openPull } from "./pull.ts";
+import { recover } from "./recovery.ts";
+
+export async function developRound(
+  state: DevelopState,
+): Promise<CycleOutcome | DevelopFeedback> {
+  const { input, round } = state;
+  const report = await developReport(state);
+  if ("kind" in report) return report;
+  const pull = await openPull({ input, round });
+  if ("kind" in pull) return pull;
+  const result = await deliverPull({ pull });
+  if ("kind" in result) return result;
+  if (!result.merged) return await recover({ state, report, pull, result });
+  return {
+    kind: "handoff_requested",
+    cycleId: input.cycleId,
+    promotionId: `pull-request-${String(pull.number)}`,
+    ticketStatus: report.status.kind,
+  };
+}
+
+export async function deliverPull(request: {
+  readonly pull: PullRequest;
+}): Promise<RoundResult | CycleOutcome> {
+  const { pull } = request;
+  const review = await acceptWork({
+    target: pull.target,
+    number: pull.number,
+    commit: pull.commit,
+  });
+  if (!review.accepted)
+    return {
+      merged: false,
+      reason: "review-changes",
+      output: review.feedback,
+      findings: review.findings,
+    };
+  const ci = await waitForCommand({
+    name: "pull-ci",
+    input: { commit: pull.commit },
+  });
+  if (ci.kind === "ready" && ci.value === "passed")
+    return { merged: true, reason: null, output: "" };
+  return {
+    kind: "blocked",
+    cycleId: pull.target,
+    reason: ci.kind === "ready" ? "ci-failed" : ci.reason,
+    evidenceId: "pull-ci",
+  };
+}
+```
+
+The file keeps the review of stock `develop`. A review that asks for changes still starts a fix turn. In this copy, `merged: true` means only that the review and CI passed. The copy does not call `mergeWhenGreen`, `mergeByPerson` or `finishPull`. Thus Cloving does not merge the pull request and does not close the issue. A failed CI, or a wait that ends with no result, ends the run `blocked` with the evidence `pull-ci`. A command wait accepts one input in each run, so the copy starts no fix turn after a failed CI.
+
+In `.cloving/workflows/develop.declaration.json`, add `"command"` to `workflow.capabilities` and `"command": ["run:pull-ci"]` to `methods`. Add these two fields to `workflow`:
+
+```json
+{
+  "workflow": {
+    "commands": ["pull-ci"],
+    "commandWaits": {
+      "pull-ci": {
+        "command": "pull-ci",
+        "maximumWaitSeconds": 7200,
+        "pollEverySeconds": 60
+      }
+    }
+  }
+}
+```
+
+The copied test of the workflow checks the stock merge. Change its merge cases to the handoff before you run it. Read the diff of `.cloving/` before you commit it.
+
+#### 3. Wait for CI on the exact commit
+
+The command wait `pull-ci` runs an operator command each minute, for at most two hours (see `waitForCommand` in [Develop a workflow](#develop-a-workflow)). Cloving does not ship this command. This read-only script reads every page of the check runs of the commit that the copy gives on standard input. It stops with the error of `gh` when the read fails, for example when the login has expired. It ends the wait only when each check that you name has finished. A check that does not exist yet counts as not finished, so a fast check cannot end the wait before a later workflow adds its checks:
+
+```sh
+#!/bin/sh
+# EXAMPLE ONLY: not part of Cloving. A read-only check of the CI of one commit.
+# Usage: pull-ci <gh-config-folder> <required-check-name>...
+set -eu
+GH_CONFIG_DIR=${1:?name the GitHub CLI configuration folder}
+shift
+[ "$#" -gt 0 ] || { echo "name at least one required check" >&2; exit 2; }
+export GH_CONFIG_DIR
+commit=$(sed -n 's/.*"commit":"\([0-9a-f]*\)".*/\1/p')
+runs=$(gh api --paginate "repos/{owner}/{repo}/commits/$commit/check-runs?per_page=100" \
+  --jq '.check_runs[] | {name, conclusion}')
+printf '%s\n' "$runs" |
+  jq -sc --args '
+    . as $runs
+    | [$ARGS.positional[] as $name
+        | ($runs | map(select(.name == $name)) | .[0].conclusion // "pending")] as $done
+    | if any($done[]; . != "pending" and . != "success" and . != "neutral" and . != "skipped")
+      then {ready: true, value: "failed"}
+      elif all($done[]; . == "success" or . == "neutral" or . == "skipped")
+      then {ready: true, value: "passed"}
+      else {ready: false} end' \
+    "$@"
+```
+
+A command gets no GitHub login from the service. Thus the script takes the GitHub CLI configuration folder of a login with read access as its first argument, and the names of the required checks after it. Use the names that GitHub shows for the checks of your pull requests. Save the script as an executable file. Then name it in the `commands` field of your private settings file (see [Repository settings](#repository-settings)):
+
+```json
+{
+  "commands": {
+    "pull-ci": ["/opt/cloving/pull-ci", "/opt/cloving/gh-config", "quality", "coverage"]
+  }
+}
+```
+
+Start the service with `cloving start`. A required check that never appears, or never finishes, ends the wait after two hours with `command-wait-timeout`.
+
+#### 4. Watch the trusted label
+
+Cloving has no label loop. This sketch submits a run for each issue with `ready-to-implement` and adds `ready-to-verify` after the handoff. It needs `gh` with a login and `jq`. Run it from `cron` or `launchd` every few minutes:
+
+```sh
+#!/bin/sh
+# EXAMPLE ONLY: not part of Cloving. Adapt the label names to your loop.
+set -eu
+repository=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+runs=${XDG_STATE_HOME:-$HOME/.local/state}/label-watcher/$repository
+mkdir -p "$runs"
+for n in $(gh issue list --label ready-to-implement --json number --jq '.[].number'); do
+  receipt=$(cloving run develop --ticket "$n" --json) || continue
+  printf '%s\n' "$receipt" | jq -r .runId > "$runs/$n"
+  gh issue edit "$n" --remove-label ready-to-implement --add-label cloving-working
+done
+for file in "$runs"/*; do
+  [ -f "$file" ] || continue
+  n=$(basename "$file")
+  kind=$(cloving status "$(cat "$file")" --json | jq -r '.run.outcome.kind // empty')
+  [ "$kind" = handoff_requested ] || continue
+  gh issue edit "$n" --remove-label cloving-working --add-label ready-to-verify
+  rm "$file"
+done
+```
+
+A blocked run keeps `cloving-working`, and Cloving adds `cloving: blocked`. A person reads `cloving status <run-id>` and decides the next step.
+
+EXAMPLE ONLY, not part of Cloving: `gh pr ready <number> --undo` changes an open pull request to a GitHub draft. Stock `open-pr` does not open a draft. Before you use this step, read [the draft pull request docs of Greptile](https://www.greptile.com/docs/code-review/developer-essentials#draft-prs). The copy waits for a Greptile review of the exact commit, so the run gets no review when Greptile skips the draft.
+
+#### 5. A docs-only first run
+
+For the first run, use an issue that asks for one small README change, for example one sentence. Add `ready-to-implement` to it. After the watcher adds `ready-to-verify`, the verifier checks the pull request:
+
+```sh
+gh pr diff <number>
+gh pr view <number> --json headRefOid,headRefName
+git fetch origin "pull/<number>/head"
+git show FETCH_HEAD:package.json
+```
+
+1. The diff changes only the lines that the issue names.
+2. Each README anchor that the change adds or links to opens the correct heading on the rendered README of the branch.
+3. Each `package.json` fact that the change names, for example the version or the Node range in `engines`, agrees with the file on the branch.
+
+A docs-only change needs no test suite. The verifier then removes `ready-to-verify` and decides about the merge. Cloving does nothing more for this issue.
+
+#### What status shows at each stage
+
+| Stage | Where to look | What is normal |
+| --- | --- | --- |
+| Admission | `cloving run` | `Run <run-id> is admitted.` The watcher adds `cloving-working`. |
+| Turn in work | `cloving status <run-id>` and the watch page | The worker turn is in work in its own work tree. The issue has `cloving: in progress`. |
+| Targeted local checks | The turn transcript on the watch page | The checks run inside the turn. Status shows the same turn in work until its report. |
+| Pull request opened | `cloving status <run-id>` | The run is past the step `pull-request/github-open-pr`. The pull request body has `Refs owner/repository#N`. |
+| Review and CI on the exact commit | `cloving status <run-id>` | The run waits for the Greptile review. Then the command wait `pull-ci` shows its state, next check, check count and remaining time. |
+| Handoff | `cloving status <run-id>` | `Outcome: handoff_requested`, `Promotion: pull-request-<number>` and `Ticket status: complete`. The run holds no lane. |
+
+#### Pinning and recovery
+
+A reload does not move a run in work to a new workflow. The run stays on the bundle of its pin (see [Daily development](#daily-development)). To restart a stopped run, see [Continue a stopped run](#continue-a-stopped-run). Issue [#891](https://github.com/cloving-ai/cloving-ai/issues/891) tracks one section about pinning and recovery.
 
 ### Continue a stopped run
 
