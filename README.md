@@ -12,7 +12,7 @@ Run this command in a git repository. [First run](#first-run) gives the requirem
 
 **For one developer.** The same folder works alone. Start with a template, change the copy, and the copy is your code.
 
-**What Cloving does, and what stays yours.** Cloving runs the coding agent you already use (native workers for Claude Code, Codex, Cursor Agent, Gemini CLI, Grok and opencode). It starts each agent turn in its own git work tree, runs your checks, and sends review findings and failed checks back for another round. You choose the priorities, you approve the draft before an agent writes code, and you decide whether a change merges. An approval belongs to one exact commit or draft, so a changed commit asks again.
+**What Cloving does, and what stays yours.** Cloving runs the coding agent you already use (native workers for Claude Code, Codex, Cursor Agent, Gemini CLI, Grok and opencode). It starts each agent turn in its own git work tree, runs your checks, and sends review findings and failed checks back for another round. You choose the priorities and where to require draft, review and merge approvals. An approval belongs to one exact commit or draft, so a changed commit asks again.
 
 **Limits.** Cloving has no hosted team service, team dashboard or shared priority system. A service runs for one repository on one computer. GitHub and GitHub Enterprise are the only supported code hosts. Agent turns are not confined: a turn runs as your user and can read other files on the computer. See [Limits](#limits).
 
