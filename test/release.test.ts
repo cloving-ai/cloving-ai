@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  changelog,
+  changelogNotes,
   metadata,
   packageVersion,
   parseCommands,
@@ -218,9 +220,31 @@ await test("CLV-097 a confirmed missing version publishes publicly before creati
       "--verify-tag",
       "--target",
       "a".repeat(40),
-      "--generate-notes",
+      "--notes-file",
+      `notes:${changelogNotes}\n`,
     ],
   ]);
+});
+
+await test("a GitHub release needs entries under the version heading of the changelog", async () => {
+  for (const text of [
+    changelog("0.0.2"),
+    `# Changelog\n\n## ${packageVersion} - 2026-01-02\n\n## 0.0.1 - 2025-01-01\n\n- An old change.\n`,
+    `# Changelog\n\n## ${packageVersion}0 - 2026-01-02\n\n- Another version.\n`,
+  ]) {
+    const result = await releaseAttempt({ changelog: text });
+    assert.notEqual(result.statuses[0], 0, text);
+    assert.equal(
+      result.commands.filter((entry) => entry[1] === "release").length,
+      0,
+      text,
+    );
+  }
+  const last = await releaseAttempt({
+    changelog: `# Changelog\n\n## ${packageVersion} - 2026-01-02\n\n- The last section.\n`,
+  });
+  assert.deepEqual(last.statuses, [0]);
+  assert.equal(last.commands.at(-1)?.at(-1), "notes:- The last section.\n");
 });
 
 await test("CLV-097 an existing npm version skips publish and repairs a missing GitHub release", async () => {

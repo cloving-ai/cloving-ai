@@ -184,7 +184,7 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs
 const command = process.argv[1].split("/").at(-1);
 const args = process.argv.slice(2);
 const state = JSON.parse(readFileSync("scenario.json", "utf8"));
-appendFileSync("commands.jsonl", JSON.stringify([command, ...args]) + "\\n");
+appendFileSync("commands.jsonl", JSON.stringify([command, ...args.map((arg, index) => args[index - 1] === "--notes-file" ? "notes:" + readFileSync(arg, "utf8") : arg)]) + "\\n");
 if (command === "npm" && args[0] === "view" && existsSync("published")) {
   console.log(JSON.stringify(${JSON.stringify(packageVersion)})); process.exit(0);
 }
@@ -208,11 +208,17 @@ if (command === "gh" && args[0] === "release" && args[1] === "create") {
 throw new Error("Unexpected fake command: " + JSON.stringify(args));
 `;
 
+export const changelogNotes = "- A new feature.\n\n- A fix.";
+
+export const changelog = (version: string): string =>
+  `# Changelog\n\n## Unreleased\n\n## ${version} - 2026-01-02\n\n${changelogNotes}\n\n## 0.0.1 - 2025-01-01\n\n- An old change.\n`;
+
 export interface ReleaseScenario {
   readonly registry?: string;
   readonly registryExit?: number;
   readonly publishExit?: number;
   readonly releaseStatus?: string;
+  readonly changelog?: string;
   readonly attempts?: number;
   readonly context?: ReleaseContext;
 }
@@ -262,6 +268,7 @@ export async function releaseAttempt(scenario: ReleaseScenario = {}): Promise<{
         version: packageVersion,
         type: "module",
       }),
+      "CHANGELOG.md": scenario.changelog ?? changelog(packageVersion),
       "bin/npm": fake,
       "bin/gh": fake,
       "scenario.json": JSON.stringify({
