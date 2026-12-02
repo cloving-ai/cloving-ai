@@ -301,11 +301,18 @@ await test("G2 each init refusal code has a fix line", () => {
       harness: "/opt/bin/pi",
       path: "local",
     }),
-    "Install pi 1.5.2 or a 1.7 release, or name another agent: npx cloving@1.0.0 init --local --harness <name or path>",
+    "Install pi 1.5.2 or a 1.7 release (/opt/bin/pi), or name another agent: npx cloving@1.0.0 init --local --harness <name or path>",
   );
   assert.equal(
     initFix("harness-unusable: no-version", { ...options, harness: "omp" }),
     "Install an omp 18 or 19 release, or name another agent: npx cloving@1.0.0 init --harness <name or path>",
+  );
+  assert.equal(
+    initFix("harness-unusable: unsupported-version", {
+      ...options,
+      harness: "/opt/bin/omp",
+    }),
+    "Install an omp 18 or 19 release (/opt/bin/omp), or name another agent: npx cloving@1.0.0 init --harness <name or path>",
   );
   assert.equal(
     initFix("harness-unusable: no-version", {

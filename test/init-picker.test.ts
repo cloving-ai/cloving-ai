@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
+import { initFix } from "../src/cli/init-command.ts";
 import {
   AmbiguousHarness,
   chooseHarness,
@@ -255,5 +256,42 @@ await test("G2 the picker refuses a shadowed file that fails its probe", () =>
         question: () => Promise.resolve("2"),
       }),
       /harness-unusable/,
+    );
+  }));
+
+await test("G2 a numbered shadowed pick keeps its path on the refusal fix line", () =>
+  withDoctor(async (scene) => {
+    const secondDir = join(scene.root, "alt");
+    await mkdir(secondDir);
+    const second = join(secondDir, "claude");
+    await writeFile(
+      second,
+      `#!${process.execPath}\nconsole.log("Error: unavailable");\n`,
+    );
+    await chmod(second, 0o755);
+    await assert.rejects(
+      chooseHarness({
+        purpose: "factory-setup",
+        environment: {
+          ...scene.environment,
+          PATH: [scene.environment["PATH"], secondDir]
+            .filter(Boolean)
+            .join(":"),
+        },
+        probe,
+        current: undefined,
+        question: () => Promise.resolve("2"),
+      }),
+      (error: unknown) =>
+        error instanceof HarnessRefusal &&
+        error.message === "harness-unusable: no-version" &&
+        error.harness === second &&
+        (
+          initFix(error.message, {
+            program: "cloving",
+            harness: error.harness,
+            path: "local",
+          }) ?? ""
+        ).includes(second),
     );
   }));

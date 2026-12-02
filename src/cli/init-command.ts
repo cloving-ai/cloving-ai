@@ -166,9 +166,10 @@ const supportedVersions: Readonly<Record<string, string>> = {
 
 function supportedVersion(target: string): string {
   const name = basename(target);
-  return Object.hasOwn(supportedVersions, name)
-    ? (supportedVersions[name] ?? name)
-    : `a version of ${target} that Cloving supports`;
+  if (!Object.hasOwn(supportedVersions, name))
+    return `a version of ${target} that Cloving supports`;
+  const advice = supportedVersions[name] ?? name;
+  return target === name ? advice : `${advice} (${target})`;
 }
 
 function unusableStep(reason: string, target: string): string {
