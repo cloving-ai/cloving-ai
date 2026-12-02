@@ -1465,7 +1465,7 @@ Stock `develop` cannot do this loop by option choice alone. The guide names each
 
 | Point | Stock `develop` | Handoff loop |
 | --- | --- | --- |
-| When the pull request opens | After the worker report. `open-pr` runs `gh pr create` with no `--draft`. No option opens a GitHub draft. | At the same step, with the same `open-pr`. The optional draft step below is a separate `gh` command. |
+| When the pull request opens | After the worker report. `open-pr` omits `draft`, so `gh pr create` runs with no `--draft` and opens a ready pull request. No `template.json` option opens a GitHub draft. | At the same step, with the same `open-pr`. In the copy of `develop/pull.ts`, add `"draft": true` to the `open-pr` payload. |
 | When full CI runs | GitHub runs CI on each push. `waitForCi` waits for it only inside the merge method, after acceptance. No GitHub method waits for CI without a merge. | GitHub runs CI on each push. After acceptance, the copy waits on the declared command wait `pull-ci`, which reads the check runs of the exact commit. |
 | Who decides readiness | Cloving. `green` merges after acceptance and CI. `person` waits for an approval and then merges. `local` pushes nothing and opens no pull request. | A verifier, after the handoff label. Cloving checks only the review and the CI of the exact commit. |
 | What counts as finished | A merge. Then `finishPull` ends the run `handoff_requested` and closes the issue of complete work. | `handoff_requested` with the pull request and the issue open. The lane is free, and no person must merge first. |
@@ -1659,7 +1659,7 @@ done
 
 A blocked run keeps `cloving-working`, and Cloving adds `cloving: blocked`. A person reads `cloving status <run-id>` and decides the next step.
 
-EXAMPLE ONLY, not part of Cloving: `gh pr ready <number> --undo` changes an open pull request to a GitHub draft. Stock `open-pr` does not open a draft. Before you use this step, read [the draft pull request docs of Greptile](https://www.greptile.com/docs/code-review/developer-essentials#draft-prs). The copy waits for a Greptile review of the exact commit, so the run gets no review when Greptile skips the draft.
+To open the pull request as a GitHub draft, add `"draft": true` to the `open-pr` payload in the copy of `develop/pull.ts`. Stock `develop` omits the field and opens a ready pull request. Before you use a draft, read [the draft pull request docs of Greptile](https://www.greptile.com/docs/code-review/developer-essentials#draft-prs). The copy waits for a Greptile review of the exact commit, so the run gets no review when Greptile skips the draft.
 
 #### 5. A docs-only first run
 
