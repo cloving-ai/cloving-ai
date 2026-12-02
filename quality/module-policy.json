@@ -1549,6 +1549,7 @@
     "test/github-network-retry-reads.test.ts": "test",
     "test/github-network-retry.test.ts": "test",
     "test/github-prepare-lessons.test.ts": "test",
+    "test/github-pull-draft.test.ts": "test",
     "test/github-pull-title.test.ts": "test",
     "test/github-pull-tree.test.ts": "test",
     "test/github-read.test.ts": "test",

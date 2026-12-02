@@ -138,7 +138,7 @@ const actions = {
   },
   "pr list": () => out(state.prs.filter((pr) => pr.head === option("--head") && (option("--state") !== "open" || pr.state === "OPEN")).map(view)),
   "pr create": () => {
-    const created = { number: state.prs.length + 1, head: option("--head"), base: option("--base"), title: option("--title"), body: option("--body"), state: "OPEN" };
+    const created = { number: state.prs.length + 1, head: option("--head"), base: option("--base"), title: option("--title"), body: option("--body"), draft: args.includes("--draft"), state: "OPEN" };
     created.visibleHead = headOf(created.head);
     state.prs.push(created);
     out(url(created.number));
