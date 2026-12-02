@@ -131,6 +131,10 @@ for (const [name, first] of [
         assert.equal(again.outcome, "completed", JSON.stringify(again));
         assert.equal(resultOf(again.result)["commit"], newest);
         assert.equal(
+          git(scene.origin, ["rev-parse", "refs/heads/cloving/ticket-one"]),
+          newest,
+        );
+        assert.equal(
           scene.state().prs[0]?.["body"],
           "replaceBody" in payload ? revised : kept,
         );

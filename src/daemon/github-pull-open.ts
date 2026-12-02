@@ -38,13 +38,6 @@ async function pullOf(
   };
 }
 
-function draftRequested(operation: Operation): boolean {
-  if (!Object.hasOwn(operation.payload, "draft")) return false;
-  const draft = operation.payload["draft"];
-  if (typeof draft === "boolean") return draft;
-  throw new Error("invalid-payload");
-}
-
 async function created(
   operation: Operation,
   place: {
@@ -79,7 +72,10 @@ function bodyReplaced(operation: Operation): boolean {
 }
 
 export async function openPull(operation: Operation): Promise<unknown> {
-  const draft = draftRequested(operation);
+  const draft = Object.hasOwn(operation.payload, "draft")
+    ? operation.payload["draft"]
+    : false;
+  if (typeof draft !== "boolean") throw new Error("invalid-payload");
   const replace = bodyReplaced(operation);
   const tree = existingTree(operation);
   const base = await defaultBranch(operation);
