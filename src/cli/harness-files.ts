@@ -158,8 +158,11 @@ export function envLocation(
   return { directory, environment };
 }
 
-export function scriptPath(script: string | undefined, file: boolean) {
+export function scriptPath(
+  script: string | undefined,
+  mode: "command" | "path",
+) {
   if (script === undefined || script.startsWith("-") || script.includes("://"))
     return undefined;
-  return file || script.includes("/") ? script : undefined;
+  return mode === "command" || script.includes("/") ? script : undefined;
 }

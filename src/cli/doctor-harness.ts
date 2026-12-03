@@ -176,7 +176,7 @@ function scriptOperand(
     program === "node" && arguments_[0] === "--"
       ? arguments_[1]
       : arguments_[0];
-  return scriptPath(script, program === "node");
+  return scriptPath(script, program === "node" ? "command" : "path");
 }
 
 async function scriptFile(

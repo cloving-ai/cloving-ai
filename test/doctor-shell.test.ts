@@ -26,9 +26,8 @@ function isDoctorObservation(value: object): value is DoctorObservation {
   );
 }
 
-function doctorObservation(value: object): DoctorObservation {
-  if (!isDoctorObservation(value)) assert.fail("expected a doctor observation");
-  return value;
+function doctorObservation(value: object): asserts value is DoctorObservation {
+  assert.ok(isDoctorObservation(value), "expected a doctor observation");
 }
 
 async function selectedCheck(
@@ -38,7 +37,9 @@ async function selectedCheck(
   const output = await scene.report({
     CLOVING_CLAUDE_COMMAND: JSON.stringify(command),
   });
-  return doctorObservation(check(output, "default-harness"));
+  const selected = check(output, "default-harness");
+  doctorObservation(selected);
+  return selected;
 }
 
 function assertNotRun(selected: DoctorObservation): void {
@@ -75,7 +76,9 @@ for (const scenario of [
           "must not run a turn",
         ]),
       });
-      assertNotRun(doctorObservation(check(output, "default-harness")));
+      const observed = check(output, "default-harness");
+      doctorObservation(observed);
+      assertNotRun(observed);
       assert.equal(output.status, 0);
       await assert.rejects(access(marker), { code: "ENOENT" });
       await rm(script);
@@ -132,7 +135,9 @@ await test("CLV-387 a repository-relative executable harness is found without a 
     const output = await scene.report({
       CLOVING_CLAUDE_COMMAND: '["./claude-wrapper"]',
     });
-    assertNotRun(doctorObservation(check(output, "default-harness")));
+    const observed = check(output, "default-harness");
+    doctorObservation(observed);
+    assertNotRun(observed);
     assert.equal(output.status, 0);
     await assert.rejects(access(marker), { code: "ENOENT" });
   }));

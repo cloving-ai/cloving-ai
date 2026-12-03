@@ -137,11 +137,11 @@ await test("CLV-387 searchPathProgram and envLocation follow the search path and
   }));
 
 await test("CLV-387 scriptPath ignores URL and flag operands", () => {
-  assert.equal(scriptPath(undefined, true), undefined);
-  assert.equal(scriptPath("-e", true), undefined);
-  assert.equal(scriptPath("https://agent.example/run", true), undefined);
-  assert.equal(scriptPath("https://agent.example/run", false), undefined);
-  assert.equal(scriptPath("worker.sh", true), "worker.sh");
-  assert.equal(scriptPath("worker.sh", false), undefined);
-  assert.equal(scriptPath("dir/worker.sh", false), "dir/worker.sh");
+  assert.equal(scriptPath(undefined, "command"), undefined);
+  assert.equal(scriptPath("-e", "command"), undefined);
+  assert.equal(scriptPath("https://agent.example/run", "command"), undefined);
+  assert.equal(scriptPath("https://agent.example/run", "path"), undefined);
+  assert.equal(scriptPath("worker.sh", "command"), "worker.sh");
+  assert.equal(scriptPath("worker.sh", "path"), undefined);
+  assert.equal(scriptPath("dir/worker.sh", "path"), "dir/worker.sh");
 });

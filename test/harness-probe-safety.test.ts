@@ -97,9 +97,8 @@ function isDoctorObservation(value: object): value is DoctorObservation {
   );
 }
 
-function doctorObservation(value: object): DoctorObservation {
-  if (!isDoctorObservation(value)) assert.fail("expected a doctor observation");
-  return value;
+function doctorObservation(value: object): asserts value is DoctorObservation {
+  assert.ok(isDoctorObservation(value), "expected a doctor observation");
 }
 
 async function doctorHarness(
@@ -107,7 +106,8 @@ async function doctorHarness(
   environment: NodeJS.ProcessEnv = {},
 ): Promise<DoctorObservation> {
   const output = await scene.report(environment);
-  const selected = doctorObservation(check(output, "default-harness"));
+  const selected = check(output, "default-harness");
+  doctorObservation(selected);
   assert.equal(selected.result, "ok", selected.detail);
   assert.match(selected.detail, /not run by doctor/);
   return selected;
