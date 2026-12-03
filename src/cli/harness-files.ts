@@ -6,6 +6,11 @@ import { nativeHarness, type HarnessSettings } from "../harness-defaults.ts";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
+interface CommandLocation {
+  readonly directory: string;
+  readonly environment: Readonly<NodeJS.ProcessEnv>;
+}
+
 interface FileEntry {
   readonly name: string;
   readonly kind: "file" | "shell";
@@ -113,4 +118,30 @@ export async function customPath(target: string): Promise<
   if (await executableFile(path)) return customEntry(entry);
   const reason = (await missingPath(path)) ? "not-found" : "not-executable";
   return { ...entry, version: null, working: false, reason };
+}
+
+export async function searchPathProgram(
+  program: string,
+  location: CommandLocation & { readonly worker: string },
+): Promise<boolean> {
+  if (!program.includes("/") || basename(program) !== location.worker)
+    return false;
+  const found = await findFiles(location.worker, location.environment);
+  return found.includes(resolve(location.directory, program));
+}
+
+export function envLocation(
+  options: readonly string[],
+  location: CommandLocation,
+): CommandLocation {
+  let directory = location.directory;
+  let environment = location.environment;
+  for (const [index, part] of options.entries()) {
+    if (["-C", "--chdir"].includes(part))
+      directory = resolve(directory, options[index + 1] ?? "");
+    const assignment = /^([A-Za-z_]\w*)=(.*)$/s.exec(part);
+    if (assignment?.[1] !== undefined)
+      environment = { ...environment, [assignment[1]]: assignment[2] };
+  }
+  return { directory, environment };
 }

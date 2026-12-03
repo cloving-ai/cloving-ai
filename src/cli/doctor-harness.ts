@@ -30,6 +30,7 @@ import {
   withProbeFolder,
   type HarnessPurpose,
 } from "./harness-probes.ts";
+import { envLocation, searchPathProgram } from "./harness-files.ts";
 import type { ProbeRunner } from "./probe-command.ts";
 
 export async function harnessObservations(
@@ -185,18 +186,20 @@ async function scriptFile(
   script: string,
   location: CommandLocation & { readonly program: string },
 ): Promise<string | undefined> {
+  const local = resolve(location.directory, script);
   const readable = { ...location, mode: constants.R_OK };
-  const found = await accessibleFile(
-    resolve(location.directory, script),
-    readable,
-  );
+  const found = await accessibleFile(local, readable);
   if (
     found !== undefined ||
     script.includes("/") ||
     !["sh", "bash", "dash"].includes(location.program)
   )
     return found;
-  return accessibleFile(script, readable);
+  const present = await accessibleFile(local, {
+    ...location,
+    mode: constants.F_OK,
+  });
+  return present === undefined ? accessibleFile(script, readable) : undefined;
 }
 
 async function customReason(
@@ -230,22 +233,6 @@ async function customReason(
   return file === undefined
     ? `missing-script ${resolve(location.directory, script)}`
     : null;
-}
-
-function envLocation(
-  options: readonly string[],
-  location: CommandLocation,
-): CommandLocation {
-  let directory = location.directory;
-  let environment = location.environment;
-  for (const [index, part] of options.entries()) {
-    if (["-C", "--chdir"].includes(part))
-      directory = resolve(directory, options[index + 1] ?? "");
-    const assignment = /^([A-Za-z_]\w*)=(.*)$/s.exec(part);
-    if (assignment?.[1] !== undefined)
-      environment = { ...environment, [assignment[1]]: assignment[2] };
-  }
-  return { directory, environment };
 }
 
 const shellDefinitionScript = `command -v -- "$1" >/dev/null 2>&1`;
@@ -283,16 +270,31 @@ function savedNativeProgram(
   );
 }
 
-function nativeProgram(
+async function nativeProgram(
   selected: SelectedHarness,
-  harness: HarnessSettings["harness"],
-): boolean {
-  if (selected.output === "text" || !nativeAgent(selected.worker)) return false;
-  if (selected.command[0] === selected.worker) return true;
-  return (
+  location: HarnessCommandLocation & {
+    readonly harness?: HarnessSettings["harness"];
+  },
+): Promise<boolean> {
+  if (
+    selected.shell !== undefined ||
+    selected.output === "text" ||
+    !nativeAgent(selected.worker)
+  )
+    return false;
+  const program = selected.command[0] ?? "";
+  if (program === selected.worker) return true;
+  const harness = location.harness;
+  if (
     harness?.name === selected.worker &&
     savedNativeProgram(selected.command, harness)
-  );
+  )
+    return true;
+  return searchPathProgram(program, {
+    directory: location.directory,
+    environment: location.commandEnvironment,
+    worker: selected.worker,
+  });
 }
 
 function probeName(
@@ -383,10 +385,7 @@ export async function selectedHarnessObservation(
       detail: `harness ${configured ?? "claude"}; harness-no-worker`,
     };
   const label = configured === undefined ? " (default)" : "";
-  if (
-    selected.shell !== undefined ||
-    !nativeProgram(selected, location.harness)
-  )
+  if (!(await nativeProgram(selected, location)))
     return customObservation(selected, { ...location, label });
   const reason = await nativeReason(selected, location);
   const effective = await commandObservation(JSON.stringify(selected.command), {

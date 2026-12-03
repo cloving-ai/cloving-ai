@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import {
   shellBlock,
@@ -20,9 +22,11 @@ await test("CLV-208 shell probing avoids nested conditionals", () => {
 
 for (const shell of ["/bin/zsh", "/bin/bash"]) {
   for (const name of ["probe_zsh", "probe_bash"]) {
-    await test(`CLV-208 ${shell} preserves a user function named ${name}`, () =>
+    await test(`CLV-387 ${shell} finds a user function named ${name} without a call`, () =>
       withHarnesses(async (scene) => {
-        await scene.startup(`${name}() { printf 'Other 1.2\\n'; }\n`);
+        await scene.startup(
+          `${name}() { /usr/bin/touch "$HOME/${name}-ran"; }\n`,
+        );
         const result = await probeHarness(name, {
           env: { ...scene.options.env, SHELL: shell },
         });
@@ -33,11 +37,12 @@ for (const shell of ["/bin/zsh", "/bin/bash"]) {
             kind: "shell",
             shellMode: "login",
             path: name,
-            version: "Other 1.2",
+            version: null,
             working: true,
             reason: null,
           },
         ]);
+        assert.equal(existsSync(join(scene.directory, `${name}-ran`)), false);
       }));
   }
 }
@@ -52,14 +57,28 @@ await test("CLV-208 shell frames require both markers for every name", () => {
   assert.equal(shellEntries(block, ["codex", "claude"]), null);
 });
 
-await test("CLV-208 incomplete discovery and probe frames cannot report success", () =>
+await test("CLV-208 incomplete discovery frames cannot report success", () =>
   withHarnesses(async (scene) => {
     await scene.startup("exit 0\n");
     const discovery = await discoverHarnesses(scene.options);
     assert.equal(discovery.shellReason, "shell-protocol");
     assert.deepEqual(discovery.entries, []);
-    await scene.startup('codex() { exec /bin/echo "codex-cli 0.1.0"; }\n');
-    const probe = await discoverHarnesses(scene.options);
-    assert.equal(probe.entries[0]?.reason, "shell-protocol");
-    assert.equal(probe.entries[0].working, false);
+  }));
+
+await test("CLV-387 discovery does not call a shell function named after a native agent", () =>
+  withHarnesses(async (scene) => {
+    await scene.startup(
+      'codex() { /usr/bin/touch "$HOME/codex-ran"; exec /bin/echo "codex-cli 0.1.0"; }\n',
+    );
+    const discovery = await discoverHarnesses(scene.options);
+    assert.deepEqual(
+      discovery.entries.map(({ name, kind, version, reason }) => ({
+        name,
+        kind,
+        version,
+        reason,
+      })),
+      [{ name: "codex", kind: "shell", version: null, reason: null }],
+    );
+    assert.equal(existsSync(join(scene.directory, "codex-ran")), false);
   }));
