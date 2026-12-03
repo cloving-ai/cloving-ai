@@ -10,6 +10,7 @@ import {
   findFiles,
   nativeAgent,
   nativePath,
+  scriptPath,
   searchPathProgram,
   withProbeFolder,
 } from "../src/cli/harness-files.ts";
@@ -134,3 +135,13 @@ await test("CLV-387 searchPathProgram and envLocation follow the search path and
     );
     assert.equal(envLocation(["-u", "-Cache"], base).directory, root);
   }));
+
+await test("CLV-387 scriptPath ignores URL and flag operands", () => {
+  assert.equal(scriptPath(undefined, true), undefined);
+  assert.equal(scriptPath("-e", true), undefined);
+  assert.equal(scriptPath("https://agent.example/run", true), undefined);
+  assert.equal(scriptPath("https://agent.example/run", false), undefined);
+  assert.equal(scriptPath("worker.sh", true), "worker.sh");
+  assert.equal(scriptPath("worker.sh", false), undefined);
+  assert.equal(scriptPath("dir/worker.sh", false), "dir/worker.sh");
+});

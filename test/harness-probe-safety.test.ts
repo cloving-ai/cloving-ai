@@ -17,12 +17,8 @@ import {
   nativeHarness,
   type HarnessSettings,
 } from "../src/harness-defaults.ts";
-import {
-  check,
-  withDoctor,
-  type DoctorOutput,
-  type DoctorScene,
-} from "./doctor-fixture.ts";
+import { type DoctorObservation } from "../src/doctor-report.ts";
+import { check, withDoctor, type DoctorScene } from "./doctor-fixture.ts";
 
 const runner = createProbeRunner({
   spawn: (input) => spawn(input.executable, input.arguments, input.options),
@@ -89,14 +85,31 @@ async function saveHarness(
   await writeFile(file, JSON.stringify({ version: 1, harness }));
 }
 
+function isDoctorObservation(value: object): value is DoctorObservation {
+  return (
+    "result" in value &&
+    "detail" in value &&
+    (value.result === "ok" ||
+      value.result === "warn" ||
+      value.result === "fail" ||
+      value.result === "skip") &&
+    typeof value.detail === "string"
+  );
+}
+
+function doctorObservation(value: object): DoctorObservation {
+  if (!isDoctorObservation(value)) assert.fail("expected a doctor observation");
+  return value;
+}
+
 async function doctorHarness(
   scene: DoctorScene,
   environment: NodeJS.ProcessEnv = {},
-): Promise<DoctorOutput["checks"][number]> {
+): Promise<DoctorObservation> {
   const output = await scene.report(environment);
-  const selected = check(output, "default-harness");
-  assert.equal(selected["result"], "ok", String(selected["detail"]));
-  assert.match(String(selected["detail"]), /not run by doctor/);
+  const selected = doctorObservation(check(output, "default-harness"));
+  assert.equal(selected.result, "ok", selected.detail);
+  assert.match(selected.detail, /not run by doctor/);
   return selected;
 }
 
@@ -136,10 +149,7 @@ await test("CLV-387 init and doctor do not run a shell wrapper script", () =>
       turn: ["sh", shell],
     });
     const selected = await doctorHarness(scene);
-    assert.match(
-      String(selected["detail"]),
-      /custom command \S+sh \S+canary\.sh/,
-    );
+    assert.match(selected.detail, /custom command \S+sh \S+canary\.sh/);
     assertUntouched(scene, head);
   }));
 
@@ -317,6 +327,25 @@ await test("CLV-387 doctor treats a URL argument as data, not a script", () =>
     });
     const selected = check(await scene.report(), "default-harness");
     assert.equal(selected["result"], "ok", String(selected["detail"]));
+  }));
+
+await test("CLV-387 doctor treats a node or shell URL operand as data, not a script", () =>
+  withDoctor(async (scene) => {
+    await symlink(process.execPath, join(scene.root, "bin", "node"));
+    await symlink("/bin/sh", join(scene.root, "bin", "sh"));
+    for (const turn of [
+      ["node", "https://agent.example/run", "{prompt}"],
+      ["node", "--", "https://agent.example/run"],
+      ["sh", "https://agent.example/run", "{prompt}"],
+    ] as const) {
+      await saveHarness(scene, {
+        name: "worker",
+        kind: "file",
+        turn: [...turn],
+      });
+      const selected = check(await scene.report(), "default-harness");
+      assert.equal(selected["result"], "ok", String(selected["detail"]));
+    }
   }));
 
 await test("CLV-387 doctor follows env --chdir= when checking a script", () =>

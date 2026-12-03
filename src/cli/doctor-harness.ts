@@ -30,7 +30,7 @@ import {
   withProbeFolder,
   type HarnessPurpose,
 } from "./harness-probes.ts";
-import { envLocation, searchPathProgram } from "./harness-files.ts";
+import { envLocation, scriptPath, searchPathProgram } from "./harness-files.ts";
 import type { ProbeRunner } from "./probe-command.ts";
 
 export async function harnessObservations(
@@ -158,29 +158,25 @@ function envProgram(arguments_: readonly string[]): {
 
 const shells = ["sh", "bash", "dash", "zsh", "ksh"];
 const wrappers = [...shells, "env", "node"];
-
 type SelectedHarness = ReturnType<typeof turnHarness>;
-
 interface CommandLocation {
   readonly directory: string;
   readonly environment: Readonly<NodeJS.ProcessEnv>;
 }
-
 function scriptOperand(
   program: string,
   arguments_: readonly string[],
 ): string | undefined {
   if (shells.includes(program)) {
     const index = shellScriptIndex(arguments_, program);
-    return index === undefined ? undefined : arguments_[index];
+    const script = index === undefined ? undefined : arguments_[index];
+    return script?.includes("://") ? undefined : script;
   }
   const script =
     program === "node" && arguments_[0] === "--"
       ? arguments_[1]
       : arguments_[0];
-  if (script === undefined || script.startsWith("-")) return undefined;
-  const path = script.includes("/") && !script.includes("://");
-  return program === "node" || path ? script : undefined;
+  return scriptPath(script, program === "node");
 }
 
 async function scriptFile(

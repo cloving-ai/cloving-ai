@@ -3,6 +3,7 @@ import { access, chmod, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { runtimeDirectory } from "../src/cli/runtime-directory.ts";
+import { type DoctorObservation } from "../src/doctor-report.ts";
 import {
   check,
   withDoctorWorkflow,
@@ -13,19 +14,36 @@ function touchScript(marker: string): string {
   return `/usr/bin/touch ${JSON.stringify(marker)}\n`;
 }
 
+function isDoctorObservation(value: object): value is DoctorObservation {
+  return (
+    "result" in value &&
+    "detail" in value &&
+    (value.result === "ok" ||
+      value.result === "warn" ||
+      value.result === "fail" ||
+      value.result === "skip") &&
+    typeof value.detail === "string"
+  );
+}
+
+function doctorObservation(value: object): DoctorObservation {
+  if (!isDoctorObservation(value)) assert.fail("expected a doctor observation");
+  return value;
+}
+
 async function selectedCheck(
   scene: DoctorScene,
   command: readonly string[],
-): Promise<Readonly<Record<string, unknown>>> {
+): Promise<DoctorObservation> {
   const output = await scene.report({
     CLOVING_CLAUDE_COMMAND: JSON.stringify(command),
   });
-  return check(output, "default-harness");
+  return doctorObservation(check(output, "default-harness"));
 }
 
-function assertNotRun(selected: Readonly<Record<string, unknown>>): void {
-  assert.equal(selected["result"], "ok", String(selected["detail"]));
-  assert.match(String(selected["detail"]), /not run by doctor$/);
+function assertNotRun(selected: DoctorObservation): void {
+  assert.equal(selected.result, "ok", selected.detail);
+  assert.match(selected.detail, /not run by doctor$/);
 }
 
 for (const scenario of [
@@ -57,7 +75,7 @@ for (const scenario of [
           "must not run a turn",
         ]),
       });
-      assertNotRun(check(output, "default-harness"));
+      assertNotRun(doctorObservation(check(output, "default-harness")));
       assert.equal(output.status, 0);
       await assert.rejects(access(marker), { code: "ENOENT" });
       await rm(script);
@@ -67,10 +85,7 @@ for (const scenario of [
         script,
       ]);
       assert.equal(missing["result"], "fail");
-      assert.match(
-        String(missing["detail"]),
-        /missing-script .+claude wrapper\.sh$/,
-      );
+      assert.match(missing.detail, /missing-script .+claude wrapper\.sh$/);
     }));
 
 await test("CLV-387 shell wrappers resolve relative scripts from the repository without a run", () =>
@@ -117,7 +132,7 @@ await test("CLV-387 a repository-relative executable harness is found without a 
     const output = await scene.report({
       CLOVING_CLAUDE_COMMAND: '["./claude-wrapper"]',
     });
-    assertNotRun(check(output, "default-harness"));
+    assertNotRun(doctorObservation(check(output, "default-harness")));
     assert.equal(output.status, 0);
     await assert.rejects(access(marker), { code: "ENOENT" });
   }));
@@ -133,7 +148,7 @@ await test("CLV-387 zsh emulation options do not hide the script operand", () =>
     await rm(script);
     const missing = await selectedCheck(scene, command);
     assert.equal(missing["result"], "fail");
-    assert.match(String(missing["detail"]), /missing-script \S+\/wrapper\.sh$/);
+    assert.match(missing.detail, /missing-script \S+\/wrapper\.sh$/);
   }));
 
 await test("CLV-387 shell terminal flags do not make doctor run the launcher", () =>

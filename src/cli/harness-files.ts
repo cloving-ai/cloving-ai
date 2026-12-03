@@ -157,3 +157,9 @@ export function envLocation(
   }
   return { directory, environment };
 }
+
+export function scriptPath(script: string | undefined, file: boolean) {
+  if (script === undefined || script.startsWith("-") || script.includes("://"))
+    return undefined;
+  return file || script.includes("/") ? script : undefined;
+}
