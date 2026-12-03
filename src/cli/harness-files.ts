@@ -136,13 +136,16 @@ function envDirectoryOption(part: string): string | undefined {
   return undefined;
 }
 
+const envOptionsWithValue = ["-C", "--chdir", "-u", "--unset", "-P"];
+
 export function envLocation(
   options: readonly string[],
   location: CommandLocation,
 ): CommandLocation {
   let directory = location.directory;
   let environment = location.environment;
-  for (const [index, part] of options.entries()) {
+  for (let index = 0; index < options.length; index += 1) {
+    const part = options[index] ?? "";
     const attached = envDirectoryOption(part);
     if (attached !== undefined) directory = resolve(directory, attached);
     else if (["-C", "--chdir"].includes(part))
@@ -150,6 +153,7 @@ export function envLocation(
     const assignment = /^([A-Za-z_]\w*)=(.*)$/s.exec(part);
     if (assignment?.[1] !== undefined)
       environment = { ...environment, [assignment[1]]: assignment[2] };
+    if (envOptionsWithValue.includes(part)) index += 1;
   }
   return { directory, environment };
 }

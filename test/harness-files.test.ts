@@ -124,4 +124,13 @@ await test("CLV-387 searchPathProgram and envLocation follow the search path and
       join(root, "sub"),
     );
     assert.equal(envLocation(["-Csub"], base).directory, join(root, "sub"));
+    assert.equal(
+      envLocation(["-C", "-Cache"], base).directory,
+      join(root, "-Cache"),
+    );
+    assert.equal(
+      envLocation(["--chdir", "-Cache"], base).directory,
+      join(root, "-Cache"),
+    );
+    assert.equal(envLocation(["-u", "-Cache"], base).directory, root);
   }));

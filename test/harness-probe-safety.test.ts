@@ -342,4 +342,15 @@ await test("CLV-387 doctor follows env --chdir= when checking a script", () =>
     });
     const attached = check(await scene.report(), "default-harness");
     assert.equal(attached["result"], "ok", String(attached["detail"]));
+    const cache = join(scene.repository, "-Cache");
+    await mkdir(cache);
+    await writeFile(join(cache, "worker.sh"), "#!/bin/sh\n");
+    await chmod(join(cache, "worker.sh"), 0o755);
+    await saveHarness(scene, {
+      name: "worker",
+      kind: "file",
+      turn: ["/usr/bin/env", "-C", "-Cache", "/bin/sh", "worker.sh"],
+    });
+    const separated = check(await scene.report(), "default-harness");
+    assert.equal(separated["result"], "ok", String(separated["detail"]));
   }));
