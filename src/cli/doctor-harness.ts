@@ -166,6 +166,8 @@ interface CommandLocation {
   readonly environment: Readonly<NodeJS.ProcessEnv>;
 }
 
+const urlOperand = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//;
+
 function scriptOperand(
   program: string,
   arguments_: readonly string[],
@@ -179,7 +181,8 @@ function scriptOperand(
       ? arguments_[1]
       : arguments_[0];
   if (script === undefined || script.startsWith("-")) return undefined;
-  return program === "node" || script.includes("/") ? script : undefined;
+  if (program === "node") return script;
+  return script.includes("/") && !urlOperand.test(script) ? script : undefined;
 }
 
 async function scriptFile(

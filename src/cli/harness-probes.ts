@@ -75,19 +75,24 @@ interface ProbeObservation {
   readonly purpose?: HarnessPurpose | undefined;
 }
 
+function savedTextWorker(
+  entry: Pick<HarnessEntry, "name" | "kind" | "path">,
+  harness: HarnessSettings["harness"],
+): boolean {
+  return (
+    piSessionHarness(entry.name) &&
+    harness?.name === entry.name &&
+    harness.turn !== undefined &&
+    (harness.kind === undefined || harness.kind === entry.kind) &&
+    (harness.path === undefined || harness.path === entry.path)
+  );
+}
+
 function versionName(
   entry: Pick<HarnessEntry, "name" | "kind" | "path">,
   harness: HarnessSettings["harness"],
 ): string {
-  if (
-    !piSessionHarness(entry.name) ||
-    harness?.name !== entry.name ||
-    harness.turn === undefined ||
-    (harness.kind !== undefined && harness.kind !== entry.kind) ||
-    (harness.path !== undefined && harness.path !== entry.path)
-  )
-    return entry.name;
-  return "";
+  return savedTextWorker(entry, harness) ? "" : entry.name;
 }
 
 function versionDefinition(
@@ -126,7 +131,9 @@ async function probeFile(
 ): Promise<HarnessEntry> {
   const { env, probe, directory } = context;
   const { name, path } = entry;
-  if (!nativeAgent(name)) return customEntry({ name, kind: "file", path });
+  const file = { name, kind: "file" as const, path };
+  if (!nativeAgent(name) || savedTextWorker(file, context.harness))
+    return customEntry(file);
   const output = await probe(path, {
     arguments: [harnessDefinition(name).versionOption],
     env,
@@ -334,7 +341,12 @@ async function probePath(
   context: ProbeContext,
 ): Promise<HarnessDiscovery> {
   const path = resolve(target);
-  const name = await nativePath(path, context);
+  const found = await nativePath(path, context);
+  const name =
+    found !== undefined &&
+    savedTextWorker({ name: found, kind: "file", path }, context.harness)
+      ? undefined
+      : found;
   const entry =
     name === undefined
       ? await customPath(target)

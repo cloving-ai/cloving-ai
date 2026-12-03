@@ -13,8 +13,13 @@ import {
   type ProbeRunner,
 } from "../src/cli/probe-command.ts";
 import { privateSettingsPath } from "../src/cli/project-settings.ts";
-import { nativeHarness } from "../src/harness-defaults.ts";
-import { check, withDoctor, type DoctorScene } from "./doctor-fixture.ts";
+import { nativeHarness, type HarnessSettings } from "../src/harness-defaults.ts";
+import {
+  check,
+  withDoctor,
+  type DoctorOutput,
+  type DoctorScene,
+} from "./doctor-fixture.ts";
 
 const runner = createProbeRunner({
   spawn: (input) => spawn(input.executable, input.arguments, input.options),
@@ -74,7 +79,7 @@ function assertUntouched(scene: DoctorScene, head: string): void {
 
 async function saveHarness(
   scene: DoctorScene,
-  harness: Readonly<Record<string, unknown>>,
+  harness: NonNullable<HarnessSettings["harness"]>,
 ): Promise<void> {
   const file = privateSettingsPath(scene.environment, scene.repository);
   await mkdir(dirname(file), { recursive: true });
@@ -84,7 +89,7 @@ async function saveHarness(
 async function doctorHarness(
   scene: DoctorScene,
   environment: NodeJS.ProcessEnv = {},
-): Promise<Record<string, unknown>> {
+): Promise<DoctorOutput["checks"][number]> {
   const output = await scene.report(environment);
   const selected = check(output, "default-harness");
   assert.equal(selected["result"], "ok", String(selected["detail"]));
@@ -282,3 +287,41 @@ await test("CLV-387 init fix lines define supported and give the harness.turn co
     /cloving config set harness\.name agent && cloving config set harness\.turn '\["\.\/agent\.sh"\]'/,
   );
 });
+
+await test("CLV-387 a saved pi text worker on the search path is not probed", () =>
+  withDoctor(async (scene) => {
+    const { shell, head } = await canary(scene);
+    const tools = join(scene.root, "tools");
+    await mkdir(tools);
+    await symlink(shell, join(tools, "pi"));
+    const environment = {
+      ...scene.environment,
+      PATH: `${tools}:${scene.environment["PATH"] ?? ""}`,
+    };
+    const path = join(tools, "pi");
+    const harness = { name: "pi", path, turn: [path, "{prompt}"] };
+    for (const name of ["pi", "omp"]) {
+      await symlink(shell, join(tools, name)).catch(() => undefined);
+      const saved = { ...harness, name };
+      const found = await probeHarness(name, {
+        env: environment,
+        probe: runner,
+        harness: saved,
+      });
+      assert.equal(found.entries[0]?.working, true);
+      assert.equal(found.entries[0]?.version, null);
+    }
+    assertUntouched(scene, head);
+  }));
+
+await test("CLV-387 doctor treats a URL argument as data, not a script", () =>
+  withDoctor(async (scene) => {
+    await symlink("/bin/sh", join(scene.root, "bin", "my-agent"));
+    await saveHarness(scene, {
+      name: "my-agent",
+      kind: "file",
+      turn: ["my-agent", "https://agent.example/run", "{prompt}"],
+    });
+    const selected = check(await scene.report(), "default-harness");
+    assert.equal(selected["result"], "ok", String(selected["detail"]));
+  }));
