@@ -13,7 +13,10 @@ import {
   type ProbeRunner,
 } from "../src/cli/probe-command.ts";
 import { privateSettingsPath } from "../src/cli/project-settings.ts";
-import { nativeHarness, type HarnessSettings } from "../src/harness-defaults.ts";
+import {
+  nativeHarness,
+  type HarnessSettings,
+} from "../src/harness-defaults.ts";
 import {
   check,
   withDoctor,
@@ -288,30 +291,20 @@ await test("CLV-387 init fix lines define supported and give the harness.turn co
   );
 });
 
-await test("CLV-387 a saved pi text worker on the search path is not probed", () =>
+await test("CLV-387 a saved pi or omp path is the agent's own probe, run only in a removed temporary folder", () =>
   withDoctor(async (scene) => {
-    const { shell, head } = await canary(scene);
-    const tools = join(scene.root, "tools");
-    await mkdir(tools);
-    await symlink(shell, join(tools, "pi"));
-    const environment = {
-      ...scene.environment,
-      PATH: `${tools}:${scene.environment["PATH"] ?? ""}`,
-    };
-    const path = join(tools, "pi");
-    const harness = { name: "pi", path, turn: [path, "{prompt}"] };
     for (const name of ["pi", "omp"]) {
-      await symlink(shell, join(tools, name)).catch(() => undefined);
-      const saved = { ...harness, name };
+      const path = await scene.program(name, 'console.log("custom 1.2.3");');
+      const directories: (string | undefined)[] = [];
       const found = await probeHarness(name, {
-        env: environment,
-        probe: runner,
-        harness: saved,
+        env: { ...scene.environment, PATH: dirname(path) },
+        probe: recordingRunner(directories),
+        harness: { name, path, turn: [path, "{prompt}"] },
       });
-      assert.equal(found.entries[0]?.working, true);
-      assert.equal(found.entries[0]?.version, null);
+      assert.equal(found.entries[0]?.path, path);
+      assert.equal(directories.length >= 1, true);
+      for (const directory of directories) outside(directory, scene.repository);
     }
-    assertUntouched(scene, head);
   }));
 
 await test("CLV-387 doctor treats a URL argument as data, not a script", () =>

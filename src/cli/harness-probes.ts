@@ -75,24 +75,19 @@ interface ProbeObservation {
   readonly purpose?: HarnessPurpose | undefined;
 }
 
-function savedTextWorker(
-  entry: Pick<HarnessEntry, "name" | "kind" | "path">,
-  harness: HarnessSettings["harness"],
-): boolean {
-  return (
-    piSessionHarness(entry.name) &&
-    harness?.name === entry.name &&
-    harness.turn !== undefined &&
-    (harness.kind === undefined || harness.kind === entry.kind) &&
-    (harness.path === undefined || harness.path === entry.path)
-  );
-}
-
 function versionName(
   entry: Pick<HarnessEntry, "name" | "kind" | "path">,
   harness: HarnessSettings["harness"],
 ): string {
-  return savedTextWorker(entry, harness) ? "" : entry.name;
+  if (
+    !piSessionHarness(entry.name) ||
+    harness?.name !== entry.name ||
+    harness.turn === undefined ||
+    (harness.kind !== undefined && harness.kind !== entry.kind) ||
+    (harness.path !== undefined && harness.path !== entry.path)
+  )
+    return entry.name;
+  return "";
 }
 
 function versionDefinition(
@@ -131,9 +126,10 @@ async function probeFile(
 ): Promise<HarnessEntry> {
   const { env, probe, directory } = context;
   const { name, path } = entry;
-  const file = { name, kind: "file" as const, path };
-  if (!nativeAgent(name) || savedTextWorker(file, context.harness))
-    return customEntry(file);
+  // A native name found on the search path is the agent's own program, even
+  // with a saved harness.turn: only its --version runs, in the empty probe
+  // folder. The turn command is never run here (CLV-387).
+  if (!nativeAgent(name)) return customEntry({ name, kind: "file", path });
   const output = await probe(path, {
     arguments: [harnessDefinition(name).versionOption],
     env,
@@ -341,12 +337,7 @@ async function probePath(
   context: ProbeContext,
 ): Promise<HarnessDiscovery> {
   const path = resolve(target);
-  const found = await nativePath(path, context);
-  const name =
-    found !== undefined &&
-    savedTextWorker({ name: found, kind: "file", path }, context.harness)
-      ? undefined
-      : found;
+  const name = await nativePath(path, context);
   const entry =
     name === undefined
       ? await customPath(target)
