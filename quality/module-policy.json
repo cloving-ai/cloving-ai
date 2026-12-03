@@ -1606,6 +1606,7 @@
     "test/harness-detached-fixture.ts": "test",
     "test/harness-detached.test.ts": "test",
     "test/harness-login.test.ts": "test",
+    "test/harness-probe-safety.test.ts": "test",
     "test/harness-processes.test.ts": "test",
     "test/harness-start.test.ts": "test",
     "test/harness-status.test.ts": "test",

@@ -492,6 +492,7 @@
   "test/handoff-worker.test.ts": 2.5,
   "test/harness-candidates.test.ts": 8,
   "test/harness-detached.test.ts": 9,
+  "test/harness-probe-safety.test.ts": 3,
   "test/harness-processes.test.ts": 0.2,
   "test/harness-start.test.ts": 0.2,
   "test/harness-status.test.ts": 3.5,
