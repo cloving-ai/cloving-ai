@@ -114,9 +114,14 @@ await test("CLV-387 searchPathProgram and envLocation follow the search path and
     });
     assert.equal(moved.directory, join(root, "sub"));
     assert.equal(moved.environment["A"], "1");
+    const base = { directory: root, environment: {} };
     assert.equal(
-      envLocation(["--chdir", "sub"], { directory: root, environment: {} })
-        .directory,
+      envLocation(["--chdir", "sub"], base).directory,
       join(root, "sub"),
     );
+    assert.equal(
+      envLocation(["--chdir=sub"], base).directory,
+      join(root, "sub"),
+    );
+    assert.equal(envLocation(["-Csub"], base).directory, join(root, "sub"));
   }));

@@ -137,7 +137,6 @@ function shellScriptIndex(
   }
   return undefined;
 }
-
 const envOptionsWithValue = ["-u", "--unset", "-C", "--chdir", "-P"];
 
 function envProgram(arguments_: readonly string[]): {
@@ -151,7 +150,8 @@ function envProgram(arguments_: readonly string[]): {
       return { index: index + 1, split: true };
     if (/^(-S|--split-string=)./.test(part)) return { index, split: true };
     if (!/^(-|[A-Za-z_]\w*=)/.test(part)) return { index, split: false };
-    index += envOptionsWithValue.includes(part) ? 2 : 1;
+    const step = envOptionsWithValue.includes(part) ? 2 : 1;
+    index += /^(--chdir=|-C.|-u.|--unset=|-P.)/.test(part) ? 1 : step;
   }
   return { index, split: false };
 }

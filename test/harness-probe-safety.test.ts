@@ -318,3 +318,28 @@ await test("CLV-387 doctor treats a URL argument as data, not a script", () =>
     const selected = check(await scene.report(), "default-harness");
     assert.equal(selected["result"], "ok", String(selected["detail"]));
   }));
+
+await test("CLV-387 doctor follows env --chdir= when checking a script", () =>
+  withDoctor(async (scene) => {
+    await symlink("/usr/bin/env", join(scene.root, "bin", "env"));
+    await symlink("/bin/sh", join(scene.root, "bin", "sh"));
+    const tools = join(scene.repository, "tools");
+    await mkdir(tools);
+    const script = join(tools, "worker.sh");
+    await writeFile(script, "#!/bin/sh\n");
+    await chmod(script, 0o755);
+    await saveHarness(scene, {
+      name: "worker",
+      kind: "file",
+      turn: ["/usr/bin/env", "--chdir=tools", "/bin/sh", "worker.sh"],
+    });
+    const selected = check(await scene.report(), "default-harness");
+    assert.equal(selected["result"], "ok", String(selected["detail"]));
+    await saveHarness(scene, {
+      name: "worker",
+      kind: "file",
+      turn: ["/usr/bin/env", "-Ctools", "/bin/sh", "worker.sh"],
+    });
+    const attached = check(await scene.report(), "default-harness");
+    assert.equal(attached["result"], "ok", String(attached["detail"]));
+  }));

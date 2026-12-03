@@ -130,6 +130,12 @@ export async function searchPathProgram(
   return found.includes(resolve(location.directory, program));
 }
 
+function envDirectoryOption(part: string): string | undefined {
+  if (part.startsWith("--chdir=")) return part.slice("--chdir=".length);
+  if (part.startsWith("-C") && part !== "-C") return part.slice(2);
+  return undefined;
+}
+
 export function envLocation(
   options: readonly string[],
   location: CommandLocation,
@@ -137,7 +143,9 @@ export function envLocation(
   let directory = location.directory;
   let environment = location.environment;
   for (const [index, part] of options.entries()) {
-    if (["-C", "--chdir"].includes(part))
+    const attached = envDirectoryOption(part);
+    if (attached !== undefined) directory = resolve(directory, attached);
+    else if (["-C", "--chdir"].includes(part))
       directory = resolve(directory, options[index + 1] ?? "");
     const assignment = /^([A-Za-z_]\w*)=(.*)$/s.exec(part);
     if (assignment?.[1] !== undefined)
