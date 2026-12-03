@@ -333,6 +333,7 @@
   "test/doctor-adoption.test.ts": 4.4,
   "test/doctor-commands.test.ts": 2.1,
   "test/doctor-commit-signatures.test.ts": 45.7,
+  "test/doctor-custom-operand.test.ts": 2,
   "test/doctor-demo-tool.test.ts": 10.7,
   "test/doctor-errors.test.ts": 21,
   "test/doctor-generic-harness.test.ts": 27.5,

@@ -172,11 +172,9 @@ function scriptOperand(
     const script = index === undefined ? undefined : arguments_[index];
     return script?.includes("://") ? undefined : script;
   }
-  const script =
-    program === "node" && arguments_[0] === "--"
-      ? arguments_[1]
-      : arguments_[0];
-  return scriptPath(script, program === "node" ? "command" : "path");
+  if (program !== "node") return undefined;
+  const script = arguments_[0] === "--" ? arguments_[1] : arguments_[0];
+  return scriptPath(script, "command");
 }
 
 async function scriptFile(
@@ -263,7 +261,7 @@ function savedNativeProgram(
   return (
     program === saved.command?.[0] &&
     !wrappers.includes(basename(program)) &&
-    scriptOperand(basename(program), arguments_) === undefined
+    scriptPath(arguments_[0], "path") === undefined
   );
 }
 
