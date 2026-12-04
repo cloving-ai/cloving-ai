@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -32,12 +33,9 @@ for (const shell of ["/bin/zsh", "/bin/bash"]) {
   await test(`CLV-208 ${shell} functions and aliases are separate from files and ignore banners`, () =>
     withHarnesses(async (scene) => {
       const file = await scene.file("codex", 'printf "codex-cli 0.100.0\\n"');
-      await scene.file(
-        "alias-version",
-        'test "$1" = --model && test "$2" = fast && test "$3" = --version && printf "2.1.0 (Claude Code)\\n"',
-      );
+      await scene.file("alias-version", '/usr/bin/touch "$HOME/alias-ran"');
       await scene.startup(
-        `printf 'startup banner\\n'\nprintf 'start\\n' >> "$HOME/starts"\ncodex() { test "$1" = --version && printf 'codex-cli 0.101.0\\n'; }\nalias claude='"$HOME/alias-version" --model fast'\n`,
+        `printf 'startup banner\\n'\nprintf 'start\\n' >> "$HOME/starts"\ncodex() { /usr/bin/touch "$HOME/function-ran"; }\nalias claude='"$HOME/alias-version" --model fast'\n`,
       );
       const result = await discoverHarnesses({
         env: { ...scene.options.env, SHELL: shell },
@@ -57,7 +55,7 @@ for (const shell of ["/bin/zsh", "/bin/bash"]) {
           kind: "shell",
           shellMode: "login",
           path: "claude",
-          version: "2.1.0 (Claude Code)",
+          version: null,
           working: true,
           reason: null,
         },
@@ -66,17 +64,13 @@ for (const shell of ["/bin/zsh", "/bin/bash"]) {
           kind: "shell",
           shellMode: "login",
           path: "codex",
-          version: "codex-cli 0.101.0",
+          version: null,
           working: true,
           reason: null,
         },
       ]);
-      assert.equal(
-        (await readFile(join(scene.directory, "starts"), "utf8"))
-          .split("\n")
-          .filter(Boolean).length,
-        3,
-      );
+      for (const marker of ["alias-ran", "function-ran"])
+        assert.equal(existsSync(join(scene.directory, marker)), false);
     }));
 
   await test(`CLV-208 ${shell} receives hostile names only as arguments`, () =>
@@ -126,10 +120,10 @@ await test("CLV-208 shell failures yield no shell entries and retain the file re
     );
   }));
 
-await test("CLV-208 shell probes use first-line validation and preserve failures", () =>
+await test("CLV-387 discovery lists shell functions without a call", () =>
   withHarnesses(async (scene) => {
     await scene.startup(
-      `codex() { printf 'Error: requires Node 22\\ncodex-cli 0.1.0\\n'; }\nclaude() { printf '2.1.0 (Claude Code)\\n'; return 3; }\n`,
+      `codex() { /usr/bin/touch "$HOME/codex-ran"; }\nclaude() { /usr/bin/touch "$HOME/claude-ran"; return 3; }\n`,
     );
     const result = await discoverHarnesses(scene.options);
     assert.deepEqual(
@@ -139,10 +133,12 @@ await test("CLV-208 shell probes use first-line validation and preserve failures
         working,
       })),
       [
-        { name: "claude", reason: "probe-exit", working: false },
-        { name: "codex", reason: "no-version", working: false },
+        { name: "claude", reason: null, working: true },
+        { name: "codex", reason: null, working: true },
       ],
     );
+    for (const marker of ["claude-ran", "codex-ran"])
+      assert.equal(existsSync(join(scene.directory, marker)), false);
   }));
 
 await test("CLV-208 Other discovers a custom function and bypasses shell inspection for paths", () =>
@@ -154,7 +150,7 @@ await test("CLV-208 Other discovers a custom function and bypasses shell inspect
         kind: "shell",
         shellMode: "login",
         path: "other",
-        version: "Other 1.2",
+        version: null,
         working: true,
         reason: null,
       },
@@ -166,38 +162,11 @@ await test("CLV-208 Other discovers a custom function and bypasses shell inspect
     assert.equal(result.shellReason, null);
   }));
 
-for (const shell of ["/bin/zsh", "/bin/bash"]) {
-  await test(`CLV-208 ${shell} expands a same-name alias exactly once`, () =>
-    withHarnesses(async (scene) => {
-      await scene.file(
-        "claude",
-        'test "$#" = 3 && test "$1" = --model && test "$2" = fast && test "$3" = --version && printf "2.1.0 (Claude Code)\\n"',
-      );
-      await scene.startup(
-        "PATH=\"$HOME:$PATH\"\nalias claude='claude --model fast'\n",
-      );
-      const result = await discoverHarnesses({
-        env: { ...scene.options.env, SHELL: shell },
-      });
-      assert.deepEqual(
-        result.entries.find((entry) => entry.kind === "shell"),
-        {
-          name: "claude",
-          kind: "shell",
-          shellMode: "login",
-          path: "claude",
-          version: "2.1.0 (Claude Code)",
-          working: true,
-          reason: null,
-        },
-      );
-    }));
-}
-
-await test("CLV-208 shell timeouts also stop startup and probe descendants", async () => {
-  const cases = ["/bin/zsh", "/bin/bash"].flatMap((shell) =>
-    ["startup", "probe"].map((mode) => ({ shell, mode })),
-  );
+await test("CLV-208 shell timeouts also stop startup descendants", async () => {
+  const cases = ["/bin/zsh", "/bin/bash"].map((shell) => ({
+    shell,
+    mode: "startup",
+  }));
   await Promise.all(
     cases.map(({ shell, mode }) =>
       withHarnesses(async (scene) => {

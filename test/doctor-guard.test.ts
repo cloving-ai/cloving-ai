@@ -64,19 +64,19 @@ await test("CLV-207 a declared queue requires and fails an absent next command",
     assert.equal(output.status, 1);
   }));
 
-await test("CLV-207 the effective harness command uses the service search path", () =>
+await test("CLV-387 doctor does not run a node wrapper from the service search path", () =>
   withDoctor(async (scene) => {
     const marker = join(scene.root, "service-node-probed");
-    await scene.program("node", "process.exit(91)");
-    await writeFile(
-      join(scene.repository, "worker.mjs"),
-      `import assert from "node:assert/strict"; import { writeFileSync } from "node:fs"; assert.deepEqual(process.argv.slice(2), ["--version"]); writeFileSync(${JSON.stringify(marker)}, "probed"); console.log("2.1.1 (Claude Code)");`,
+    const write = `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(marker)}, "probed");`;
+    await scene.program("node", write);
+    await writeFile(join(scene.repository, "worker.mjs"), write);
+    const selected = check(
+      await scene.report({ CLOVING_CLAUDE_COMMAND: '["node","worker.mjs"]' }),
+      "default-harness",
     );
-    const output = await scene.report({
-      CLOVING_CLAUDE_COMMAND: '["node","worker.mjs"]',
-    });
-    assert.equal(check(output, "default-harness")["result"], "ok");
-    await assert.doesNotReject(access(marker));
+    assert.equal(selected["result"], "ok");
+    assert.match(String(selected["detail"]), /not run by doctor$/);
+    await assert.rejects(access(marker), { code: "ENOENT" });
   }));
 
 await test("CLV-373 the doctor requires a legacy interval and names the source for explicit queue configurations", () =>

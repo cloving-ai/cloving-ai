@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -9,7 +10,7 @@ for (const shell of ["/bin/zsh", "/bin/bash"]) {
   await test(`CLV-208 ${shell} tolerates missing lookups with startup errexit enabled`, () =>
     withHarnesses(async (scene) => {
       await scene.startup(
-        'set -e\ncodex() { test "$1" = --version && printf "codex-cli 0.106.0\\n"; }\n',
+        'set -e\ncodex() { /usr/bin/touch "$HOME/codex-ran"; }\n',
       );
       const result = await discoverHarnesses({
         env: { ...scene.options.env, SHELL: shell },
@@ -21,11 +22,12 @@ for (const shell of ["/bin/zsh", "/bin/bash"]) {
           kind: "shell",
           shellMode: "login",
           path: "codex",
-          version: "codex-cli 0.106.0",
+          version: null,
           working: true,
           reason: null,
         },
       ]);
+      assert.equal(existsSync(join(scene.directory, "codex-ran")), false);
     }));
 }
 
@@ -90,16 +92,13 @@ await test("CLV-208 shell PATH files and shell functions remain separate while c
     );
   }));
 
-await test("CLV-208 Bash discovers and probes bashrc-only aliases and functions", () =>
+await test("CLV-387 Bash discovers bashrc-only aliases and functions without a call", () =>
   withHarnesses(async (scene) => {
     await writeFile(join(scene.directory, ".bash_profile"), "");
-    await scene.file(
-      "alias-version",
-      'test "$1" = --model && test "$2" = fast && test "$3" = --version && printf "2.1.0 (Claude Code)\\n"',
-    );
+    await scene.file("alias-version", '/usr/bin/touch "$HOME/alias-ran"');
     await writeFile(
       join(scene.directory, ".bashrc"),
-      'printf "bashrc banner\\n"\ncodex() { test "$1" = --version && printf "codex-cli 0.102.0\\n"; }\nalias claude=\'"$HOME/alias-version" --model fast\'\n',
+      'printf "bashrc banner\\n"\ncodex() { /usr/bin/touch "$HOME/function-ran"; }\nalias claude=\'"$HOME/alias-version" --model fast\'\n',
     );
     const result = await discoverHarnesses({
       env: { ...scene.options.env, SHELL: "/bin/bash" },
@@ -113,20 +112,12 @@ await test("CLV-208 Bash discovers and probes bashrc-only aliases and functions"
         working,
       })),
       [
-        {
-          name: "claude",
-          kind: "shell",
-          version: "2.1.0 (Claude Code)",
-          working: true,
-        },
-        {
-          name: "codex",
-          kind: "shell",
-          version: "codex-cli 0.102.0",
-          working: true,
-        },
+        { name: "claude", kind: "shell", version: null, working: true },
+        { name: "codex", kind: "shell", version: null, working: true },
       ],
     );
+    for (const marker of ["alias-ran", "function-ran"])
+      assert.equal(existsSync(join(scene.directory, marker)), false);
   }));
 
 await test("CLV-208 retries an unusable caller PATH file with its shell PATH", () =>
@@ -187,12 +178,12 @@ for (const [failure, reason] of [
   });
 }
 
-await test("CLV-208 Bash retries a failed login definition in its interactive startup mode", () =>
+await test("CLV-387 Bash keeps the login definition and calls neither definition", () =>
   withHarnesses(async (scene) => {
-    await scene.startup('codex() { printf "Error: unavailable\\n"; }\n');
+    await scene.startup('codex() { /usr/bin/touch "$HOME/login-ran"; }\n');
     await writeFile(
       join(scene.directory, ".bashrc"),
-      'codex() { test "$1" = --version && printf "codex-cli 0.104.0\\n"; }\n',
+      'codex() { /usr/bin/touch "$HOME/interactive-ran"; }\n',
     );
     const result = await probeHarness("codex", {
       env: { ...scene.options.env, SHELL: "/bin/bash" },
@@ -202,13 +193,15 @@ await test("CLV-208 Bash retries a failed login definition in its interactive st
       {
         name: "codex",
         kind: "shell",
-        shellMode: "interactive",
+        shellMode: "login",
         path: "codex",
-        version: "codex-cli 0.104.0",
+        version: null,
         working: true,
         reason: null,
       },
     ]);
+    for (const marker of ["login-ran", "interactive-ran"])
+      assert.equal(existsSync(join(scene.directory, marker)), false);
   }));
 
 for (const [startup, reason] of [
@@ -222,7 +215,7 @@ for (const [startup, reason] of [
       await scene.startup(startup);
       await writeFile(
         join(scene.directory, ".bashrc"),
-        'codex() { test "$1" = --version && printf "codex-cli 0.107.0\\n"; }\n',
+        'codex() { /usr/bin/touch "$HOME/codex-ran"; }\n',
       );
       const result = await discoverHarnesses({
         env: { ...scene.options.env, SHELL: "/bin/bash" },
@@ -242,11 +235,12 @@ for (const [startup, reason] of [
           kind: "shell",
           shellMode: "interactive",
           path: "codex",
-          version: "codex-cli 0.107.0",
+          version: null,
           working: true,
           reason: null,
         },
       ]);
+      assert.equal(existsSync(join(scene.directory, "codex-ran")), false);
     }));
 }
 
@@ -258,9 +252,7 @@ for (const [startup, reason] of [
   await test(`CLV-208 Bash retains login entries when the extra scan reports ${reason}`, () =>
     withHarnesses(async (scene) => {
       const path = await scene.file("pi", 'printf "1.5.2\\n"');
-      await scene.startup(
-        'codex() { test "$1" = --version && printf "codex-cli 0.105.0\\n"; }\n',
-      );
+      await scene.startup('codex() { /usr/bin/touch "$HOME/codex-ran"; }\n');
       await writeFile(join(scene.directory, ".bashrc"), startup);
       const result = await discoverHarnesses({
         env: { ...scene.options.env, SHELL: "/bin/bash" },
@@ -280,10 +272,11 @@ for (const [startup, reason] of [
           kind: "shell",
           shellMode: "login",
           path: "codex",
-          version: "codex-cli 0.105.0",
+          version: null,
           working: true,
           reason: null,
         },
       ]);
+      assert.equal(existsSync(join(scene.directory, "codex-ran")), false);
     }));
 }

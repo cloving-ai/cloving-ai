@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { privateSettingsPath } from "../src/cli/project-settings.ts";
 import { check, withDoctor } from "./doctor-fixture.ts";
 
-await test("CLV-215 doctor explains missing generic turns and keeps probe failures", () =>
+await test("CLV-215 doctor explains missing generic turns and does not run them", () =>
   withDoctor(async (scene) => {
     const path = await scene.program(
       "mytool",
@@ -36,10 +36,9 @@ await test("CLV-215 doctor explains missing generic turns and keeps probe failur
       "ok",
     );
     await scene.program("mytool", "process.exit(3)");
-    assert.equal(
-      check(await scene.report(), "default-harness")["result"],
-      "fail",
-    );
+    const unprobed = check(await scene.report(), "default-harness");
+    assert.equal(unprobed["result"], "ok");
+    assert.match(String(unprobed["detail"]), /not run by doctor/);
     await writeFile(
       file,
       JSON.stringify({
@@ -108,7 +107,7 @@ await test("CLV-215 doctor checks the program that env wraps in a generic turn",
     assert.equal(working["result"], "ok", String(working["detail"]));
   }));
 
-await test("CLV-215 doctor probes a generic turn through its env wrapper", () =>
+await test("CLV-215 doctor checks a generic turn through its env wrapper", () =>
   withDoctor(async (scene) => {
     const tools = join(scene.root, "tools");
     await mkdir(tools);

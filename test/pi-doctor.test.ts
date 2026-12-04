@@ -55,28 +55,18 @@ await test("CLV-364 doctor uses the Pi command override for the selected worker"
     );
   }));
 
-await test("CLV-364 doctor applies the Pi version contract to renamed command programs", () =>
+await test("CLV-387 doctor does not run a renamed Pi command program", () =>
   withDoctor(async (scene) => {
-    const program = await scene.program("pi-wrapper", 'console.log("1.5.2")');
-    assert.equal(
-      check(
+    const program = await scene.program("pi-wrapper", 'console.log("1.5.1")');
+    for (const command of [[program, "--mode", "json"], [program]]) {
+      const selected = check(
         await scene.report({
           CLOVING_WORKER: "pi",
-          CLOVING_PI_COMMAND: JSON.stringify([program, "--mode", "json"]),
+          CLOVING_PI_COMMAND: JSON.stringify(command),
         }),
         "default-harness",
-      )["result"],
-      "ok",
-    );
-    await scene.program("pi-wrapper", 'console.log("1.5.1")');
-    assert.equal(
-      check(
-        await scene.report({
-          CLOVING_WORKER: "pi",
-          CLOVING_PI_COMMAND: JSON.stringify([program]),
-        }),
-        "default-harness",
-      )["result"],
-      "fail",
-    );
+      );
+      assert.equal(selected["result"], "ok");
+      assert.match(String(selected["detail"]), /not run by doctor$/);
+    }
   }));

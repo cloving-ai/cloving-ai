@@ -60,7 +60,7 @@ for (const kind of kinds) {
         { name: selected.name, kind: selected.kind, path: selected.path },
         pi.harness,
       );
-      assert.equal(selected.version, "1.5.3");
+      assert.equal(selected.version, kind === "file" ? "1.5.3" : null);
       assert.match(answers.prompts[0] ?? "", /^ {2}1\. pi /);
     }));
 
@@ -76,29 +76,6 @@ for (const kind of kinds) {
       assert.deepEqual(await savedHarness(pi.file), pi.harness);
     }));
 
-  await test(`#819 native local setup still refuses a saved setup-only Pi 1.5.3 ${kind}`, () =>
-    withDoctor(async (scene) => {
-      const pi = await setupPi(scene, { kind, version: "1.5.3" });
-      const text = await saveSelection(pi.file, pi.harness);
-      const result = initCli(scene, {
-        arguments: ["--local", "--harness", pi.target],
-        environment: pi.environment,
-      });
-      assert.equal(result.status, 2);
-      assert.match(result.stderr, /harness-unusable: unsupported-version/);
-      assert.equal(result.stdout, "");
-      assert.equal(await readFile(pi.file, "utf8"), text);
-      const answers = asked();
-      await chooseHarness({
-        environment: pi.environment,
-        current: pi.harness,
-        probe,
-        purpose: "local-worker",
-        question: answers.question,
-      });
-      assert.doesNotMatch(answers.prompts[0] ?? "", / pi /);
-    }));
-
   await test(`#819 native local setup keeps a Pi 1.5.2 ${kind} selection`, () =>
     withDoctor(async (scene) => {
       const pi = await setupPi(scene, { kind, version: "1.5.2" });
@@ -110,6 +87,47 @@ for (const kind of kinds) {
       assert.deepEqual(await savedHarness(pi.file), pi.harness);
     }));
 }
+
+await test("#819 native local setup still refuses a saved setup-only Pi 1.5.3 file", () =>
+  withDoctor(async (scene) => {
+    const pi = await setupPi(scene, { kind: "file", version: "1.5.3" });
+    const text = await saveSelection(pi.file, pi.harness);
+    const result = initCli(scene, {
+      arguments: ["--local", "--harness", pi.target],
+      environment: pi.environment,
+    });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /harness-unusable: unsupported-version/);
+    assert.equal(result.stdout, "");
+    assert.equal(await readFile(pi.file, "utf8"), text);
+    const answers = asked();
+    await chooseHarness({
+      environment: pi.environment,
+      current: pi.harness,
+      probe,
+      purpose: "local-worker",
+      question: answers.question,
+    });
+    assert.doesNotMatch(answers.prompts[0] ?? "", / pi /);
+  }));
+
+await test("CLV-387 native local setup keeps a saved Pi shell function without a call", () =>
+  withDoctor(async (scene) => {
+    const marker = join(scene.root, "pi-called");
+    const pi = await setupPi(scene, { kind: "shell", version: "1.5.3" });
+    await scene.program(
+      "receiver",
+      `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(marker)}, "called");`,
+    );
+    await saveSelection(pi.file, pi.harness);
+    const result = initCli(scene, {
+      arguments: ["--local", "--harness", pi.target],
+      environment: pi.environment,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(await savedHarness(pi.file), pi.harness);
+    await assert.rejects(readFile(marker), { code: "ENOENT" });
+  }));
 
 await test("#819 v1.9 the factory picker lists a fresh legacy Pi 1.5.3 file", () =>
   withDoctor(async (scene) => {
@@ -171,7 +189,7 @@ await test("#819 the local picker omits a saved setup-only Pi 1.5.3 outside PATH
     assert.doesNotMatch(answers.prompts[0] ?? "", /\d+\. pi /);
   }));
 
-await test("#819 v1.9 the factory picker Other choice accepts a Pi 1.5.3 path", () =>
+await test("CLV-387 the factory picker Other choice keeps a Pi path outside PATH as a custom agent", () =>
   withDoctor(async (scene) => {
     const program = await outsidePi(scene);
     const prompts: string[] = [];
@@ -188,9 +206,9 @@ await test("#819 v1.9 the factory picker Other choice accepts a Pi 1.5.3 path", 
     assert.equal(prompts.length, 2);
     assert.deepEqual(
       { name: selected.name, kind: selected.kind, path: selected.path },
-      { name: "pi", kind: "file", path: program },
+      { name: "agent-pi", kind: "file", path: program },
     );
-    assert.equal(selected.version, "1.5.3");
+    assert.equal(selected.version, null);
   }));
 
 await test("#819 v1.9 the terminal factory picker launches a saved setup-only Pi 1.5.3", () =>
@@ -231,7 +249,7 @@ await test("#819 v1.9 an explicit factory harness overrides a saved setup-only P
     assert.equal(result.status, 7, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), setupMessage);
     assert.deepEqual(await savedHarness(pi.file), {
-      name: "pi",
+      name: "agent-pi",
       kind: "file",
       path: other,
     });

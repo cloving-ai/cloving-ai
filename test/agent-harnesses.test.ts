@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { chmod, mkdir, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -91,32 +92,34 @@ await test("CLV-208 a nonzero exit or an unstartable executable fails its probe"
     assert.equal(missing.entries[0]?.reason, "not-found");
   }));
 
-await test("CLV-208 Other probes a literal name or path with the fallback version rule", () =>
+await test("CLV-387 Other finds a literal name or path without a version probe", () =>
   withHarnesses(async (scene) => {
-    const path = await scene.file("other; 'agent", 'printf "custom 1.2\\n"');
+    const path = await scene.file(
+      "other; 'agent",
+      '/usr/bin/touch "$HOME/other-ran"',
+    );
     for (const target of [path, "other; 'agent"])
       assert.deepEqual((await probeHarness(target, scene.options)).entries, [
         {
           name: "other; 'agent",
           kind: "file",
           path,
-          version: "custom 1.2",
+          version: null,
           working: true,
           reason: null,
         },
       ]);
-    for (const output of [
-      "ERROR 1.2",
-      "1.2 unavailable",
-      "1.2 Not Found",
-      "no version",
-    ]) {
-      await scene.file("other", `printf '%s\\n' '${output}'`);
-      assert.equal(
-        (await probeHarness("other", scene.options)).entries[0]?.reason,
-        "no-version",
-      );
-    }
+    assert.equal(existsSync(join(scene.directory, "other-ran")), false);
+    await chmod(path, 0o644);
+    assert.equal(
+      (await probeHarness(path, scene.options)).entries[0]?.reason,
+      "not-executable",
+    );
+    assert.equal(
+      (await probeHarness(join(scene.directory, "gone"), scene.options))
+        .entries[0]?.reason,
+      "not-found",
+    );
   }));
 
 await test("CLV-208 PATH chooses its first executable file and skips directories and nonexecutables", () =>

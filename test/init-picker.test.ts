@@ -61,12 +61,13 @@ await test("CLV-209 Other probes a custom harness name before selecting it", () 
     assert.match(questions[1] ?? "", /name or.*path/);
   }));
 
-await test("CLV-209 Other refuses an unusable path", () =>
+await test("CLV-387 Other refuses a path that is not executable", () =>
   withDoctor(async (scene) => {
     const file = await scene.program(
       "broken",
       'console.log("Error: unavailable")',
     );
+    await chmod(file, 0o644);
     const answers = ["3", file];
     await assert.rejects(
       chooseHarness({
@@ -76,16 +77,13 @@ await test("CLV-209 Other refuses an unusable path", () =>
         current: undefined,
         question: () => Promise.resolve(answers.shift() ?? ""),
       }),
-      /harness-unusable/,
+      /harness-unusable: not-executable/,
     );
   }));
 
 await test("G2 Other keeps the entered name on its refusal for the fix line", () =>
   withDoctor(async (scene) => {
-    const file = await scene.program(
-      "broken",
-      'console.log("Error: unavailable")',
-    );
+    const file = join(scene.root, "missing-agent");
     const answers = ["3", file];
     await assert.rejects(
       chooseHarness({
@@ -97,7 +95,7 @@ await test("G2 Other keeps the entered name on its refusal for the fix line", ()
       }),
       (error: unknown) =>
         error instanceof HarnessRefusal &&
-        error.message === "harness-unusable: no-version" &&
+        error.message === "harness-unusable: not-found" &&
         error.harness === file,
     );
   }));
@@ -165,7 +163,7 @@ await test("CLV-209 picker keeps a saved default whose name differs from its exe
   withDoctor(async (scene) => {
     const wrapper = await scene.program(
       "claude-wrapper",
-      'console.log("1.0.0")',
+      'console.log("2.1.1 (Claude Code)")',
     );
     const selected = await chooseHarness({
       purpose: "factory-setup",

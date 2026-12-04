@@ -136,7 +136,7 @@ await test("CLV-366 the harness guide separates Pi contract, CLI and provider ev
   assert.match(commandUsage["steer"] ?? "", /Pi.*RPC/);
 });
 
-await test("CLV-366 an explicit shell Pi diagnoses its own version beside a usable file", () =>
+await test("CLV-387 an explicit shell Pi is kept without a call beside a usable file", () =>
   withDoctor(async (scene) => {
     await scene.program(
       "pi",
@@ -144,14 +144,13 @@ await test("CLV-366 an explicit shell Pi diagnoses its own version beside a usab
     );
     await writeFile(
       join(scene.root, ".zshrc"),
-      'pi() { [[ "$#" = 1 && "$1" = --version ]] || return 91; echo 1.5.3; }\n',
+      'pi() { /usr/bin/touch "$HOME/pi-called"; echo 1.5.3; }\n',
     );
     const result = initCli(scene, {
       arguments: ["--local", "--harness", "shell:pi"],
       environment: { SHELL: "/bin/zsh" },
     });
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /unsupported-version/);
+    assert.equal(result.status, 0, result.stderr);
     const discovery = await probeHarness("pi", {
       env: { ...scene.environment, SHELL: "/bin/zsh" },
     });
@@ -159,8 +158,10 @@ await test("CLV-366 an explicit shell Pi diagnoses its own version beside a usab
       discovery.entries.find((entry) => entry.kind === "file")?.working,
       true,
     );
-    assert.equal(
-      discovery.entries.find((entry) => entry.kind === "shell")?.reason,
-      "unsupported-version",
-    );
+    const shell = discovery.entries.find((entry) => entry.kind === "shell");
+    assert.equal(shell?.reason, null);
+    assert.equal(shell.version, null);
+    await assert.rejects(readFile(join(scene.root, "pi-called")), {
+      code: "ENOENT",
+    });
   }));

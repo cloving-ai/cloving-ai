@@ -152,12 +152,31 @@ const initFixes: Readonly<Record<string, (fix: FixContext) => string>> = {
     `Name a coding agent on the search path (${agentNames}) or a file path: ${fix.init} --harness claude`,
   "harness-ambiguous": (fix) => ambiguousFix(fix),
   "harness-no-worker": (fix) =>
-    `Run init in a terminal and enter the one-shot command as a JSON list, or name a built-in agent: ${fix.program} init --local --harness claude`,
+    `Save the one-shot command as a JSON list: ${turnCommand(fix)}; or run init in a terminal, or name a native agent: ${fix.program} init --local --harness claude`,
   "harness-unusable": (fix) =>
     fix.detail === "bun-not-found"
       ? `Install bun: ${bunInstallLink} (omp needs bun 1.4.4 or newer), then rerun: ${fix.init} --harness ${shellArgument(fix.target)}`
-      : `${unusableStep(fix.detail, fix.target)}, or name another agent: ${fix.init} --harness <name or path>`,
+      : (customPathFix(fix) ??
+        `${unusableStep(fix.detail, fix.target)}, or name another agent: ${fix.init} --harness <name or path>`),
 };
+
+const supportedMeaning =
+  "Cloving checks the version only of a native agent (claude, codex, cursor-agent, gemini, grok, opencode, pi, omp or amp) on the search path or at its saved harness.path. It runs any other agent only in a turn, through its one-shot command in harness.turn";
+
+function turnCommand(fix: FixContext): string {
+  const name = fix.detail === "" ? "<name>" : fix.detail;
+  return `${fix.program} config set harness.name ${shellArgument(name)} && ${fix.program} config set harness.turn ${shellArgument(JSON.stringify([fix.target]))}`;
+}
+
+function customPathFix(fix: FixContext): string | undefined {
+  if (!fix.target.includes("/")) return undefined;
+  const turn = `${fix.program} config set harness.turn ${shellArgument(JSON.stringify([fix.target]))}`;
+  if (fix.detail === "not-found")
+    return `Create ${fix.target} or correct the path. ${supportedMeaning}: ${turn}`;
+  if (fix.detail === "not-executable")
+    return `Make the file executable: chmod +x ${shellArgument(fix.target)}. ${supportedMeaning}: ${turn}`;
+  return undefined;
+}
 
 const supportedVersions: Readonly<Record<string, string>> = {
   omp: "an omp 18 or 19 release",

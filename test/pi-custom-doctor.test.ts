@@ -14,7 +14,7 @@ import {
 
 const lines = [...versionLines, "pi version 1.5.3: error"];
 
-await test("#842 v1.9 doctor accepts a custom mypi harness whose program is pi 1.5.3", () =>
+await test("#842 doctor accepts a custom mypi harness whose program is pi without a run", () =>
   withDoctorWorkflow(async (scene) => {
     await scene.program("pi", piBody("1.5.3"));
     await saveSelection(
@@ -24,7 +24,10 @@ await test("#842 v1.9 doctor accepts a custom mypi harness whose program is pi 1
     const report = await scene.report();
     const selected = check(report, "default-harness");
     assert.equal(selected["required"], true);
-    assert.match(String(selected["detail"]), /^harness mypi; probe ok;/);
+    assert.equal(
+      selected["detail"],
+      "harness mypi; custom command pi -p {prompt}; not run by doctor",
+    );
     assert.equal(selected["result"], "ok");
     assert.equal(report.status, 0);
   }));
@@ -66,7 +69,7 @@ const customSelections = [
 ] as const;
 
 for (const selection of customSelections) {
-  await test(`#842 v1.9 doctor gives the 1.9.0 default-harness result for a custom mypi ${selection.case} that runs pi`, () =>
+  await test(`#842 doctor does not run pi for a custom mypi ${selection.case}`, () =>
     withDoctorWorkflow(async (scene) => {
       const program = await scene.program("pi", piBody("1.5.3"));
       await saveSelection(
@@ -78,13 +81,12 @@ for (const selection of customSelections) {
         const report = await scene.report(
           "environment" in selection ? selection.environment : {},
         );
-        const accepted = acceptedByVersion19(line);
         const selected = check(report, "default-harness");
-        assert.equal(selected["result"], accepted ? "ok" : "fail", line);
-        assert.equal(report.status, accepted ? 0 : 1, line);
+        assert.equal(selected["result"], "ok", line);
+        assert.equal(report.status, 0, line);
         assert.match(
           String(selected["detail"]),
-          accepted ? /^harness mypi; probe ok;/ : /; probe no-version;/,
+          /^harness mypi; custom command \S*pi -p \{prompt\}; not run by doctor$/,
           line,
         );
       }

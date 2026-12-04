@@ -147,6 +147,8 @@ await test("CLV-373 init keeps a custom pi turn with kind and path omitted", () 
   }));
 
 for (const selection of ["file", "shell"]) {
+  const version = selection === "file" ? "custom pi 9.8.7" : null;
+  const shown = selection === "file" ? '"custom pi 9\\.8\\.7"' : "null";
   await test(`CLV-373 the picker rediscovers the matching custom pi ${selection} default`, () =>
     withDoctor(async (scene) => {
       const legacy = await legacyPi(scene, selection);
@@ -160,7 +162,7 @@ for (const selection of ["file", "shell"]) {
       assert.equal(selected.name, "pi");
       assert.equal(selected.kind, legacy.harness.kind);
       assert.equal(selected.path, legacy.harness.path);
-      assert.equal(selected.version, "custom pi 9.8.7");
+      assert.equal(selected.version, version);
     }));
 
   await test(`CLV-373 setup facts discover custom pi ${selection} as a text worker`, () =>
@@ -180,7 +182,7 @@ for (const selection of ["file", "shell"]) {
       assert.match(result.stdout, /"worker": "one-shot pi"/);
       assert.match(
         result.stdout,
-        /"name": "pi",\s*"version": "custom pi 9\.8\.7",\s*"working": true/,
+        new RegExp(`"name": "pi",\\s*"version": ${shown},\\s*"working": true`),
       );
     }));
 
@@ -193,7 +195,7 @@ for (const selection of ["file", "shell"]) {
       );
       assert.match(
         String(discovery["detail"]),
-        /"name":"pi"[^}]*"version":"custom pi 9\.8\.7","working":true/,
+        new RegExp(`"name":"pi"[^}]*"version":${shown},"working":true`),
       );
     }));
 }

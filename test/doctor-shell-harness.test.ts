@@ -31,12 +31,12 @@ function recordingProbe(calls: ProbeOptions[]): ProbeRunner {
 }
 
 for (const shell of ["/bin/bash", "/bin/zsh"]) {
-  await test(`CLV-207 default-harness probes saved ${shell} aliases and functions as worker turns run them`, () =>
+  await test(`CLV-387 default-harness finds saved ${shell} aliases and functions without a call`, () =>
     withDoctor(async (scene) => {
       const claude = join(scene.root, "bin", "claude");
       const startup = `
-alias claude_alias='${claude}'
-claude_function() { '${claude}' "$@"; }
+alias claude_alias='/usr/bin/touch "$HOME/alias-ran"'
+claude_function() { /usr/bin/touch "$HOME/function-ran"; }
 alias claude_broken='${join(scene.root, "missing", "claude")}'
 `;
       await writeFile(join(scene.root, ".bash_profile"), startup);
@@ -44,7 +44,8 @@ alias claude_broken='${join(scene.root, "missing", "claude")}'
       for (const [path, result] of [
         ["claude_alias", "ok"],
         ["claude_function", "ok"],
-        ["claude_broken", "fail"],
+        ["claude_broken", "ok"],
+        ["claude_missing", "fail"],
       ] as const) {
         await savedHarness(scene, { kind: "shell", path });
         const selected = check(
@@ -57,10 +58,12 @@ alias claude_broken='${join(scene.root, "missing", "claude")}'
           `${path}: ${String(selected["detail"])}`,
         );
       }
+      for (const marker of ["alias-ran", "function-ran"])
+        assert.equal(existsSync(join(scene.root, marker)), false, claude);
     }));
 }
 
-await test("CLV-207 default-harness probes a saved shell harness from the repository folder", () =>
+await test("CLV-387 default-harness checks a saved shell harness from a temporary folder", () =>
   withFiles({ "README.md": "A project.\n" }, async (directory) => {
     const calls: ProbeOptions[] = [];
     await harnessObservations(
@@ -74,7 +77,9 @@ await test("CLV-207 default-harness probes a saved shell harness from the reposi
       },
     );
     const probe = calls.find((call) => call.arguments.includes("claude_alias"));
-    assert.equal(probe?.directory, directory);
+    assert.notEqual(probe?.directory, undefined);
+    assert.notEqual(probe?.directory, directory);
+    assert.equal(existsSync(probe?.directory ?? ""), false);
   }));
 
 async function shellSigning(
