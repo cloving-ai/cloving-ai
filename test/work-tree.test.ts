@@ -100,7 +100,17 @@ await test("CLV-391 the work tree check removes the folder of an interrupted che
     await mkdir(join(place.state, "worktrees"), { recursive: true });
     const before = snapshot(place);
     const stale = join(place.state, "work-tree-check-999999999-left");
-    await mkdir(join(stale, "tree"), { recursive: true });
+    execFileSync("git", [
+      "-C",
+      place.repository,
+      "worktree",
+      "add",
+      "--quiet",
+      "--detach",
+      "--no-checkout",
+      join(stale, "tree"),
+    ]);
+    assert.notDeepEqual(snapshot(place), before);
     assert.deepEqual(await check(place), { kind: "ready" });
     assert.deepEqual(snapshot(place), before);
   }));

@@ -170,7 +170,7 @@ async function repositoryObservations(
   const required = requiredDoctorCodes(
     workflowContext.workflows,
     environment["CLOVING_QUEUES"],
-  );
+  ).concat(observations["work-tree"].result === "skip" ? [] : ["work-tree"]);
   const { prerequisite, workflows } = workflowContext;
   const sources = "sources" in configured ? configured.sources : {};
   const dependent = await configuredObservations(

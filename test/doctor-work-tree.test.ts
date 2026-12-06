@@ -32,7 +32,7 @@ await test("CLV-391 doctor reports that git can make a work tree in a normal rep
     committed(scene.repository);
     const ready = check(await scene.report(), "work-tree");
     assert.equal(ready["result"], "ok");
-    assert.equal(ready["required"], false);
+    assert.equal(ready["required"], true);
   }));
 
 await test("CLV-391 doctor skips the work tree check with a first commit fix in a repository with no commit", () =>
@@ -72,6 +72,7 @@ await test("CLV-391 doctor skips the work tree check with a runtime fix when the
       "work-tree",
     );
     assert.equal(skipped["result"], "skip");
+    assert.equal(skipped["required"], false);
     assert.equal(skipped["detail"], "Runtime prerequisite unavailable");
     assert.equal(
       skipped["fix"],
@@ -87,6 +88,7 @@ await test("CLV-391 doctor fails the work tree check with the git reason and the
     try {
       const refused = check(await scene.report(), "work-tree");
       assert.equal(refused["result"], "fail");
+      assert.equal(refused["required"], true);
       assert.match(String(refused["detail"]), /^(fatal|error): .+/);
       assert.equal(refused["fix"], workTreeFix(folder));
       const text = spawnSync(
@@ -94,10 +96,14 @@ await test("CLV-391 doctor fails the work tree check with the git reason and the
         [resolve("src/cli.ts"), "doctor"],
         { cwd: scene.repository, env: scene.environment, encoding: "utf8" },
       );
+      assert.equal(text.status, 1, text.stdout);
       const line = text.stdout
         .split("\n")
         .find((item) => item.startsWith("fail  work-tree"));
-      assert.ok(line?.endsWith(`. ${workTreeFix(folder)}`), text.stdout);
+      assert.ok(
+        line?.endsWith(`. ${workTreeFix(folder)} (required)`),
+        text.stdout,
+      );
     } finally {
       await chmod(folder, 0o755);
     }
