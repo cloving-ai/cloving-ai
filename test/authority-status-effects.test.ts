@@ -312,3 +312,17 @@ await test("CLV-391 a failed run keeps its plain reason when a later effect foll
     detail: "A worker reported this reason.",
   });
 });
+
+await test("CLV-391 a failed run keeps git's error in its reason when a completed label effect follows the failed work tree effect", () => {
+  const view = runView(
+    input({
+      status: "failed",
+      observed: { condition: "failed", reason: "world-run-failed" },
+      effects: [treeEffect(), effect({ status: "completed" })],
+    }),
+  );
+  assert.deepEqual(view.reason, {
+    code: "world-run-failed",
+    detail: `The SDK run of this run failed in the World. work-tree-not-available: ${treeDetail}`,
+  });
+});

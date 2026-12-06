@@ -118,7 +118,7 @@ await test("CLV-391 doctor outside a git repository skips the work tree check wi
     );
   }));
 
-await test("CLV-391 doctor shows one period between a git reason that ends with a period and the work tree fix line", () =>
+await test("CLV-391 doctor removes the final period from the git reason of the work tree check", () =>
   withDoctorWorkflow(async (scene) => {
     committed(scene.repository);
     const report = await doctorReport({
