@@ -5,7 +5,7 @@ import { chmod, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { doctorReport } from "../src/cli/doctor.ts";
-import { workTreeFix } from "../src/cli/work-tree-check.ts";
+import { workTreeAddFix, workTreeFix } from "../src/cli/work-tree-check.ts";
 import { failingAdd } from "./work-tree-fixture.ts";
 import { check, withDoctorWorkflow } from "./doctor-fixture.ts";
 
@@ -138,4 +138,5 @@ await test("CLV-391 doctor removes the final period from the git reason of the w
       refused.detail,
       "fatal: Unable to create 'index.lock': File exists",
     );
+    assert.equal(refused.fix, workTreeAddFix);
   }));

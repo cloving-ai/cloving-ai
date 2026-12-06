@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { chmod, mkdir } from "node:fs/promises";
+import { chmod, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { ProbeRunner } from "../src/cli/probe-command.ts";
-import { workTreeFix, workTreeRefusal } from "../src/cli/work-tree-check.ts";
+import {
+  workTreeAddFix,
+  workTreeFix,
+  workTreeRefusal,
+} from "../src/cli/work-tree-check.ts";
 import {
   check,
   failingAdd,
@@ -91,8 +95,47 @@ await test("CLV-391 the cloving run refusal puts one period between a git reason
     );
     assert.deepEqual(refusal, {
       code: "work-tree-not-available",
-      detail: `fatal: Unable to create 'index.lock': File exists. ${workTreeFix(join(place.repository, ".git"))}`,
+      detail: `fatal: Unable to create 'index.lock': File exists. ${workTreeAddFix}`,
     });
+  }));
+
+await test("CLV-391 the work tree check keeps another work tree whose folder is gone", () =>
+  withRepository(async (place) => {
+    const other = join(place.root, "other");
+    execFileSync("git", [
+      "-C",
+      place.repository,
+      "worktree",
+      "add",
+      "--quiet",
+      "--detach",
+      other,
+    ]);
+    await rm(other, { recursive: true, force: true });
+    const before = snapshot(place);
+    assert.match(before.trees, /prunable/);
+    assert.deepEqual(await check(place), { kind: "ready" });
+    assert.deepEqual(snapshot(place), before);
+  }));
+
+await test("CLV-391 the work tree check prunes only when git cannot remove its own work tree", () =>
+  withRepository(async (place) => {
+    const calls: string[] = [];
+    const stuck: ProbeRunner = async (executable, options) => {
+      calls.push(options.arguments.join(" "));
+      return options.arguments.includes("remove")
+        ? {
+            exitCode: 128,
+            stdout: "",
+            stderr: "fatal: busy",
+            reason: "exit-128",
+          }
+        : probe(executable, options);
+    };
+    const before = snapshot(place);
+    assert.deepEqual(await check(place, stuck), { kind: "ready" });
+    assert.ok(calls.some((call) => call.endsWith("worktree prune")));
+    assert.deepEqual(snapshot(place), before);
   }));
 
 await test("CLV-391 the work tree check removes the folder of an interrupted check", () =>

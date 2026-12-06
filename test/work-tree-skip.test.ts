@@ -7,6 +7,7 @@ import type { ProbeRunner } from "../src/cli/probe-command.ts";
 import {
   gitErrorLine,
   gitFolderPath,
+  workTreeAddFix,
   workTreeFix,
   workTreeRefusal,
 } from "../src/cli/work-tree-check.ts";
@@ -80,7 +81,9 @@ await test("CLV-391 the work tree check gives the git error, not the first commi
 
 await test("CLV-391 the work tree fix line resolves a relative .git folder from the repository, also with git older than 2.31 that prints --path-format back", () =>
   withRepository(async (place) => {
-    const refused = failingAdd("fatal: could not lock config file");
+    const refused = failingAdd(
+      "fatal: could not lock config file: Permission denied",
+    );
     const older: ProbeRunner = async (executable, options) =>
       options.arguments.includes("--git-common-dir")
         ? {
@@ -140,7 +143,7 @@ await test("CLV-391 the work tree check gives the git reason when git fails with
     assert.deepEqual(await check(place, silent), {
       kind: "refused",
       reason: "exit-128",
-      fix: workTreeFix(join(place.repository, ".git")),
+      fix: workTreeAddFix,
     });
   }));
 
@@ -158,7 +161,9 @@ await test("CLV-391 the work tree check skips a repository with no commit also w
 
 await test("CLV-391 the work tree fix line names the .git folder of the repository when git cannot find its .git folder", () =>
   withRepository(async (place) => {
-    const refused = failingAdd("fatal: could not lock config file");
+    const refused = failingAdd(
+      "fatal: could not lock config file: Permission denied",
+    );
     const lost: ProbeRunner = async (executable, options) =>
       options.arguments.includes("--git-common-dir")
         ? {

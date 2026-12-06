@@ -3,6 +3,7 @@ import { claimReleased } from "./tree-claims.ts";
 import {
   gitErrorLine,
   gitFolderPath,
+  permissionFailure,
   workTreeFix,
 } from "../cli/work-tree-check.ts";
 import { execFile, spawn } from "node:child_process";
@@ -269,9 +270,6 @@ export function treeFailure(error: unknown): string {
     ? reason
     : "work-tree-not-available";
 }
-
-const permissionFailure =
-  /permission denied|read-only file system|operation not permitted/i;
 
 export async function treeFailureText(
   repository: string,

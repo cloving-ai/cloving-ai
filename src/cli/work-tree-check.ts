@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm, rmdir } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import type { ProbeOutput, ProbeRunner } from "./probe-command.ts";
@@ -25,6 +26,12 @@ const firstCommitFix =
 
 const headFailureFix =
   "Fix the git error so that `git rev-parse HEAD` works in this repository, then run `cloving doctor`.";
+
+export const permissionFailure =
+  /permission denied|read-only file system|operation not permitted/i;
+
+export const workTreeAddFix =
+  "Fix the git error so that `git worktree add` works in this repository, then run `cloving doctor`.";
 
 function stateFolderFix(state: string): string {
   return `Allow writes to the Cloving state folder \`${state}\`, then run \`cloving doctor\`.`;
@@ -89,10 +96,26 @@ function abandoned(name: string): boolean {
   return !processAlive(identifier);
 }
 
-async function sweep(state: string): Promise<void> {
+async function removeCheckFolder(
+  git: ReturnType<typeof gitCall>,
+  folder: string,
+): Promise<void> {
+  const tree = join(folder, "tree");
+  const removal = existsSync(tree)
+    ? await git(["worktree", "remove", "--force", tree])
+    : undefined;
+  await rm(folder, { recursive: true, force: true });
+  if (removal !== undefined && removal.reason !== null)
+    await git(["worktree", "prune"]);
+}
+
+async function sweep(
+  git: ReturnType<typeof gitCall>,
+  state: string,
+): Promise<void> {
   const names = await readdir(state);
   for (const name of names.filter(abandoned))
-    await rm(join(state, name), { recursive: true, force: true });
+    await removeCheckFolder(git, join(state, name));
 }
 
 async function removeCreated(
@@ -123,18 +146,19 @@ async function attempted(
       tree,
     ]);
     if (added.reason === null) return { kind: "ready" };
+    const reason = gitErrorLine({
+      stderr: added.stderr ?? "",
+      message: added.reason,
+    }).replace(/\.$/, "");
+    if (!permissionFailure.test(reason))
+      return { kind: "refused", reason, fix: workTreeAddFix };
     return {
       kind: "refused",
-      reason: gitErrorLine({
-        stderr: added.stderr ?? "",
-        message: added.reason,
-      }).replace(/\.$/, ""),
+      reason,
       fix: workTreeFix(await gitFolder(request)),
     };
   } finally {
-    await git(["worktree", "remove", "--force", tree]);
-    await rm(folder, { recursive: true, force: true });
-    await git(["worktree", "prune"]);
+    await removeCheckFolder(git, folder);
   }
 }
 
@@ -165,7 +189,7 @@ export async function checkWorkTree(
       fix: stateFolderFix(request.state),
     };
   try {
-    await sweep(request.state);
+    await sweep(git, request.state);
     const folder = await mkdtemp(
       join(request.state, `${folderPrefix}${String(process.pid)}-`),
     );
