@@ -128,7 +128,7 @@ async function attempted(
       reason: gitErrorLine({
         stderr: added.stderr ?? "",
         message: added.reason,
-      }),
+      }).replace(/\.$/, ""),
       fix: workTreeFix(await gitFolder(request)),
     };
   } finally {

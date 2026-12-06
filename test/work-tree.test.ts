@@ -5,7 +5,7 @@ import { chmod, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { ProbeRunner } from "../src/cli/probe-command.ts";
-import { workTreeFix } from "../src/cli/work-tree-check.ts";
+import { workTreeFix, workTreeRefusal } from "../src/cli/work-tree-check.ts";
 import {
   check,
   failingAdd,
@@ -77,6 +77,22 @@ await test("CLV-391 the work tree fix line names the .git folder and the doctor 
     "Git cannot write to this repository's .git folder, so Cloving cannot make a work tree. Allow writes to `.git` for this session (the folder `/work/project/.git`), or run Cloving from a terminal that can write there, then run `cloving doctor`.",
   );
 });
+
+await test("CLV-391 the cloving run refusal puts one period between a git reason that ends with a period and the fix line", () =>
+  withRepository(async (place) => {
+    const refusal = await workTreeRefusal(
+      {
+        repository: place.repository,
+        probe: failingAdd("fatal: Unable to create 'index.lock': File exists."),
+        environment: process.env,
+      },
+      { state: place.state },
+    );
+    assert.deepEqual(refusal, {
+      code: "work-tree-not-available",
+      detail: `fatal: Unable to create 'index.lock': File exists. ${workTreeFix(join(place.repository, ".git"))}`,
+    });
+  }));
 
 await test("CLV-391 the work tree check removes the folder of an interrupted check", () =>
   withRepository(async (place) => {

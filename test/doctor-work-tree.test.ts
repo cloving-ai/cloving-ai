@@ -4,7 +4,9 @@ import { realpathSync } from "node:fs";
 import { chmod, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
+import { doctorReport } from "../src/cli/doctor.ts";
 import { workTreeFix } from "../src/cli/work-tree-check.ts";
+import { failingAdd } from "./work-tree-fixture.ts";
 import { check, withDoctorWorkflow } from "./doctor-fixture.ts";
 
 function committed(repository: string): void {
@@ -99,4 +101,35 @@ await test("CLV-391 doctor fails the work tree check with the git reason and the
     } finally {
       await chmod(folder, 0o755);
     }
+  }));
+
+await test("CLV-391 doctor outside a git repository skips the work tree check with a git-repository fix", () =>
+  withDoctorWorkflow(async (scene) => {
+    const report = await doctorReport({
+      repository: undefined,
+      environment: scene.environment,
+      probe: failingAdd("fatal: denied"),
+    });
+    const skipped = report.checks.find((item) => item.code === "work-tree");
+    assert.equal(skipped?.result, "skip");
+    assert.equal(
+      skipped.fix,
+      "Fix the `git-repository` check first, then run `cloving doctor`.",
+    );
+  }));
+
+await test("CLV-391 doctor shows one period between a git reason that ends with a period and the work tree fix line", () =>
+  withDoctorWorkflow(async (scene) => {
+    committed(scene.repository);
+    const report = await doctorReport({
+      repository: scene.repository,
+      environment: scene.environment,
+      probe: failingAdd("fatal: Unable to create 'index.lock': File exists."),
+    });
+    const refused = report.checks.find((item) => item.code === "work-tree");
+    assert.equal(refused?.result, "fail");
+    assert.equal(
+      refused.detail,
+      "fatal: Unable to create 'index.lock': File exists",
+    );
   }));

@@ -57,7 +57,7 @@ export function doctorFixes(
   return {
     "git-repository": "Change to the repository, or run: git init",
     "work-tree":
-      "Git cannot write to this repository's .git folder, so Cloving cannot make a work tree. Allow writes to `.git` for this session, or run Cloving from a terminal that can write there, then run `cloving doctor`.",
+      "Fix the `git-repository` check first, then run `cloving doctor`.",
     "node-version": nodeVersionFix,
     harnesses: "Install a harness: npm install -g @anthropic-ai/claude-code",
     "default-harness": `Install a harness: npm install -g @anthropic-ai/claude-code; select it: CLOVING_WORKER=claude ${client} doctor; clear command overrides: unset CLOVING_CLAUDE_COMMAND CLOVING_CODEX_COMMAND; edit private harness.command if configured; for another harness: ${client} config set harness.turn '[...]'`,
