@@ -188,6 +188,14 @@ await test("CLV-391 the work tree check keeps folders in the state folder that d
     assert.deepEqual((await readdir(place.state)).sort(), kept);
   }));
 
+await test("CLV-391 the work tree check keeps the folder of a check whose process is alive, also when it may not signal that process", () =>
+  withRepository(async (place) => {
+    const kept = "work-tree-check-1-other";
+    await mkdir(join(place.state, kept), { recursive: true });
+    assert.equal((await check(place)).kind, "ready");
+    assert.deepEqual(await readdir(place.state), [kept]);
+  }));
+
 await test("CLV-391 the work tree check keeps a new state folder when another file arrives in it during the check", () =>
   withRepository(async (place) => {
     const crowded: ProbeRunner = async (executable, options) => {

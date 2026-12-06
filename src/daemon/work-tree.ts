@@ -272,17 +272,21 @@ function treeFailure(error: unknown): string {
     : "work-tree-not-available";
 }
 
+function gitStandardError(error: unknown): string | undefined {
+  if (!(error instanceof Error) || !("stderr" in error)) return undefined;
+  return typeof error.stderr === "string" ? error.stderr : undefined;
+}
+
 export async function treeFailureText(
   repository: string,
   error: unknown,
 ): Promise<string> {
-  const stderr: unknown = Reflect.get(Object(error), "stderr");
-  const fromGit = typeof stderr === "string";
+  const stderr = gitStandardError(error);
   const line = gitErrorLine({
-    stderr: fromGit ? stderr : "",
+    stderr: stderr ?? "",
     message: error instanceof Error ? error.message : "",
   });
-  if (!fromGit || !permissionFailure.test(line)) return line;
+  if (stderr === undefined || !permissionFailure.test(line)) return line;
   const common = await git({
     directory: repository,
     parts: ["rev-parse", "--git-common-dir"],

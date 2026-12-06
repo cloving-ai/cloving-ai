@@ -86,7 +86,7 @@ function processAlive(identifier: number): boolean {
     process.kill(identifier, 0);
     return true;
   } catch (error) {
-    return Reflect.get(Object(error), "code") === "EPERM";
+    return error instanceof Error && "code" in error && error.code === "EPERM";
   }
 }
 
@@ -97,13 +97,23 @@ function abandoned(name: string): boolean {
   return identifier === process.pid || !processAlive(identifier);
 }
 
+async function listed(
+  git: ReturnType<typeof gitCall>,
+  tree: string,
+): Promise<boolean> {
+  const trees = await git(["worktree", "list", "--porcelain"]);
+  if (trees.reason !== null) return true;
+  return trees.stdout.split("\n").includes(`worktree ${tree}`);
+}
+
 async function removeCheckFolder(
   git: ReturnType<typeof gitCall>,
   folder: string,
 ): Promise<void> {
   const tree = join(await realpath(folder), "tree");
-  await rm(folder, { recursive: true, force: true });
   await git(["worktree", "remove", "--force", "--force", tree]);
+  if (await listed(git, tree)) return;
+  await rm(folder, { recursive: true, force: true });
 }
 
 async function sweep(

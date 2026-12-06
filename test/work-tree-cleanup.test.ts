@@ -40,6 +40,55 @@ await test("CLV-391 the work tree check keeps another work tree whose folder is 
     assert.ok(snapshot(place).trees.includes(`worktree ${other}\n`));
   }));
 
+await test("CLV-391 the work tree check keeps its folder when it stops before git removes its work tree, so the next check removes it", () =>
+  withRepository(async (place) => {
+    await mkdir(join(place.state, "worktrees"), { recursive: true });
+    const before = snapshot(place);
+    const stopped: ProbeRunner = async (executable, options) =>
+      options.arguments.includes("remove")
+        ? Promise.reject(new Error("stopped"))
+        : probe(executable, options);
+    await assert.rejects(check(place, stopped), /stopped/);
+    assert.deepEqual(await check(place), { kind: "ready" });
+    assert.deepEqual(snapshot(place), before);
+  }));
+
+await test("CLV-391 the work tree check keeps its folder when git cannot remove its work tree, so the next check removes it", () =>
+  withRepository(async (place) => {
+    await mkdir(join(place.state, "worktrees"), { recursive: true });
+    const before = snapshot(place);
+    const stuck: ProbeRunner = async (executable, options) =>
+      options.arguments.includes("remove")
+        ? {
+            exitCode: 128,
+            stdout: "",
+            stderr: "fatal: busy",
+            reason: "exit-128",
+          }
+        : probe(executable, options);
+    assert.deepEqual(await check(place, stuck), { kind: "ready" });
+    assert.deepEqual(await check(place), { kind: "ready" });
+    assert.deepEqual(snapshot(place), before);
+  }));
+
+await test("CLV-391 the work tree check keeps its folder when git cannot remove or list its work tree, so the next check removes it", () =>
+  withRepository(async (place) => {
+    await mkdir(join(place.state, "worktrees"), { recursive: true });
+    const before = snapshot(place);
+    const stuck: ProbeRunner = async (executable, options) =>
+      options.arguments.includes("remove") || options.arguments.includes("list")
+        ? {
+            exitCode: 128,
+            stdout: "",
+            stderr: "fatal: busy",
+            reason: "exit-128",
+          }
+        : probe(executable, options);
+    assert.deepEqual(await check(place, stuck), { kind: "ready" });
+    assert.deepEqual(await check(place), { kind: "ready" });
+    assert.deepEqual(snapshot(place), before);
+  }));
+
 await test("CLV-391 the work tree check removes a locked work tree of an interrupted check", () =>
   withRepository(async (place) => {
     await mkdir(join(place.state, "worktrees"), { recursive: true });
