@@ -147,6 +147,10 @@ await test("CLV-391 the work tree check skips, and does not throw, when it canno
     try {
       const result = await check(place);
       assert.equal(result.kind, "skipped");
+      assert.equal(
+        Reflect.get(result, "fix"),
+        `Allow writes to the Cloving state folder \`${place.state}\`, then run \`cloving doctor\`.`,
+      );
     } finally {
       await chmod(place.state, 0o755);
     }
@@ -176,6 +180,7 @@ await test("CLV-391 the work tree check skips a repository with no commit", () =
       assert.deepEqual(await check(place), {
         kind: "skipped",
         reason: "The repository has no commit",
+        fix: "Make a first commit in this repository, for example `git commit --allow-empty -m Start`, then run `cloving doctor`.",
       });
       assert.deepEqual(snapshot(place), before);
     },

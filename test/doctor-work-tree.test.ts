@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { realpathSync } from "node:fs";
+import { chmod, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { test } from "node:test";
+import { workTreeFix } from "../src/cli/work-tree-check.ts";
+import { check, withDoctorWorkflow } from "./doctor-fixture.ts";
+
+function committed(repository: string): void {
+  execFileSync("git", [
+    "-C",
+    repository,
+    "-c",
+    "user.name=Cloving Test",
+    "-c",
+    "user.email=test@cloving.invalid",
+    "-c",
+    "commit.gpgsign=false",
+    "commit",
+    "--quiet",
+    "--allow-empty",
+    "-m",
+    "Start",
+  ]);
+}
+
+await test("CLV-391 doctor reports that git can make a work tree in a normal repository", () =>
+  withDoctorWorkflow(async (scene) => {
+    committed(scene.repository);
+    const ready = check(await scene.report(), "work-tree");
+    assert.equal(ready["result"], "ok");
+    assert.equal(ready["required"], false);
+  }));
+
+await test("CLV-391 doctor skips the work tree check with a first commit fix in a repository with no commit", () =>
+  withDoctorWorkflow(async (scene) => {
+    const firstCommit =
+      "Make a first commit in this repository, for example `git commit --allow-empty -m Start`, then run `cloving doctor`.";
+    const skipped = check(await scene.report(), "work-tree");
+    assert.equal(skipped["result"], "skip");
+    assert.equal(skipped["detail"], "The repository has no commit");
+    assert.equal(skipped["fix"], firstCommit);
+    assert.equal(skipped["required"], false);
+    const text = spawnSync(
+      process.execPath,
+      [resolve("src/cli.ts"), "doctor"],
+      {
+        cwd: scene.repository,
+        env: scene.environment,
+        encoding: "utf8",
+      },
+    );
+    const line = text.stdout
+      .split("\n")
+      .find((item) => item.startsWith("skip  work-tree"));
+    assert.equal(
+      line,
+      `skip  work-tree  The repository has no commit. ${firstCommit}`,
+    );
+  }));
+
+await test("CLV-391 doctor skips the work tree check with a runtime fix when the runtime-directory check fails", () =>
+  withDoctorWorkflow(async (scene) => {
+    committed(scene.repository);
+    const file = join(scene.root, "file-runtime");
+    await writeFile(file, "");
+    const skipped = check(
+      await scene.report({ CLOVING_RUNTIME_DIR: file }),
+      "work-tree",
+    );
+    assert.equal(skipped["result"], "skip");
+    assert.equal(skipped["detail"], "Runtime prerequisite unavailable");
+    assert.equal(
+      skipped["fix"],
+      "Fix the `runtime-directory` check first, then run `cloving doctor`.",
+    );
+  }));
+
+await test("CLV-391 doctor fails the work tree check with the git reason and the fix line when .git is not writable", () =>
+  withDoctorWorkflow(async (scene) => {
+    committed(scene.repository);
+    const folder = realpathSync(join(scene.repository, ".git"));
+    await chmod(folder, 0o555);
+    try {
+      const refused = check(await scene.report(), "work-tree");
+      assert.equal(refused["result"], "fail");
+      assert.match(String(refused["detail"]), /^(fatal|error): .+/);
+      assert.equal(refused["fix"], workTreeFix(folder));
+      const text = spawnSync(
+        process.execPath,
+        [resolve("src/cli.ts"), "doctor"],
+        { cwd: scene.repository, env: scene.environment, encoding: "utf8" },
+      );
+      const line = text.stdout
+        .split("\n")
+        .find((item) => item.startsWith("fail  work-tree"));
+      assert.ok(line?.endsWith(`. ${workTreeFix(folder)}`), text.stdout);
+    } finally {
+      await chmod(folder, 0o755);
+    }
+  }));

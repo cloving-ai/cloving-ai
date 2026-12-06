@@ -321,7 +321,11 @@ async function workTreeObservation(
   location: Awaited<ReturnType<typeof runtimeObservation>>,
 ): Promise<DoctorObservation & { readonly fix?: string }> {
   if (location.runtime === undefined || location.observation.result !== "ok")
-    return { result: "skip", detail: "Runtime prerequisite unavailable" };
+    return {
+      result: "skip",
+      detail: "Runtime prerequisite unavailable",
+      fix: "Fix the `runtime-directory` check first, then run `cloving doctor`.",
+    };
   const checked = await checkWorkTree({
     ...context,
     state: dirname(location.runtime),
@@ -329,7 +333,7 @@ async function workTreeObservation(
   if (checked.kind === "ready")
     return { result: "ok", detail: "Git can make a work tree" };
   if (checked.kind === "skipped")
-    return { result: "skip", detail: checked.reason };
+    return { result: "skip", detail: checked.reason, fix: checked.fix };
   return { result: "fail", detail: checked.reason, fix: checked.fix };
 }
 

@@ -18,7 +18,14 @@ interface WorkTreeCheckRequest extends WorkTreeSource {
 export type WorkTreeCheck =
   | { readonly kind: "ready" }
   | { readonly kind: "refused"; readonly reason: string; readonly fix: string }
-  | { readonly kind: "skipped"; readonly reason: string };
+  | { readonly kind: "skipped"; readonly reason: string; readonly fix: string };
+
+const firstCommitFix =
+  "Make a first commit in this repository, for example `git commit --allow-empty -m Start`, then run `cloving doctor`.";
+
+function stateFolderFix(state: string): string {
+  return `Allow writes to the Cloving state folder \`${state}\`, then run \`cloving doctor\`.`;
+}
 
 export function workTreeFix(gitFolder: string): string {
   return `Git cannot write to this repository's .git folder, so Cloving cannot make a work tree. Allow writes to \`.git\` for this session (the folder \`${gitFolder}\`), or run Cloving from a terminal that can write there, then run \`cloving doctor\`.`;
@@ -130,12 +137,20 @@ export async function checkWorkTree(
   const git = gitCall(request);
   const head = await git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
   if (head.reason !== null)
-    return { kind: "skipped", reason: "The repository has no commit" };
+    return {
+      kind: "skipped",
+      reason: "The repository has no commit",
+      fix: firstCommitFix,
+    };
   const created = await mkdir(request.state, { recursive: true }).catch(
     (error: unknown) => (error instanceof Error ? error : new Error("mkdir")),
   );
   if (created instanceof Error)
-    return { kind: "skipped", reason: created.message };
+    return {
+      kind: "skipped",
+      reason: created.message,
+      fix: stateFolderFix(request.state),
+    };
   try {
     await sweep(request.state);
     await git(["worktree", "prune"]);
@@ -147,6 +162,7 @@ export async function checkWorkTree(
     return {
       kind: "skipped",
       reason: String(Reflect.get(Object(error), "message")),
+      fix: stateFolderFix(request.state),
     };
   } finally {
     await removeCreated(request.state, created);
