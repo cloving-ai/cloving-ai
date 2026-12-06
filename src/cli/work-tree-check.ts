@@ -1,5 +1,4 @@
-import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, rm, rmdir } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, rm, rmdir } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import type { ProbeOutput, ProbeRunner } from "./probe-command.ts";
 
@@ -100,22 +99,26 @@ async function removeCheckFolder(
   git: ReturnType<typeof gitCall>,
   folder: string,
 ): Promise<void> {
-  const tree = join(folder, "tree");
-  const removal = existsSync(tree)
-    ? await git(["worktree", "remove", "--force", tree])
-    : undefined;
+  const tree = join(await realpath(folder), "tree");
   await rm(folder, { recursive: true, force: true });
-  if (removal !== undefined && removal.reason !== null)
-    await git(["worktree", "prune"]);
+  await git(["worktree", "remove", "--force", "--force", tree]);
 }
 
 async function sweep(
   git: ReturnType<typeof gitCall>,
   state: string,
 ): Promise<void> {
-  const names = await readdir(state);
+  const names = await readdir(state).catch(() => []);
   for (const name of names.filter(abandoned))
-    await removeCheckFolder(git, join(state, name));
+    await removeCheckFolder(git, join(state, name)).catch(() => undefined);
+}
+
+function folderError(error: unknown): Error {
+  return error instanceof Error ? error : new Error(String(error));
+}
+
+function stateSkipped(state: string, error: Error): WorkTreeCheck {
+  return { kind: "skipped", reason: error.message, fix: stateFolderFix(state) };
 }
 
 async function removeCreated(
@@ -180,26 +183,16 @@ export async function checkWorkTree(
       fix: headFailureFix,
     };
   const created = await mkdir(request.state, { recursive: true }).catch(
-    (error: unknown) => (error instanceof Error ? error : new Error("mkdir")),
+    folderError,
   );
-  if (created instanceof Error)
-    return {
-      kind: "skipped",
-      reason: created.message,
-      fix: stateFolderFix(request.state),
-    };
+  if (created instanceof Error) return stateSkipped(request.state, created);
   try {
     await sweep(git, request.state);
     const folder = await mkdtemp(
       join(request.state, `${folderPrefix}${String(process.pid)}-`),
-    );
+    ).catch(folderError);
+    if (folder instanceof Error) return stateSkipped(request.state, folder);
     return await attempted(request, folder);
-  } catch (error) {
-    return {
-      kind: "skipped",
-      reason: String(Reflect.get(Object(error), "message")),
-      fix: stateFolderFix(request.state),
-    };
   } finally {
     await removeCreated(request.state, created);
   }

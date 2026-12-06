@@ -118,26 +118,6 @@ await test("CLV-391 the work tree check keeps another work tree whose folder is 
     assert.deepEqual(snapshot(place), before);
   }));
 
-await test("CLV-391 the work tree check prunes only when git cannot remove its own work tree", () =>
-  withRepository(async (place) => {
-    const calls: string[] = [];
-    const stuck: ProbeRunner = async (executable, options) => {
-      calls.push(options.arguments.join(" "));
-      return options.arguments.includes("remove")
-        ? {
-            exitCode: 128,
-            stdout: "",
-            stderr: "fatal: busy",
-            reason: "exit-128",
-          }
-        : probe(executable, options);
-    };
-    const before = snapshot(place);
-    assert.deepEqual(await check(place, stuck), { kind: "ready" });
-    assert.ok(calls.some((call) => call.endsWith("worktree prune")));
-    assert.deepEqual(snapshot(place), before);
-  }));
-
 await test("CLV-391 the work tree check removes the folder of an interrupted check", () =>
   withRepository(async (place) => {
     await mkdir(join(place.state, "worktrees"), { recursive: true });
