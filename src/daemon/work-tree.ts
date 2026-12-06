@@ -261,7 +261,7 @@ async function cleanOutput(
   if (dirty) throw new Error("branch-worktree-not-clean");
 }
 
-export function treeFailure(error: unknown): string {
+function treeFailure(error: unknown): string {
   const reason = error instanceof Error ? error.message : "";
   return [
     "branch-worktree-not-found",
