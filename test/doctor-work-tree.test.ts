@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { chmod, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
@@ -140,3 +140,18 @@ await test("CLV-391 doctor removes the final period from the git reason of the w
     );
     assert.equal(refused.fix, workTreeAddFix);
   }));
+
+await test("CLV-391 the README gives the .git fix for a git permission failure and another fix for another git error", () => {
+  const readme = readFileSync(
+    join(import.meta.dirname, "../README.md"),
+    "utf8",
+  );
+  const paragraph =
+    readme
+      .split("\n\n")
+      .find((part) => part.includes("`work-tree-not-available`")) ?? "";
+  assert.match(paragraph, /mounts `\.git` read-only/);
+  assert.match(paragraph, /When git reports a permission failure/);
+  assert.match(paragraph, /allow writes to `\.git`/);
+  assert.match(paragraph, /so that `git worktree add` works/);
+});
