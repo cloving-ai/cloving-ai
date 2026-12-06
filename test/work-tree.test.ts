@@ -199,28 +199,35 @@ await test("CLV-391 cloving run checks the work tree with the environment it is 
     );
   }));
 
-await test("CLV-391 a failed run's work tree git call runs with English git messages", () =>
+await test("CLV-391 a failed run's work tree git call gets English git messages and keeps the locale of the user for git hooks", () =>
   withRepository(async (place) => {
     const bin = join(place.root, "bin");
     await mkdir(bin);
     await writeFile(
       join(bin, "git"),
-      '#!/bin/sh\necho "fatal: LC_ALL=$LC_ALL" >&2\nexit 128\n',
+      '#!/bin/sh\necho "fatal: LANGUAGE=$LANGUAGE LC_ALL=$LC_ALL" >&2\nexit 128\n',
       { mode: 0o755 },
     );
     const path = process.env["PATH"];
+    const locale = process.env["LC_ALL"];
     process.env["PATH"] = `${bin}:${path ?? ""}`;
-    const failure = await workTree({
-      repository: place.repository,
-      worktrees: join(place.state, "worktrees"),
-      target: "task",
-      signal: new AbortController().signal,
-    }).then(
-      () => "",
-      (error: unknown) => String(Reflect.get(Object(error), "stderr")),
-    );
-    process.env["PATH"] = path;
-    assert.match(failure, /fatal: LC_ALL=C$/m);
+    process.env["LC_ALL"] = "de_DE.UTF-8";
+    try {
+      const failure = await workTree({
+        repository: place.repository,
+        worktrees: join(place.state, "worktrees"),
+        target: "task",
+        signal: new AbortController().signal,
+      }).then(
+        () => "",
+        (error: unknown) => String(Reflect.get(Object(error), "stderr")),
+      );
+      assert.match(failure, /^fatal: LANGUAGE=C LC_ALL=de_DE\.UTF-8$/m);
+    } finally {
+      process.env["PATH"] = path;
+      if (locale === undefined) delete process.env["LC_ALL"];
+      else process.env["LC_ALL"] = locale;
+    }
   }));
 
 function committedRepository(directory: string): void {

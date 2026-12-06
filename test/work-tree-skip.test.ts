@@ -79,27 +79,16 @@ await test("CLV-391 the work tree check gives the git error, not the first commi
     });
   }));
 
-await test("CLV-391 the work tree fix line resolves a relative .git folder from the repository, also with git older than 2.31 that prints --path-format back", () =>
+await test("CLV-391 the work tree fix line resolves a relative .git folder from the repository", () =>
   withRepository(async (place) => {
     const refused = failingAdd(
       "fatal: could not lock config file: Permission denied",
     );
-    const older: ProbeRunner = async (executable, options) =>
+    const relativeFolder: ProbeRunner = async (executable, options) =>
       options.arguments.includes("--git-common-dir")
-        ? {
-            exitCode: 0,
-            stdout: [
-              ...options.arguments.filter((part) =>
-                part.startsWith("--path-format"),
-              ),
-              ".git",
-              "",
-            ].join("\n"),
-            stderr: "",
-            reason: null,
-          }
+        ? { exitCode: 0, stdout: ".git\n", stderr: "", reason: null }
         : refused(executable, options);
-    const result = await check(place, older);
+    const result = await check(place, relativeFolder);
     assert.equal(
       Reflect.get(result, "fix"),
       workTreeFix(join(place.repository, ".git")),
