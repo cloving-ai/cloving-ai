@@ -47,6 +47,7 @@ export interface CommandEnvironment {
   readonly client?: string;
   readonly repositoryClient?: string;
   readonly workingDirectory: string;
+  readonly workTreeRefusal?: () => Promise<string | undefined>;
   readonly terminal: Terminal;
   readonly identifier: () => string;
   readonly interrupted: () => Promise<void>;
@@ -133,6 +134,12 @@ async function run(
   environment: Located,
   invocation: Invoked<"run">,
 ): Promise<number> {
+  const refusal = await environment.workTreeRefusal?.();
+  if (refusal !== undefined)
+    return failed(environment, {
+      error: { code: "work-tree-not-available", detail: refusal },
+      format: { json: invocation.json },
+    });
   const format = identified(environment, invocation);
   const { source } = invocation;
   const read: Submission =

@@ -148,6 +148,8 @@ Open `http://127.0.0.1:3663/` to watch the run. The run stops at your review of 
 - `cloving approve ...` completes the run. Merge the branch yourself.
 - `cloving deny ... --text "FEEDBACK"` sends your feedback to the agent for another round.
 
+If a run fails at its first step with `work-tree-not-available`, git cannot write to the `.git` folder of the repository, for example in a sandbox that mounts `.git` read-only. Cloving makes a work tree for each run, and git keeps the data of each work tree in `.git`. `cloving doctor` reports this as the `work-tree` check, `cloving init --local` prints a warning, and `cloving run` refuses before it makes a run. Allow writes to `.git`, or run Cloving from a terminal that can write there. Then run `cloving doctor`.
+
 When you trust a step, change it to a hands-off option. Ask the setup agent again with `cloving init --factory`, or edit the copy yourself. Then run `cloving workflows test develop` and `cloving reload`. After the first local run completes, the same command adds review, a plan, and regular maintenance.
 
 ### Keep the `cloving` command

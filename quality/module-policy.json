@@ -437,6 +437,7 @@
     "src/cli/watch-view.ts": "cli",
     "src/cli/watch-workspace.ts": "cli",
     "src/cli/work-reads.ts": "cli",
+    "src/cli/work-tree-check.ts": "cli",
     "src/cli/workspace-permit-server.ts": "cli",
     "src/cli/workspace-permit.ts": "cli",
     "src/cli/workspace-record.ts": "cli",

@@ -1,5 +1,8 @@
 import { readRecord, writeRecord, operationKey } from "./operation-journal.ts";
 import { claimReleased } from "./tree-claims.ts";
+import { workTreeFix } from "../doctor-report.ts";
+import { clientProgram } from "../cli/runtime-directory.ts";
+import { errorLine } from "../cli/work-tree-check.ts";
 import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, realpath } from "node:fs/promises";
@@ -263,6 +266,23 @@ export function treeFailure(error: unknown): string {
   ].includes(reason)
     ? reason
     : "work-tree-not-available";
+}
+
+export function treeFailureDetail(error: unknown, repository: string): string {
+  const reason = treeFailure(error);
+  if (reason !== "work-tree-not-available") return reason;
+  const fix = workTreeFix({
+    gitFolder: join(repository, ".git"),
+    client: clientProgram(),
+  });
+  const stderr =
+    typeof error === "object" && error !== null && "stderr" in error
+      ? String(error.stderr)
+      : "";
+  const line = errorLine(stderr);
+  return line === undefined
+    ? `${reason}. ${fix}`
+    : `${reason}: ${line}. ${fix}`;
 }
 
 export async function changes(tree: WorkTree): Promise<Changes> {

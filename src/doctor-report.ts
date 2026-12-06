@@ -34,6 +34,7 @@ export const doctorCodes = [
   "retention",
   "theme",
   "demo-tool",
+  "work-tree",
 ] as const;
 
 export type DoctorCode = (typeof doctorCodes)[number];
@@ -50,11 +51,19 @@ export interface DoctorCheck extends DoctorObservation {
 export const nodeVersionFix =
   "Install a supported Node version: nvm install 26 && nvm use 26";
 
+export function workTreeFix(place: {
+  readonly gitFolder: string;
+  readonly client: string;
+}): string {
+  return `Git cannot write to this repository's .git folder, so Cloving cannot make a work tree. Allow writes to \`.git\` for this session (the folder \`${place.gitFolder}\`), or run Cloving from a terminal that can write there, then run \`${place.client} doctor\`.`;
+}
+
 export function doctorFixes(
   client: string,
 ): Readonly<Record<DoctorCode, string>> {
   return {
     "git-repository": "Change to the repository, or run: git init",
+    "work-tree": workTreeFix({ gitFolder: ".git", client }),
     "node-version": nodeVersionFix,
     harnesses: "Install a harness: npm install -g @anthropic-ai/claude-code",
     "default-harness": `Install a harness: npm install -g @anthropic-ai/claude-code; select it: CLOVING_WORKER=claude ${client} doctor; clear command overrides: unset CLOVING_CLAUDE_COMMAND CLOVING_CODEX_COMMAND; edit private harness.command if configured; for another harness: ${client} config set harness.turn '[...]'`,
