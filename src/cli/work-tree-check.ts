@@ -1,9 +1,11 @@
-import { mkdir, mkdtemp, readdir, realpath, rm, rmdir } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, readdir, realpath, rm, rmdir } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import type { ProbeOutput, ProbeRunner } from "./probe-command.ts";
 
 const folderPrefix = "work-tree-check-";
 const gitMilliseconds = 30_000;
+const runningFolders = new Set<string>();
 
 export interface WorkTreeSource {
   readonly repository: string;
@@ -89,10 +91,10 @@ function processAlive(identifier: number): boolean {
 }
 
 function abandoned(name: string): boolean {
-  if (!name.startsWith(folderPrefix)) return false;
+  if (!name.startsWith(folderPrefix) || runningFolders.has(name)) return false;
   const identifier = Number(name.slice(folderPrefix.length).split("-")[0]);
   if (!Number.isSafeInteger(identifier) || identifier < 1) return false;
-  return !processAlive(identifier);
+  return identifier === process.pid || !processAlive(identifier);
 }
 
 async function removeCheckFolder(
@@ -165,6 +167,21 @@ async function attempted(
   }
 }
 
+async function checkedInFolder(
+  request: WorkTreeCheckRequest,
+): Promise<WorkTreeCheck> {
+  const name = `${folderPrefix}${String(process.pid)}-${randomUUID()}`;
+  runningFolders.add(name);
+  try {
+    const folder = join(request.state, name);
+    const made = await mkdir(folder).catch(folderError);
+    if (made instanceof Error) return stateSkipped(request.state, made);
+    return await attempted(request, folder);
+  } finally {
+    runningFolders.delete(name);
+  }
+}
+
 export async function checkWorkTree(
   request: WorkTreeCheckRequest,
 ): Promise<WorkTreeCheck> {
@@ -188,11 +205,7 @@ export async function checkWorkTree(
   if (created instanceof Error) return stateSkipped(request.state, created);
   try {
     await sweep(git, request.state);
-    const folder = await mkdtemp(
-      join(request.state, `${folderPrefix}${String(process.pid)}-`),
-    ).catch(folderError);
-    if (folder instanceof Error) return stateSkipped(request.state, folder);
-    return await attempted(request, folder);
+    return await checkedInFolder(request);
   } finally {
     await removeCreated(request.state, created);
   }

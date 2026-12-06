@@ -107,3 +107,37 @@ await test("CLV-391 the work tree check still refuses when it cannot remove the 
       await chmod(kept, 0o755);
     }
   }));
+
+await test("CLV-391 the work tree check removes the work tree of an interrupted check that had the same process ID", () =>
+  withRepository(async (place) => {
+    await mkdir(join(place.state, "worktrees"), { recursive: true });
+    const before = snapshot(place);
+    const folder = `work-tree-check-${String(process.pid)}-left`;
+    execFileSync("git", [
+      "-C",
+      place.repository,
+      "worktree",
+      "add",
+      "--quiet",
+      "--detach",
+      "--no-checkout",
+      join(place.state, folder, "tree"),
+    ]);
+    assert.deepEqual(await check(place), { kind: "ready" });
+    assert.deepEqual(snapshot(place), before);
+  }));
+
+await test("CLV-391 the work tree check keeps the folder of another check that runs in the same process", () =>
+  withRepository(async (place) => {
+    await mkdir(join(place.state, "worktrees"), { recursive: true });
+    const before = snapshot(place);
+    const inner: unknown[] = [];
+    const nested: ProbeRunner = async (executable, options) => {
+      const output = await probe(executable, options);
+      if (options.arguments.includes("add")) inner.push(await check(place));
+      return output;
+    };
+    assert.deepEqual(await check(place, nested), { kind: "ready" });
+    assert.deepEqual(inner, [{ kind: "ready" }]);
+    assert.deepEqual(snapshot(place), before);
+  }));

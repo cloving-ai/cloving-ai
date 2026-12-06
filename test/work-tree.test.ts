@@ -364,3 +364,25 @@ await test("CLV-391 the work tree failure text names the .git folder of the give
       `${line}\n${workTreeFix(join(place.root, ".git"))}`,
     );
   }));
+
+await test("CLV-391 the work tree failure text gives no .git fix line for a failure that does not come from git", () =>
+  withRepository(async (place) => {
+    await mkdir(place.state);
+    await chmod(place.state, 0o555);
+    try {
+      const failure: unknown = await workTree({
+        repository: place.repository,
+        worktrees: join(place.state, "worktrees"),
+        target: "task",
+        signal: new AbortController().signal,
+      }).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      const text = await treeFailureText(place.repository, failure);
+      assert.match(text, /^EACCES: permission denied/);
+      assert.equal(text.includes("\n"), false, text);
+    } finally {
+      await chmod(place.state, 0o755);
+    }
+  }));

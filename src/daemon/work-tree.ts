@@ -277,11 +277,12 @@ export async function treeFailureText(
   error: unknown,
 ): Promise<string> {
   const stderr: unknown = Reflect.get(Object(error), "stderr");
+  const fromGit = typeof stderr === "string";
   const line = gitErrorLine({
-    stderr: typeof stderr === "string" ? stderr : "",
+    stderr: fromGit ? stderr : "",
     message: error instanceof Error ? error.message : "",
   });
-  if (!permissionFailure.test(line)) return line;
+  if (!fromGit || !permissionFailure.test(line)) return line;
   const common = await git({
     directory: repository,
     parts: ["rev-parse", "--git-common-dir"],
