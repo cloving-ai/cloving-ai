@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { chmod, mkdir, rm } from "node:fs/promises";
+import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { ProbeRunner } from "../src/cli/probe-command.ts";
@@ -21,7 +21,7 @@ import { runtimeCommand } from "../src/cli/commands.ts";
 import { fields, items, parsed, withHarness } from "./service-fixture.ts";
 import type { HostPorts } from "../src/service/service.ts";
 import { reconcileWorld } from "../src/host/world-reconciliation.ts";
-import { treeFailureText } from "../src/daemon/work-tree.ts";
+import { treeFailureText, workTree } from "../src/daemon/work-tree.ts";
 import { operationOf } from "./effect-fixture.ts";
 import {
   effectScene,
@@ -210,9 +210,37 @@ await test("CLV-391 cloving run checks the work tree with the environment it is 
     assert.match(output.join("\n"), /^work-tree-not-available: fatal: denied/m);
     assert.notEqual(seen.length, 0);
     assert.deepEqual(
-      seen.filter((environment) => environment !== given),
+      seen.filter(
+        (environment) =>
+          Reflect.get(Object(environment), "CLOVING_TEST_MARK") !== "given" ||
+          Reflect.get(Object(environment), "LC_ALL") !== "C",
+      ),
       [],
     );
+  }));
+
+await test("CLV-391 a failed run's work tree git call runs with English git messages", () =>
+  withRepository(async (place) => {
+    const bin = join(place.root, "bin");
+    await mkdir(bin);
+    await writeFile(
+      join(bin, "git"),
+      '#!/bin/sh\necho "fatal: LC_ALL=$LC_ALL" >&2\nexit 128\n',
+      { mode: 0o755 },
+    );
+    const path = process.env["PATH"];
+    process.env["PATH"] = `${bin}:${path ?? ""}`;
+    const failure = await workTree({
+      repository: place.repository,
+      worktrees: join(place.state, "worktrees"),
+      target: "task",
+      signal: new AbortController().signal,
+    }).then(
+      () => "",
+      (error: unknown) => String(Reflect.get(Object(error), "stderr")),
+    );
+    process.env["PATH"] = path;
+    assert.match(failure, /fatal: LC_ALL=C$/m);
   }));
 
 function committedRepository(directory: string): void {

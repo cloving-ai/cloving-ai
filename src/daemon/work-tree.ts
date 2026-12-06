@@ -49,6 +49,7 @@ interface GitCall {
 async function git(call: GitCall): Promise<string> {
   const { directory, parts, signal } = call;
   const { stdout } = await executed("git", ["-C", directory, ...parts], {
+    env: { ...process.env, LC_ALL: "C" },
     ...(signal === undefined ? {} : { signal }),
   });
   return stdout;

@@ -58,7 +58,7 @@ function gitCall(request: WorkTreeCheckRequest) {
     request.probe("git", {
       arguments: ["-c", "core.hooksPath=/dev/null", ...parts],
       directory: request.repository,
-      env: request.environment,
+      env: { ...request.environment, LC_ALL: "C" },
       milliseconds: gitMilliseconds,
     });
 }
@@ -71,7 +71,7 @@ async function gitFolder(request: WorkTreeSource): Promise<string> {
   const output = await request.probe("git", {
     arguments: ["rev-parse", "--git-common-dir"],
     directory: request.repository,
-    env: request.environment,
+    env: { ...request.environment, LC_ALL: "C" },
     milliseconds: gitMilliseconds,
   });
   return gitFolderPath(
