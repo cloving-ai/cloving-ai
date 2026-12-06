@@ -73,7 +73,7 @@ await test("CLV-391 the work tree check gives the git error, not the first commi
     });
   }));
 
-await test("CLV-391 the work tree fix line names the .git folder when git does not know --path-format", () =>
+await test("CLV-391 the work tree fix line resolves a relative .git folder from the repository, also with git older than 2.31 that prints --path-format back", () =>
   withRepository(async (place) => {
     const refused = failingAdd("fatal: could not lock config file");
     const older: ProbeRunner = async (executable, options) => {
