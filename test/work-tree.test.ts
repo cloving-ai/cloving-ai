@@ -17,6 +17,7 @@ import { runtimeCommand } from "../src/cli/commands.ts";
 import { fields, items, parsed, withHarness } from "./service-fixture.ts";
 import type { HostPorts } from "../src/service/service.ts";
 import { reconcileWorld } from "../src/host/world-reconciliation.ts";
+import { treeFailureText } from "../src/daemon/work-tree.ts";
 import { operationOf } from "./effect-fixture.ts";
 import {
   effectScene,
@@ -254,4 +255,51 @@ await test("CLV-391 status of a run that failed because git could not make its w
       text.stdout,
     );
     await scene.service.close();
+  }));
+
+function gitFailure(stderr: string): Error {
+  return Object.assign(new Error("Command failed: git worktree add"), {
+    stderr,
+  });
+}
+
+await test("CLV-391 the work tree failure text adds the permission fix line after the first git error line when git cannot write", () =>
+  withRepository(async (place) => {
+    const fix = workTreeFix(join(place.repository, ".git"));
+    for (const line of [
+      "fatal: cannot lock ref 'refs/heads/cloving/task': Unable to create '.git/refs/heads/cloving/task.lock': Permission denied",
+      "fatal: could not create directory of '.git/worktrees/task': Read-only file system",
+      "fatal: could not create leading directories of '.git/worktrees/task/commondir': Operation not permitted",
+    ])
+      assert.equal(
+        await treeFailureText(
+          place.repository,
+          gitFailure(
+            `Preparing worktree (new branch 'cloving/task')\n${line}\n`,
+          ),
+        ),
+        `${line}\n${fix}`,
+      );
+  }));
+
+await test("CLV-391 the work tree failure text keeps only the first git error line, with no permission fix, when the destination folder already exists", () =>
+  withRepository(async (place) => {
+    const line = `fatal: '${join(place.state, "worktrees", "task")}' already exists`;
+    assert.equal(
+      await treeFailureText(
+        place.repository,
+        gitFailure(`Preparing worktree (new branch 'cloving/task')\n${line}\n`),
+      ),
+      line,
+    );
+  }));
+
+await test("CLV-391 the work tree failure text names the .git folder of the given path when git cannot write outside a repository", () =>
+  withRepository(async (place) => {
+    const line =
+      "fatal: could not create directory of '.git/worktrees/task': Permission denied";
+    assert.equal(
+      await treeFailureText(place.root, gitFailure(`${line}\n`)),
+      `${line}\n${workTreeFix(join(place.root, ".git"))}`,
+    );
   }));

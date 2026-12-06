@@ -3,7 +3,6 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { workTreeFix } from "../src/cli/work-tree-check.ts";
 import {
   alive,
   interruptedScene,
@@ -272,7 +271,7 @@ await test("CLV-013 a result line with no line end is read, a line that is no JS
     assert.deepEqual(await scene.worker("complete").deliver(next, signal), {
       kind: "failed",
       reason: "work-tree-not-available",
-      result: `fatal: '${join(scene.directory, "worktrees", "ticket-one")}' already exists\n${workTreeFix(join(scene.repository, ".git"))}`,
+      result: `fatal: '${join(scene.directory, "worktrees", "ticket-one")}' already exists`,
     });
   }));
 

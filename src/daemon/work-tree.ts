@@ -270,6 +270,9 @@ export function treeFailure(error: unknown): string {
     : "work-tree-not-available";
 }
 
+const permissionFailure =
+  /permission denied|read-only file system|operation not permitted/i;
+
 export async function treeFailureText(
   repository: string,
   error: unknown,
@@ -279,6 +282,7 @@ export async function treeFailureText(
     stderr: typeof stderr === "string" ? stderr : "",
     message: error instanceof Error ? error.message : "",
   });
+  if (!permissionFailure.test(line)) return line;
   const common = await git({
     directory: repository,
     parts: ["rev-parse", "--git-common-dir"],

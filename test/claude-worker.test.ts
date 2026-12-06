@@ -4,7 +4,6 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { workTreeFix } from "../src/cli/work-tree-check.ts";
 import {
   field,
   git,
@@ -206,7 +205,8 @@ await test("CLV-013 an absent payload, a capability or a method that the worker 
     assert.deepEqual(await outside.deliver(intent(), signal), {
       kind: "failed",
       reason: "work-tree-not-available",
-      result: `fatal: not a git repository (or any of the parent directories): .git\n${workTreeFix(join(scene.directory, ".git"))}`,
+      result:
+        "fatal: not a git repository (or any of the parent directories): .git",
     });
     await delay(50);
     assert.deepEqual(
