@@ -310,7 +310,7 @@ await test("CLV-391 status of a run that failed because git could not make its w
         ]),
       outcome: () => Promise.resolve({ kind: "waiting_for_decision" }),
     });
-    const detail = `The SDK run of this run failed in the World. work-tree-not-available: ${gitLine} ${fix}`;
+    const detail = `The SDK run of this run failed in the World. work-tree-not-available: ${gitLine}. ${fix}`;
     const json = await harness.cli(["status", scene.runId, "--json"]);
     assert.equal(json.status, 0, json.stderr);
     const run = fields(fields(parsed(json))["run"]);

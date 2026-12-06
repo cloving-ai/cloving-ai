@@ -296,6 +296,28 @@ await test("CLV-391 a failed run whose last effect is a failed work tree effect 
   });
 });
 
+await test("CLV-391 a failed run puts one period between git's error and the fix line in its reason", () => {
+  const fix =
+    "Git cannot write to this repository's .git folder. Allow writes to `.git`, then run `cloving doctor`.";
+  for (const line of [treeDetail, `${treeDetail}.`]) {
+    const view = runView(
+      input({
+        status: "failed",
+        observed: { condition: "failed", reason: "world-run-failed" },
+        effects: [treeEffect({ detail: `${line}\n${fix}` })],
+      }),
+    );
+    assert.deepEqual(
+      view.reason,
+      {
+        code: "world-run-failed",
+        detail: `The SDK run of this run failed in the World. work-tree-not-available: ${treeDetail}. ${fix}`,
+      },
+      line,
+    );
+  }
+});
+
 await test("CLV-391 a failed run keeps its plain reason when a later effect follows a failed work tree effect", () => {
   const view = runView(
     input({

@@ -301,7 +301,8 @@ function treeFailure(
   if (failure?.reason !== "work-tree-not-available") return {};
   if (failure.detail === undefined) return {};
   const lead = details.get(code) ?? "A worker reported this reason.";
-  const cause = failure.detail.split("\n").join(" ");
+  const [line = "", ...fix] = failure.detail.split("\n");
+  const cause = [line.replace(/\.$/, ""), ...fix].join(". ");
   return { detail: `${lead} work-tree-not-available: ${cause}` };
 }
 
