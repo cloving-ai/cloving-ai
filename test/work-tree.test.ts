@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
-import { existsSync, readdirSync, realpathSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { execFileSync } from "node:child_process";
+import { realpathSync } from "node:fs";
+import { chmod, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
+import type { ProbeRunner } from "../src/cli/probe-command.ts";
+import { workTreeFix } from "../src/cli/work-tree-check.ts";
 import {
-  createProbeRunner,
-  type ProbeRunner,
-} from "../src/cli/probe-command.ts";
-import { checkWorkTree, workTreeFix } from "../src/cli/work-tree-check.ts";
+  check,
+  failingAdd,
+  probe,
+  snapshot,
+  withRepository,
+} from "./work-tree-fixture.ts";
 import { runtimeCommand } from "../src/cli/commands.ts";
 import { fields, items, parsed, withHarness } from "./service-fixture.ts";
 import type { HostPorts } from "../src/service/service.ts";
@@ -20,78 +23,6 @@ import {
   requested,
   untilStates,
 } from "./service-effect-fixture.ts";
-
-interface Place {
-  readonly root: string;
-  readonly repository: string;
-  readonly state: string;
-}
-
-const probe = createProbeRunner({
-  spawn: (input) => spawn(input.executable, input.arguments, input.options),
-  kill: (identifier, signal) => process.kill(identifier, signal),
-});
-
-async function withRepository(
-  body: (place: Place) => Promise<void>,
-  options: { readonly commit: "made" | "none" } = { commit: "made" },
-): Promise<void> {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "cloving-tree-")));
-  const repository = join(root, "repository");
-  const state = join(root, "state");
-  await mkdir(repository);
-  const git = (parts: readonly string[]) =>
-    execFileSync("git", ["-C", repository, ...parts], { stdio: "ignore" });
-  git(["init", "--quiet", "--initial-branch", "main"]);
-  git(["config", "user.name", "Cloving Test"]);
-  git(["config", "user.email", "test@cloving.invalid"]);
-  git(["config", "commit.gpgsign", "false"]);
-  if (options.commit === "made")
-    git(["commit", "--quiet", "--allow-empty", "-m", "Start"]);
-  try {
-    await body({ root, repository, state });
-  } finally {
-    await chmod(join(repository, ".git"), 0o755);
-    await rm(root, { recursive: true, force: true });
-  }
-}
-
-function snapshot(place: Place) {
-  const git = (parts: readonly string[]) =>
-    execFileSync("git", ["-C", place.repository, ...parts], {
-      encoding: "utf8",
-    });
-  return {
-    branches: git(["branch", "--list", "--all"]),
-    references: git(["for-each-ref"]),
-    trees: git(["worktree", "list", "--porcelain"]),
-    administration: existsSync(join(place.repository, ".git", "worktrees"))
-      ? readdirSync(join(place.repository, ".git", "worktrees"))
-      : [],
-    state: existsSync(place.state) ? readdirSync(place.state) : null,
-  };
-}
-
-function check(place: Place, runner: ProbeRunner = probe) {
-  return checkWorkTree({
-    repository: place.repository,
-    state: place.state,
-    probe: runner,
-    environment: process.env,
-  });
-}
-
-function failingAdd(message: string): ProbeRunner {
-  return async (executable, options) =>
-    options.arguments.includes("add")
-      ? {
-          exitCode: 128,
-          stdout: "",
-          stderr: `\nPreparing worktree (detached HEAD 1234567)\n${message}\nerror: second line\n`,
-          reason: "exit-128",
-        }
-      : probe(executable, options);
-}
 
 await test("CLV-391 the work tree check passes in a normal repository and leaves no branch, reference, work tree or folder", () =>
   withRepository(async (place) => {
@@ -140,22 +71,6 @@ await test("CLV-391 the work tree check refuses a repository whose .git folder h
     assert.deepEqual(snapshot(place), before);
   }));
 
-await test("CLV-391 the work tree check skips, and does not throw, when it cannot write to the state folder", () =>
-  withRepository(async (place) => {
-    await mkdir(place.state);
-    await chmod(place.state, 0o555);
-    try {
-      const result = await check(place);
-      assert.equal(result.kind, "skipped");
-      assert.equal(
-        Reflect.get(result, "fix"),
-        `Allow writes to the Cloving state folder \`${place.state}\`, then run \`cloving doctor\`.`,
-      );
-    } finally {
-      await chmod(place.state, 0o755);
-    }
-  }));
-
 await test("CLV-391 the work tree fix line names the .git folder and the doctor command", () => {
   assert.equal(
     workTreeFix("/work/project/.git"),
@@ -172,20 +87,6 @@ await test("CLV-391 the work tree check removes the folder of an interrupted che
     assert.deepEqual(await check(place), { kind: "ready" });
     assert.deepEqual(snapshot(place), before);
   }));
-
-await test("CLV-391 the work tree check skips a repository with no commit", () =>
-  withRepository(
-    async (place) => {
-      const before = snapshot(place);
-      assert.deepEqual(await check(place), {
-        kind: "skipped",
-        reason: "The repository has no commit",
-        fix: "Make a first commit in this repository, for example `git commit --allow-empty -m Start`, then run `cloving doctor`.",
-      });
-      assert.deepEqual(snapshot(place), before);
-    },
-    { commit: "none" },
-  ));
 
 await test("CLV-391 the work tree check runs only git, with hooks off and no checkout", () =>
   withRepository(async (place) => {

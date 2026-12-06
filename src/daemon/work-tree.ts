@@ -1,6 +1,10 @@
 import { readRecord, writeRecord, operationKey } from "./operation-journal.ts";
 import { claimReleased } from "./tree-claims.ts";
-import { gitErrorLine, workTreeFix } from "../cli/work-tree-check.ts";
+import {
+  gitErrorLine,
+  gitFolderPath,
+  workTreeFix,
+} from "../cli/work-tree-check.ts";
 import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, realpath } from "node:fs/promises";
@@ -279,7 +283,7 @@ export async function treeFailureText(
     directory: repository,
     parts: ["rev-parse", "--git-common-dir"],
   }).catch(() => ".git");
-  return `${line}\n${workTreeFix(resolve(repository, common.trim()))}`;
+  return `${line}\n${workTreeFix(gitFolderPath(repository, common))}`;
 }
 
 export async function treeRefusal(

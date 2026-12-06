@@ -2409,6 +2409,8 @@
     "test/work-gap.test.ts": "test",
     "test/work-reads.test.ts": "test",
     "test/work-tree-claim.test.ts": "test",
+    "test/work-tree-fixture.ts": "test",
+    "test/work-tree-skip.test.ts": "test",
     "test/work-tree.test.ts": "test",
     "test/worker-capacity-failures.test.ts": "test",
     "test/worker-capacity-recovery.test.ts": "test",

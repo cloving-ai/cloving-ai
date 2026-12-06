@@ -1,5 +1,5 @@
 import { mkdir, mkdtemp, readdir, rm, rmdir } from "node:fs/promises";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import type { ProbeOutput, ProbeRunner } from "./probe-command.ts";
 
 const folderPrefix = "work-tree-check-";
@@ -22,6 +22,9 @@ export type WorkTreeCheck =
 
 const firstCommitFix =
   "Make a first commit in this repository, for example `git commit --allow-empty -m Start`, then run `cloving doctor`.";
+
+const headFailureFix =
+  "Fix the git error so that `git rev-parse HEAD` works in this repository, then run `cloving doctor`.";
 
 function stateFolderFix(state: string): string {
   return `Allow writes to the Cloving state folder \`${state}\`, then run \`cloving doctor\`.`;
@@ -53,17 +56,21 @@ function gitCall(request: WorkTreeCheckRequest) {
     });
 }
 
+export function gitFolderPath(repository: string, common: string): string {
+  return resolve(repository, common.trim() || ".git");
+}
+
 async function gitFolder(request: WorkTreeSource): Promise<string> {
   const output = await request.probe("git", {
-    arguments: ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    arguments: ["rev-parse", "--git-common-dir"],
     directory: request.repository,
     env: request.environment,
     milliseconds: gitMilliseconds,
   });
-  const folder = output.stdout.trim();
-  if (output.reason !== null || folder === "")
-    return join(request.repository, ".git");
-  return folder;
+  return gitFolderPath(
+    request.repository,
+    output.reason === null ? output.stdout : "",
+  );
 }
 
 function processAlive(identifier: number): boolean {
@@ -136,11 +143,17 @@ export async function checkWorkTree(
 ): Promise<WorkTreeCheck> {
   const git = gitCall(request);
   const head = await git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
-  if (head.reason !== null)
+  if (head.exitCode === 1 && (head.stderr ?? "").trim() === "")
     return {
       kind: "skipped",
       reason: "The repository has no commit",
       fix: firstCommitFix,
+    };
+  if (head.reason !== null)
+    return {
+      kind: "skipped",
+      reason: gitErrorLine({ stderr: head.stderr ?? "", message: head.reason }),
+      fix: headFailureFix,
     };
   const created = await mkdir(request.state, { recursive: true }).catch(
     (error: unknown) => (error instanceof Error ? error : new Error("mkdir")),
@@ -153,7 +166,6 @@ export async function checkWorkTree(
     };
   try {
     await sweep(request.state);
-    await git(["worktree", "prune"]);
     const folder = await mkdtemp(
       join(request.state, `${folderPrefix}${String(process.pid)}-`),
     );
