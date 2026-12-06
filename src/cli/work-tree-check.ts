@@ -1,0 +1,164 @@
+import { mkdir, mkdtemp, readdir, rm, rmdir } from "node:fs/promises";
+import { dirname, join, relative } from "node:path";
+import type { ProbeOutput, ProbeRunner } from "./probe-command.ts";
+
+const folderPrefix = "work-tree-check-";
+const gitMilliseconds = 30_000;
+
+export interface WorkTreeCheckRequest {
+  readonly repository: string;
+  readonly state: string;
+  readonly probe: ProbeRunner;
+  readonly environment: Readonly<NodeJS.ProcessEnv>;
+}
+
+export type WorkTreeCheck =
+  | { readonly kind: "ready" }
+  | { readonly kind: "refused"; readonly reason: string; readonly fix: string }
+  | { readonly kind: "skipped"; readonly reason: string };
+
+export function workTreeFix(gitFolder: string): string {
+  return `Git cannot write to this repository's .git folder, so Cloving cannot make a work tree. Allow writes to \`.git\` for this session (the folder \`${gitFolder}\`), or run Cloving from a terminal that can write there, then run \`cloving doctor\`.`;
+}
+
+export function gitErrorLine(output: {
+  readonly stderr?: string;
+  readonly message?: string;
+}): string {
+  const lines = `${output.stderr ?? ""}\n${output.message ?? ""}`
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+  const failure = lines.find((line) => /^(fatal|error):/.test(line));
+  return failure ?? lines[0] ?? "git failed with no message";
+}
+
+function gitCall(request: WorkTreeCheckRequest) {
+  return (parts: readonly string[]): Promise<ProbeOutput> =>
+    request.probe("git", {
+      arguments: ["-c", "core.hooksPath=/dev/null", ...parts],
+      directory: request.repository,
+      env: request.environment,
+      milliseconds: gitMilliseconds,
+    });
+}
+
+export async function gitFolder(
+  request: Pick<WorkTreeCheckRequest, "repository" | "probe" | "environment">,
+): Promise<string> {
+  const output = await request.probe("git", {
+    arguments: ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    directory: request.repository,
+    env: request.environment,
+    milliseconds: gitMilliseconds,
+  });
+  const folder = output.stdout.trim();
+  if (output.reason !== null || folder === "")
+    return join(request.repository, ".git");
+  return folder;
+}
+
+function processAlive(identifier: number): boolean {
+  try {
+    process.kill(identifier, 0);
+    return true;
+  } catch (error) {
+    return Reflect.get(Object(error), "code") === "EPERM";
+  }
+}
+
+function abandoned(name: string): boolean {
+  if (!name.startsWith(folderPrefix)) return false;
+  const identifier = Number(name.slice(folderPrefix.length).split("-")[0]);
+  if (!Number.isSafeInteger(identifier) || identifier < 1) return false;
+  return !processAlive(identifier);
+}
+
+async function sweep(state: string): Promise<void> {
+  const names = await readdir(state);
+  for (const name of names.filter(abandoned))
+    await rm(join(state, name), { recursive: true, force: true });
+}
+
+async function removeCreated(
+  state: string,
+  created: string | undefined,
+): Promise<void> {
+  if (created === undefined) return;
+  const depth = relative(created, state).split("/").filter(Boolean).length;
+  let folder = state;
+  for (let level = 0; level <= depth; level += 1) {
+    await rmdir(folder).catch(() => undefined);
+    folder = dirname(folder);
+  }
+}
+
+async function attempted(
+  request: WorkTreeCheckRequest,
+  folder: string,
+): Promise<WorkTreeCheck> {
+  const git = gitCall(request);
+  const tree = join(folder, "tree");
+  try {
+    const added = await git([
+      "worktree",
+      "add",
+      "--detach",
+      "--no-checkout",
+      tree,
+    ]);
+    if (added.reason === null) return { kind: "ready" };
+    return {
+      kind: "refused",
+      reason: gitErrorLine({
+        stderr: added.stderr ?? "",
+        message: added.reason,
+      }),
+      fix: workTreeFix(await gitFolder(request)),
+    };
+  } finally {
+    await git(["worktree", "remove", "--force", tree]);
+    await rm(folder, { recursive: true, force: true });
+    await git(["worktree", "prune"]);
+  }
+}
+
+export async function checkWorkTree(
+  request: WorkTreeCheckRequest,
+): Promise<WorkTreeCheck> {
+  const git = gitCall(request);
+  const head = await git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
+  if (head.reason !== null)
+    return { kind: "skipped", reason: "The repository has no commit" };
+  const created = await mkdir(request.state, { recursive: true }).catch(
+    (error: unknown) => (error instanceof Error ? error : new Error("mkdir")),
+  );
+  if (created instanceof Error)
+    return { kind: "skipped", reason: created.message };
+  try {
+    await sweep(request.state);
+    await git(["worktree", "prune"]);
+    const folder = await mkdtemp(
+      join(request.state, `${folderPrefix}${String(process.pid)}-`),
+    );
+    return await attempted(request, folder);
+  } finally {
+    await removeCreated(request.state, created);
+  }
+}
+
+export async function workTreeRefusal(
+  request: Omit<WorkTreeCheckRequest, "repository" | "probe"> & {
+    readonly repository: string | undefined;
+    readonly probe: ProbeRunner | undefined;
+  },
+): Promise<{ readonly code: string; readonly detail: string } | undefined> {
+  const { repository, probe } = request;
+  if (repository === undefined || probe === undefined) return undefined;
+  const checked = await checkWorkTree({ ...request, repository, probe });
+  if (checked.kind !== "refused") return undefined;
+  return {
+    code: "work-tree-not-available",
+    detail: `${checked.reason}. ${checked.fix}`,
+  };
+}

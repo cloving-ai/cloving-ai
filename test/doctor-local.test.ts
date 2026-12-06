@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { access, chmod, mkdir, rename, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { nodeObservation } from "../src/cli/doctor-local.ts";
 import { privateSettingsPath } from "../src/cli/project-settings.ts";
+import { workTreeFix } from "../src/cli/work-tree-check.ts";
 import {
   check,
   savedHarness,
@@ -14,6 +17,7 @@ import {
 
 const codes = [
   "git-repository",
+  "work-tree",
   "node-version",
   "harnesses",
   "default-harness",
@@ -335,3 +339,57 @@ await test("CLV-207 default-harness probes a working Cursor Agent worker without
     );
     assert.equal(selected["result"], "ok", String(selected["detail"]));
   }));
+
+function committed(repository: string): void {
+  execFileSync("git", [
+    "-C",
+    repository,
+    "-c",
+    "user.name=Cloving Test",
+    "-c",
+    "user.email=test@cloving.invalid",
+    "-c",
+    "commit.gpgsign=false",
+    "commit",
+    "--quiet",
+    "--allow-empty",
+    "-m",
+    "Start",
+  ]);
+}
+
+await test("CLV-391 doctor reports that git can make a work tree in a normal repository", () =>
+  withDoctorWorkflow(async (scene) => {
+    committed(scene.repository);
+    const ready = check(await scene.report(), "work-tree");
+    assert.equal(ready["result"], "ok");
+    assert.equal(ready["required"], false);
+  }));
+
+await test(
+  "CLV-391 doctor fails the work tree check with the git reason and the fix line when .git is not writable",
+  { skip: process.getuid?.() === 0 },
+  () =>
+    withDoctorWorkflow(async (scene) => {
+      committed(scene.repository);
+      const folder = realpathSync(join(scene.repository, ".git"));
+      await chmod(folder, 0o555);
+      try {
+        const refused = check(await scene.report(), "work-tree");
+        assert.equal(refused["result"], "fail");
+        assert.match(String(refused["detail"]), /^(fatal|error): .+/);
+        assert.equal(refused["fix"], workTreeFix(folder));
+        const text = spawnSync(
+          process.execPath,
+          [resolve("src/cli.ts"), "doctor"],
+          { cwd: scene.repository, env: scene.environment, encoding: "utf8" },
+        );
+        const line = text.stdout
+          .split("\n")
+          .find((item) => item.startsWith("fail  work-tree"));
+        assert.ok(line?.endsWith(`. ${workTreeFix(folder)}`), text.stdout);
+      } finally {
+        await chmod(folder, 0o755);
+      }
+    }),
+);

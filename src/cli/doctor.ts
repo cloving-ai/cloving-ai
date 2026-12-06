@@ -12,6 +12,7 @@ import {
   type DoctorWorkflow,
 } from "../doctor-report.ts";
 import { privateSettingsPath, projectSettings } from "./project-settings.ts";
+import { checkWorkTree } from "./work-tree-check.ts";
 import { githubObservations } from "./doctor-github.ts";
 import {
   doctorWorkflows,
@@ -137,6 +138,7 @@ async function repositoryObservations(
     : { result: "skip", detail: "Settings files are invalid" };
   const location = await runtimeObservation(repository, { environment, probe });
   observations["runtime-directory"] = location.observation;
+  observations["work-tree"] = await workTreeObservation(options, location);
   const service = await serviceObservation(location, { environment, probe });
   observations["service"] = service.observation;
   observations["thread-pool"] = await threadPoolObservation(service.status, {
@@ -308,6 +310,27 @@ async function configuredObservations(
     environment["CLOVING_PRIVATE_TEXTS"],
   );
   return observations;
+}
+
+async function workTreeObservation(
+  context: {
+    readonly repository: string;
+    readonly environment: Readonly<NodeJS.ProcessEnv>;
+    readonly probe: ProbeRunner;
+  },
+  location: Awaited<ReturnType<typeof runtimeObservation>>,
+): Promise<DoctorObservation & { readonly fix?: string }> {
+  if (location.runtime === undefined || location.observation.result !== "ok")
+    return { result: "skip", detail: "Runtime prerequisite unavailable" };
+  const checked = await checkWorkTree({
+    ...context,
+    state: dirname(location.runtime),
+  });
+  if (checked.kind === "ready")
+    return { result: "ok", detail: "Git can make a work tree" };
+  if (checked.kind === "skipped")
+    return { result: "skip", detail: checked.reason };
+  return { result: "fail", detail: checked.reason, fix: checked.fix };
 }
 
 async function gitObservation(
