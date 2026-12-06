@@ -295,12 +295,9 @@ function treeFailure(
   input: StatusInput,
   code: string,
 ): Pick<Assessment, "detail"> {
-  const failure = input.effects.find(
-    (effect) =>
-      effect.reason === "work-tree-not-available" &&
-      effect.detail !== undefined,
-  );
-  if (failure?.detail === undefined) return {};
+  const failure = input.effects.at(-1);
+  if (failure?.reason !== "work-tree-not-available") return {};
+  if (failure.detail === undefined) return {};
   const lead = details.get(code) ?? "A worker reported this reason.";
   const cause = failure.detail.split("\n").join(" ");
   return { detail: `${lead} work-tree-not-available: ${cause}` };
