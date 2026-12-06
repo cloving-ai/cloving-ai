@@ -43,6 +43,7 @@ export async function effectScene(
     readonly reconcile?: Delivery["reconcile"];
     readonly limits?: ServiceLimits;
     readonly capabilities?: readonly string[];
+    readonly host?: ServiceOptions["host"];
   },
 ): Promise<Scene> {
   const destination = fakeDestination({ lostReplies: setup.lostReplies ?? 0 });
@@ -79,6 +80,7 @@ export async function effectScene(
       : { effectLeases: setup.effectLeases }),
     ...(setup.limits === undefined ? {} : { limits: setup.limits }),
     ...(setup.turnWaits === undefined ? {} : { turnWaits: setup.turnWaits }),
+    ...(setup.host === undefined ? {} : { host: setup.host }),
   };
   const service = await harness.start(options);
   const runId = await startedRun(harness, {

@@ -125,17 +125,30 @@ async function effectInput(
       (operation) => operation.capability === "command",
     ),
     budget: budget ? { limit: budget.limit, spent: budget.spent } : null,
-    effects: stored.map((operation) => ({
-      operationId: operation.operationId,
-      status: operation.status,
-      reason: operation.waitCause ?? operation.reason,
-      leaseGeneration: operation.leaseGeneration,
-      attempts: operation.attempts,
-      limit: operation.recoveryLimit,
-      waitingSince: operation.waitingSince,
-    })),
+    effects: await Promise.all(
+      stored.map(async (operation) => ({
+        operationId: operation.operationId,
+        status: operation.status,
+        reason: operation.waitCause ?? operation.reason,
+        leaseGeneration: operation.leaseGeneration,
+        attempts: operation.attempts,
+        limit: operation.recoveryLimit,
+        waitingSince: operation.waitingSince,
+        ...(await treeFailureDetail(context, operation)),
+      })),
+    ),
     effectEvidence: await effects.evidence(runId),
   };
+}
+
+async function treeFailureDetail(
+  context: ServiceContext,
+  operation: OperationView,
+): Promise<{ readonly detail?: string }> {
+  if (operation.reason !== "work-tree-not-available") return {};
+  if (operation.result === null) return {};
+  const text = await context.authority.queries.document(operation.result);
+  return text === undefined ? {} : { detail: text };
 }
 
 type ShownRun = RunView &

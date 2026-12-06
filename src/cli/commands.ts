@@ -25,8 +25,7 @@ import type { WatchThemeSettings } from "./watch-themes.ts";
 import { withCiReruns } from "./github-ci-progress.ts";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import type { ProbeRunner } from "./probe-command.ts";
-import { workTreeRefusal } from "./work-tree-check.ts";
+import { workTreeRefusal, type WorkTreeSource } from "./work-tree-check.ts";
 import {
   record,
   type Fields,
@@ -49,8 +48,7 @@ export interface CommandEnvironment {
   readonly client?: string;
   readonly repositoryClient?: string;
   readonly workingDirectory: string;
-  readonly gitRepository?: string;
-  readonly probe?: ProbeRunner;
+  readonly workTree?: WorkTreeSource;
   readonly terminal: Terminal;
   readonly identifier: () => string;
   readonly interrupted: () => Promise<void>;
@@ -148,10 +146,7 @@ async function run(
       : { kind: "read", source };
   if (read.kind === "error")
     return failed(environment, { error: read.error, format });
-  const refusal = await workTreeRefusal({
-    repository: environment.gitRepository,
-    probe: environment.probe,
-    environment: process.env,
+  const refusal = await workTreeRefusal(environment.workTree, {
     state: dirname(environment.runtimeDirectory),
   });
   if (refusal !== undefined)

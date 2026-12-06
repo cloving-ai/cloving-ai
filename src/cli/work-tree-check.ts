@@ -5,11 +5,14 @@ import type { ProbeOutput, ProbeRunner } from "./probe-command.ts";
 const folderPrefix = "work-tree-check-";
 const gitMilliseconds = 30_000;
 
-export interface WorkTreeCheckRequest {
+export interface WorkTreeSource {
   readonly repository: string;
-  readonly state: string;
   readonly probe: ProbeRunner;
   readonly environment: Readonly<NodeJS.ProcessEnv>;
+}
+
+export interface WorkTreeCheckRequest extends WorkTreeSource {
+  readonly state: string;
 }
 
 export type WorkTreeCheck =
@@ -43,9 +46,7 @@ function gitCall(request: WorkTreeCheckRequest) {
     });
 }
 
-export async function gitFolder(
-  request: Pick<WorkTreeCheckRequest, "repository" | "probe" | "environment">,
-): Promise<string> {
+export async function gitFolder(request: WorkTreeSource): Promise<string> {
   const output = await request.probe("git", {
     arguments: ["rev-parse", "--path-format=absolute", "--git-common-dir"],
     directory: request.repository,
@@ -148,14 +149,11 @@ export async function checkWorkTree(
 }
 
 export async function workTreeRefusal(
-  request: Omit<WorkTreeCheckRequest, "repository" | "probe"> & {
-    readonly repository: string | undefined;
-    readonly probe: ProbeRunner | undefined;
-  },
+  source: WorkTreeSource | undefined,
+  place: { readonly state: string },
 ): Promise<{ readonly code: string; readonly detail: string } | undefined> {
-  const { repository, probe } = request;
-  if (repository === undefined || probe === undefined) return undefined;
-  const checked = await checkWorkTree({ ...request, repository, probe });
+  if (source === undefined) return undefined;
+  const checked = await checkWorkTree({ ...source, ...place });
   if (checked.kind !== "refused") return undefined;
   return {
     code: "work-tree-not-available",

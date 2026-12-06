@@ -140,10 +140,11 @@ function serviceCommand(
       ? {}
       : { repositoryClient: clientCommand({}, { repository }) }),
     workingDirectory: process.cwd(),
-    ...(repository === undefined ? {} : { gitRepository: repository }),
-    ...(context.doctorProbe === undefined
+    ...(repository === undefined || context.doctorProbe === undefined
       ? {}
-      : { probe: context.doctorProbe }),
+      : {
+          workTree: { repository, probe: context.doctorProbe, environment },
+        }),
     terminal,
     identifier: randomUUID,
     interrupted: () =>

@@ -366,30 +366,26 @@ await test("CLV-391 doctor reports that git can make a work tree in a normal rep
     assert.equal(ready["required"], false);
   }));
 
-await test(
-  "CLV-391 doctor fails the work tree check with the git reason and the fix line when .git is not writable",
-  { skip: process.getuid?.() === 0 },
-  () =>
-    withDoctorWorkflow(async (scene) => {
-      committed(scene.repository);
-      const folder = realpathSync(join(scene.repository, ".git"));
-      await chmod(folder, 0o555);
-      try {
-        const refused = check(await scene.report(), "work-tree");
-        assert.equal(refused["result"], "fail");
-        assert.match(String(refused["detail"]), /^(fatal|error): .+/);
-        assert.equal(refused["fix"], workTreeFix(folder));
-        const text = spawnSync(
-          process.execPath,
-          [resolve("src/cli.ts"), "doctor"],
-          { cwd: scene.repository, env: scene.environment, encoding: "utf8" },
-        );
-        const line = text.stdout
-          .split("\n")
-          .find((item) => item.startsWith("fail  work-tree"));
-        assert.ok(line?.endsWith(`. ${workTreeFix(folder)}`), text.stdout);
-      } finally {
-        await chmod(folder, 0o755);
-      }
-    }),
-);
+await test("CLV-391 doctor fails the work tree check with the git reason and the fix line when .git is not writable", () =>
+  withDoctorWorkflow(async (scene) => {
+    committed(scene.repository);
+    const folder = realpathSync(join(scene.repository, ".git"));
+    await chmod(folder, 0o555);
+    try {
+      const refused = check(await scene.report(), "work-tree");
+      assert.equal(refused["result"], "fail");
+      assert.match(String(refused["detail"]), /^(fatal|error): .+/);
+      assert.equal(refused["fix"], workTreeFix(folder));
+      const text = spawnSync(
+        process.execPath,
+        [resolve("src/cli.ts"), "doctor"],
+        { cwd: scene.repository, env: scene.environment, encoding: "utf8" },
+      );
+      const line = text.stdout
+        .split("\n")
+        .find((item) => item.startsWith("fail  work-tree"));
+      assert.ok(line?.endsWith(`. ${workTreeFix(folder)}`), text.stdout);
+    } finally {
+      await chmod(folder, 0o755);
+    }
+  }));

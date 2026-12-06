@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { git, resultOf } from "./claude-worker-fixture.ts";
+import { workTreeFix } from "../src/cli/work-tree-check.ts";
 import {
   committed,
   withGithub,
@@ -290,4 +291,18 @@ await test("CLV-305 prepare refuses an invalid number, a nested branch, a diverg
         "work-tree-not-available",
       ],
     );
+  }));
+
+await test("CLV-391 the GitHub worker keeps the first line of the git error and the fix line when git cannot make a work tree", () =>
+  withGithub(async (scene) => {
+    writeFileSync(join(scene.repository, ".git", "worktrees"), "not a folder");
+    const prepared = await scene.perform(scene.worker(), {
+      method: "prepare",
+      payload: {},
+    });
+    assert.equal(prepared.reason, "work-tree-not-available");
+    const [gitLine, fix, rest] = String(prepared.result).split("\n");
+    assert.match(String(gitLine), /^(fatal|error): .+/);
+    assert.equal(fix, workTreeFix(join(scene.repository, ".git")));
+    assert.equal(rest, undefined);
   }));

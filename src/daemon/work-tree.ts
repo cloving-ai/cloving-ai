@@ -1,5 +1,6 @@
 import { readRecord, writeRecord, operationKey } from "./operation-journal.ts";
 import { claimReleased } from "./tree-claims.ts";
+import { gitErrorLine, workTreeFix } from "../cli/work-tree-check.ts";
 import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, realpath } from "node:fs/promises";
@@ -263,6 +264,39 @@ export function treeFailure(error: unknown): string {
   ].includes(reason)
     ? reason
     : "work-tree-not-available";
+}
+
+export async function treeFailureText(
+  repository: string,
+  error: unknown,
+): Promise<string> {
+  const stderr: unknown = Reflect.get(Object(error), "stderr");
+  const line = gitErrorLine({
+    stderr: typeof stderr === "string" ? stderr : "",
+    message: error instanceof Error ? error.message : "",
+  });
+  const common = await git({
+    directory: repository,
+    parts: ["rev-parse", "--git-common-dir"],
+  }).catch(() => ".git");
+  return `${line}\n${workTreeFix(resolve(repository, common.trim()))}`;
+}
+
+export async function treeRefusal(
+  repository: string,
+  error: unknown,
+): Promise<{
+  readonly kind: "failed";
+  readonly reason: string;
+  readonly result?: string;
+}> {
+  const reason = treeFailure(error);
+  if (reason !== "work-tree-not-available") return { kind: "failed", reason };
+  return {
+    kind: "failed",
+    reason,
+    result: await treeFailureText(repository, error),
+  };
 }
 
 export async function changes(tree: WorkTree): Promise<Changes> {

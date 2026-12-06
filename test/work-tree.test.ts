@@ -1,15 +1,25 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
 import {
   createProbeRunner,
   type ProbeRunner,
 } from "../src/cli/probe-command.ts";
 import { checkWorkTree, workTreeFix } from "../src/cli/work-tree-check.ts";
+import { runtimeCommand } from "../src/cli/commands.ts";
+import { fields, items, parsed, withHarness } from "./service-fixture.ts";
+import type { HostPorts } from "../src/service/service.ts";
+import { reconcileWorld } from "../src/host/world-reconciliation.ts";
+import { operationOf } from "./effect-fixture.ts";
+import {
+  effectScene,
+  requested,
+  untilStates,
+} from "./service-effect-fixture.ts";
 
 interface Place {
   readonly root: string;
@@ -114,25 +124,21 @@ await test("CLV-391 the work tree check reports the first line of the git error 
     assert.deepEqual(snapshot(place), before);
   }));
 
-await test(
-  "CLV-391 the work tree check refuses a repository whose .git folder has no write permission",
-  { skip: process.getuid?.() === 0 },
-  () =>
-    withRepository(async (place) => {
-      await mkdir(join(place.state, "worktrees"), { recursive: true });
-      await chmod(join(place.repository, ".git"), 0o555);
-      const before = snapshot(place);
-      const result = await check(place);
-      const reason: unknown = Reflect.get(result, "reason");
-      assert.deepEqual(result, {
-        kind: "refused",
-        reason,
-        fix: workTreeFix(join(place.repository, ".git")),
-      });
-      assert.match(String(reason), /^(fatal|error): .+/);
-      assert.deepEqual(snapshot(place), before);
-    }),
-);
+await test("CLV-391 the work tree check refuses a repository whose .git folder has no write permission", () =>
+  withRepository(async (place) => {
+    await mkdir(join(place.state, "worktrees"), { recursive: true });
+    await chmod(join(place.repository, ".git"), 0o555);
+    const before = snapshot(place);
+    const result = await check(place);
+    const reason: unknown = Reflect.get(result, "reason");
+    assert.deepEqual(result, {
+      kind: "refused",
+      reason,
+      fix: workTreeFix(join(place.repository, ".git")),
+    });
+    assert.match(String(reason), /^(fatal|error): .+/);
+    assert.deepEqual(snapshot(place), before);
+  }));
 
 await test("CLV-391 the work tree fix line names the .git folder and the doctor command", () => {
   assert.equal(
@@ -179,53 +185,139 @@ await test("CLV-391 the work tree check runs only git, with hooks off and no che
     assert.ok(add.includes("core.hooksPath=/dev/null"));
   }));
 
-function cliRun(place: Place, json: "json" | "text") {
-  return spawnSync(
-    process.execPath,
-    [
-      resolve("src/cli.ts"),
-      "run",
-      "develop",
-      "--prompt",
-      "Change the file",
-      ...(json === "json" ? ["--json"] : []),
-    ],
-    {
-      cwd: place.repository,
-      env: {
-        ...process.env,
-        HOME: place.root,
-        XDG_CONFIG_HOME: join(place.root, "config"),
-        XDG_STATE_HOME: join(place.root, "xdg-state"),
-        CLOVING_RUNTIME_DIR: undefined,
+await test("CLV-391 cloving run checks the work tree with the environment it is given", () =>
+  withRepository(async (place) => {
+    const given = { PATH: process.env["PATH"], CLOVING_TEST_MARK: "given" };
+    const seen: unknown[] = [];
+    const recording: ProbeRunner = async (executable, options) => {
+      seen.push(options.env);
+      return failingAdd("fatal: denied")(executable, options);
+    };
+    const output: string[] = [];
+    const status = await runtimeCommand(
+      {
+        kind: "run",
+        workflowId: "develop",
+        source: { kind: "prompt", text: "Change the file" },
+        commandId: null,
+        json: false,
       },
-      encoding: "utf8",
-      timeout: 15_000,
-    },
-  );
+      {
+        runtimeDirectory: join(place.state, "run"),
+        workingDirectory: place.repository,
+        workTree: {
+          repository: place.repository,
+          probe: recording,
+          environment: given,
+        },
+        terminal: {
+          out: (text) => output.push(text),
+          error: (text) => output.push(text),
+        },
+        identifier: () => "c-1",
+        interrupted: () => new Promise(() => undefined),
+      },
+    );
+    assert.equal(status, 1);
+    assert.match(output.join("\n"), /^work-tree-not-available: fatal: denied/m);
+    assert.notEqual(seen.length, 0);
+    assert.deepEqual(
+      seen.filter((environment) => environment !== given),
+      [],
+    );
+  }));
+
+function committedRepository(directory: string): void {
+  const git = (parts: readonly string[]) =>
+    execFileSync("git", ["-C", directory, ...parts], { stdio: "ignore" });
+  git(["init", "--quiet", "--initial-branch", "main"]);
+  git(["config", "user.name", "Cloving Test"]);
+  git(["config", "user.email", "test@cloving.invalid"]);
+  git(["config", "commit.gpgsign", "false"]);
+  git(["commit", "--quiet", "--allow-empty", "-m", "Start"]);
 }
 
-await test(
-  "CLV-391 cloving run refuses before it sends the run when .git is not writable",
-  { skip: process.getuid?.() === 0 },
-  () =>
-    withRepository(async (place) => {
-      const folder = join(place.repository, ".git");
-      await chmod(folder, 0o555);
-      const text = cliRun(place, "text");
+const runArguments = ["run", "develop", "--prompt", "Change the file"];
+
+await test("CLV-391 cloving run refuses before it makes a run when .git is not writable, and status shows no new run", () =>
+  withHarness(async (harness) => {
+    const service = await harness.start();
+    committedRepository(harness.projectDirectory);
+    const folder = realpathSync(join(harness.projectDirectory, ".git"));
+    await chmod(folder, 0o555);
+    try {
+      const text = await harness.cli(runArguments);
       assert.notEqual(text.status, 0);
       assert.match(
         text.stderr,
         /^work-tree-not-available: (fatal|error): .+$/m,
       );
       assert.ok(text.stderr.includes(workTreeFix(folder)), text.stderr);
-      assert.doesNotMatch(text.stderr, /service/i);
-      const json = cliRun(place, "json");
+      const json = await harness.cli([...runArguments, "--json"]);
       assert.notEqual(json.status, 0);
-      const reply: unknown = JSON.parse(json.stdout);
-      assert.equal(
-        Reflect.get(Object(reply), "code"),
-        "work-tree-not-available",
-      );
-    }),
-);
+      assert.equal(fields(parsed(json))["code"], "work-tree-not-available");
+      const status = await harness.cli(["status", "--json"]);
+      assert.equal(status.status, 0, status.stderr);
+      assert.deepEqual(items(fields(parsed(status))["runs"]), []);
+      assert.deepEqual(harness.sent, []);
+    } finally {
+      await chmod(folder, 0o755);
+    }
+    await service.close();
+  }));
+
+await test("CLV-391 status of a run that failed because git could not make its work tree shows the code, the first line of the git error and the fix line", () =>
+  withHarness(async (harness) => {
+    const captured: HostPorts[] = [];
+    const scene = await effectScene(harness, {
+      effectLimit: 5,
+      host: (ports) => {
+        captured.push(ports);
+        return Promise.resolve({
+          close: () => Promise.resolve(),
+          reports: () => [],
+        });
+      },
+    });
+    const reply = await requested(scene, { commandId: "c-request", round: 1 });
+    await untilStates(scene, ["running"]);
+    const gitLine =
+      "fatal: cannot lock ref 'refs/heads/cloving/task': Permission denied";
+    const fix = workTreeFix("/work/project/.git");
+    const report = await scene.service.worker.reportEffect({
+      runId: scene.runId,
+      commandId: "c-report",
+      operationId: operationOf(scene.runId, { round: 1 }),
+      inputDigest: String(reply.operation?.inputDigest),
+      leaseGeneration: 1,
+      worker: "worker-1",
+      outcome: "failed",
+      reason: "work-tree-not-available",
+      result: `${gitLine}\n${fix}`,
+    });
+    assert.equal(report.disposition?.disposition, "applied");
+    const [ports] = captured;
+    assert.ok(ports);
+    await reconcileWorld({
+      state: ports.state,
+      submit: ports.submit,
+      runs: () =>
+        Promise.resolve([
+          { runId: scene.runId, receipt: "wrun-1", status: "failed" },
+        ]),
+      outcome: () => Promise.resolve({ kind: "waiting_for_decision" }),
+    });
+    const detail = `The SDK run of this run failed in the World. work-tree-not-available: ${gitLine} ${fix}`;
+    const json = await harness.cli(["status", scene.runId, "--json"]);
+    assert.equal(json.status, 0, json.stderr);
+    const run = fields(fields(parsed(json))["run"]);
+    assert.equal(run["state"], "failed");
+    assert.deepEqual(run["reason"], { code: "world-run-failed", detail });
+    const text = await harness.cli(["status", scene.runId]);
+    assert.equal(text.status, 0, text.stderr);
+    assert.ok(
+      text.stdout.split("\n").includes(`Reason: world-run-failed: ${detail}`),
+      text.stdout,
+    );
+    await scene.service.close();
+  }));

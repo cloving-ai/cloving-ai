@@ -269,39 +269,35 @@ await test("CLV-391 init --local prints no work tree warning when git can make a
     assert.doesNotMatch(result.stderr, /cannot make a work tree/);
   }));
 
-await test(
-  "CLV-391 init --local writes the workflow, warns with the fix line and exits 0 when .git is not writable",
-  { skip: process.getuid?.() === 0 },
-  () =>
-    withDoctor(async (scene) => {
-      committed(scene.repository);
-      const harness = await scene.program("claude", nativeAgent);
-      const folder = realpathSync(join(scene.repository, ".git"));
-      await chmod(folder, 0o555);
-      try {
-        const result = spawnSync(
-          process.execPath,
-          [resolve("src/cli.ts"), "init", "--local", "--harness", harness],
-          { cwd: scene.repository, env: scene.environment, encoding: "utf8" },
-        );
-        assert.equal(result.status, 0, result.stderr);
-        assert.match(
-          result.stderr,
-          /^Warning: work-tree-not-available: (fatal|error): .+$/m,
-        );
-        assert.ok(
-          result.stderr.split("\n").includes(`Fix: ${workTreeFix(folder)}`),
-          result.stderr,
-        );
-        assert.match(
-          await readFile(
-            join(scene.repository, ".cloving/workflows/develop.ts"),
-            "utf8",
-          ),
-          /localRound as developRound/,
-        );
-      } finally {
-        await chmod(folder, 0o755);
-      }
-    }),
-);
+await test("CLV-391 init --local writes the workflow, warns with the fix line and exits 0 when .git is not writable", () =>
+  withDoctor(async (scene) => {
+    committed(scene.repository);
+    const harness = await scene.program("claude", nativeAgent);
+    const folder = realpathSync(join(scene.repository, ".git"));
+    await chmod(folder, 0o555);
+    try {
+      const result = spawnSync(
+        process.execPath,
+        [resolve("src/cli.ts"), "init", "--local", "--harness", harness],
+        { cwd: scene.repository, env: scene.environment, encoding: "utf8" },
+      );
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(
+        result.stderr,
+        /^Warning: work-tree-not-available: (fatal|error): .+$/m,
+      );
+      assert.ok(
+        result.stderr.split("\n").includes(`Fix: ${workTreeFix(folder)}`),
+        result.stderr,
+      );
+      assert.match(
+        await readFile(
+          join(scene.repository, ".cloving/workflows/develop.ts"),
+          "utf8",
+        ),
+        /localRound as developRound/,
+      );
+    } finally {
+      await chmod(folder, 0o755);
+    }
+  }));
