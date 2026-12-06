@@ -29,7 +29,7 @@ const headFailureFix =
   "Fix the git error so that `git rev-parse HEAD` works in this repository, then run `cloving doctor`.";
 
 export const permissionFailure =
-  /permission denied|read-only file system|operation not permitted/i;
+  /permission denied|read-only file system|operation not permitted|unable to create directory for/i;
 
 export const workTreeAddFix =
   "Fix the git error so that `git worktree add` works in this repository, then run `cloving doctor`.";

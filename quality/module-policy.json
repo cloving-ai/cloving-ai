@@ -2411,6 +2411,7 @@
     "test/work-tree-claim.test.ts": "test",
     "test/work-tree-cleanup.test.ts": "test",
     "test/work-tree-fixture.ts": "test",
+    "test/work-tree-reason.test.ts": "test",
     "test/work-tree-skip.test.ts": "test",
     "test/work-tree.test.ts": "test",
     "test/worker-capacity-failures.test.ts": "test",
