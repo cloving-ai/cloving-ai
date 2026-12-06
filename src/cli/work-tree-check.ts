@@ -11,7 +11,7 @@ export interface WorkTreeSource {
   readonly environment: Readonly<NodeJS.ProcessEnv>;
 }
 
-export interface WorkTreeCheckRequest extends WorkTreeSource {
+interface WorkTreeCheckRequest extends WorkTreeSource {
   readonly state: string;
 }
 
@@ -46,7 +46,7 @@ function gitCall(request: WorkTreeCheckRequest) {
     });
 }
 
-export async function gitFolder(request: WorkTreeSource): Promise<string> {
+async function gitFolder(request: WorkTreeSource): Promise<string> {
   const output = await request.probe("git", {
     arguments: ["rev-parse", "--path-format=absolute", "--git-common-dir"],
     directory: request.repository,
@@ -143,6 +143,11 @@ export async function checkWorkTree(
       join(request.state, `${folderPrefix}${String(process.pid)}-`),
     );
     return await attempted(request, folder);
+  } catch (error) {
+    return {
+      kind: "skipped",
+      reason: String(Reflect.get(Object(error), "message")),
+    };
   } finally {
     await removeCreated(request.state, created);
   }

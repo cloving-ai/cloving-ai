@@ -140,6 +140,18 @@ await test("CLV-391 the work tree check refuses a repository whose .git folder h
     assert.deepEqual(snapshot(place), before);
   }));
 
+await test("CLV-391 the work tree check skips, and does not throw, when it cannot write to the state folder", () =>
+  withRepository(async (place) => {
+    await mkdir(place.state);
+    await chmod(place.state, 0o555);
+    try {
+      const result = await check(place);
+      assert.equal(result.kind, "skipped");
+    } finally {
+      await chmod(place.state, 0o755);
+    }
+  }));
+
 await test("CLV-391 the work tree fix line names the .git folder and the doctor command", () => {
   assert.equal(
     workTreeFix("/work/project/.git"),
