@@ -112,6 +112,8 @@ The command does these steps:
 
 When `cloving init` refuses, it prints the refusal code and a second line with the fix and the command to run, for example `cloving init --harness claude` when no terminal can ask the agent question. `cloving init --harness <name or path>` skips the agent question. When a name matches more than one working entry, `harness-ambiguous` lists each path and its type (a shim, the real binary, or a shell function or alias) and the `--harness` flag that picks one, including `--harness shell:<name>` for a shell function or alias. A later `cloving init` lists your current default first. The agent stays attached to your terminal, uses its normal permissions and returns its exit status when the session ends.
 
+Each run works in a git work tree, and git writes the data of each work tree in the `.git` folder of the repository. When git cannot write there, for example in a sandbox that mounts `.git` read-only, a run fails at its first step with `work-tree-not-available`. Cloving checks this before the first run: `cloving doctor` fails the `work-tree` check, `cloving init --local` prints a warning, and `cloving run` refuses before it makes a run. Each one shows the first line of the git error and the fix: allow writes to `.git` for the session, or run Cloving from a terminal that can write there, then run `cloving doctor`.
+
 ### A first useful run
 
 For a first run, select these options of `develop`:
@@ -147,8 +149,6 @@ Open `http://127.0.0.1:3663/` to watch the run. The run stops at your review of 
 
 - `cloving approve ...` completes the run. Merge the branch yourself.
 - `cloving deny ... --text "FEEDBACK"` sends your feedback to the agent for another round.
-
-If a run fails at its first step with `work-tree-not-available`, git cannot write to the `.git` folder of the repository, for example in a sandbox that mounts `.git` read-only. Cloving makes a work tree for each run, and git keeps the data of each work tree in `.git`. `cloving doctor` reports this as the `work-tree` check, `cloving init --local` prints a warning, and `cloving run` refuses before it makes a run. Allow writes to `.git`, or run Cloving from a terminal that can write there. Then run `cloving doctor`.
 
 When you trust a step, change it to a hands-off option. Ask the setup agent again with `cloving init --factory`, or edit the copy yourself. Then run `cloving workflows test develop` and `cloving reload`. After the first local run completes, the same command adds review, a plan, and regular maintenance.
 

@@ -279,14 +279,31 @@ const assessments: Readonly<
       nextAction: null,
       humanInputCanHelp: false,
     }),
-  failed: (input) =>
-    assessed("failed", {
-      code: input.details?.observation?.reason ?? "run-failed",
+  failed: (input) => {
+    const code = input.details?.observation?.reason ?? "run-failed";
+    return assessed("failed", {
+      code,
+      ...treeFailure(input, code),
       nextAction: null,
       humanInputCanHelp: true,
-    }),
+    });
+  },
   cancelled,
 };
+
+function treeFailure(
+  input: StatusInput,
+  code: string,
+): Pick<Assessment, "detail"> {
+  const failure = input.effects.findLast(
+    (effect) => effect.status === "failed",
+  );
+  if (failure?.reason !== "work-tree-not-available") return {};
+  if (failure.detail === undefined) return {};
+  const lead = details.get(code) ?? "A worker reported this reason.";
+  const cause = failure.detail.split("\n").join(" ");
+  return { detail: `${lead} work-tree-not-available: ${cause}` };
+}
 
 function evidence(observation: Observation | null): readonly string[] {
   if (observation === null) return [];

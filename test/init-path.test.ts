@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { execFileSync, spawnSync } from "node:child_process";
+import { realpathSync } from "node:fs";
+import { chmod, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import {
@@ -11,6 +12,7 @@ import {
 import { main } from "../src/cli/main.ts";
 import { privateSettingsPath } from "../src/cli/project-settings.ts";
 import { record } from "../src/protocol.ts";
+import { workTreeFix } from "../src/cli/work-tree-check.ts";
 import { withProject } from "./cli-fixture.ts";
 import { withDoctor } from "./doctor-fixture.ts";
 
@@ -231,4 +233,71 @@ await test("init rejects both path flags", () =>
     const result = cli(["init", "--local", "--factory"]);
     assert.equal(result.status, 2);
     assert.match(result.stderr, /conflicting-option/);
+  }));
+
+function committed(repository: string): void {
+  execFileSync("git", [
+    "-C",
+    repository,
+    "-c",
+    "user.name=Cloving Test",
+    "-c",
+    "user.email=test@cloving.invalid",
+    "-c",
+    "commit.gpgsign=false",
+    "commit",
+    "--quiet",
+    "--allow-empty",
+    "-m",
+    "Start",
+  ]);
+}
+
+const nativeAgent = `if (process.argv[2] === "--version") console.log("1.0.0 (Claude Code)");
+else process.exit(7);`;
+
+await test("CLV-391 init --local prints no work tree warning when git can make a work tree", () =>
+  withDoctor(async (scene) => {
+    committed(scene.repository);
+    const harness = await scene.program("claude", nativeAgent);
+    const result = spawnSync(
+      process.execPath,
+      [resolve("src/cli.ts"), "init", "--local", "--harness", harness],
+      { cwd: scene.repository, env: scene.environment, encoding: "utf8" },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.doesNotMatch(result.stderr, /cannot make a work tree/);
+  }));
+
+await test("CLV-391 init --local writes the workflow, warns with the fix line and exits 0 when .git is not writable", () =>
+  withDoctor(async (scene) => {
+    committed(scene.repository);
+    const harness = await scene.program("claude", nativeAgent);
+    const folder = realpathSync(join(scene.repository, ".git"));
+    await chmod(folder, 0o555);
+    try {
+      const result = spawnSync(
+        process.execPath,
+        [resolve("src/cli.ts"), "init", "--local", "--harness", harness],
+        { cwd: scene.repository, env: scene.environment, encoding: "utf8" },
+      );
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(
+        result.stderr,
+        /^Warning: work-tree-not-available: (fatal|error): .+$/m,
+      );
+      assert.ok(
+        result.stderr.split("\n").includes(`Fix: ${workTreeFix(folder)}`),
+        result.stderr,
+      );
+      assert.match(
+        await readFile(
+          join(scene.repository, ".cloving/workflows/develop.ts"),
+          "utf8",
+        ),
+        /localRound as developRound/,
+      );
+    } finally {
+      await chmod(folder, 0o755);
+    }
   }));

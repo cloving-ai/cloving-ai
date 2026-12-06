@@ -205,6 +205,8 @@ await test("CLV-013 an absent payload, a capability or a method that the worker 
     assert.deepEqual(await outside.deliver(intent(), signal), {
       kind: "failed",
       reason: "work-tree-not-available",
+      result:
+        "fatal: not a git repository (or any of the parent directories): .git",
     });
     await delay(50);
     assert.deepEqual(

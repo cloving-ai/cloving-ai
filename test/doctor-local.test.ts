@@ -14,6 +14,7 @@ import {
 
 const codes = [
   "git-repository",
+  "work-tree",
   "node-version",
   "harnesses",
   "default-harness",
@@ -40,7 +41,6 @@ const codes = [
   "retention",
   "theme",
   "demo-tool",
-  "work-tree",
 ];
 
 await test("CLV-207 doctor emits the ordered versioned report and local successes", () =>

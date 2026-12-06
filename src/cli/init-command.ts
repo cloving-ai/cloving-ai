@@ -1,4 +1,4 @@
-import { basename } from "node:path";
+import { basename, dirname } from "node:path";
 import { createInterface } from "node:readline/promises";
 import {
   harnessStartRequest,
@@ -23,8 +23,12 @@ import {
   selectedHarness,
 } from "./init-selection.ts";
 import { privateSettingsPath, projectSettings } from "./project-settings.ts";
-import { clientProgram, shellArgument } from "./runtime-directory.ts";
-import { workTreeRefusal } from "./work-tree-check.ts";
+import {
+  clientProgram,
+  runtimeDirectory,
+  shellArgument,
+} from "./runtime-directory.ts";
+import { checkWorkTree } from "./work-tree-check.ts";
 
 export async function chooseInitPath(context: {
   readonly question: (text: string) => Promise<string>;
@@ -102,9 +106,16 @@ async function localApplied(context: {
 }): Promise<number> {
   const status = await context.applyLocal(context.repository);
   if (status !== 0) return status;
-  const refusal = await workTreeRefusal(context);
-  if (refusal !== undefined)
-    process.stderr.write(`warning: work-tree-not-available: ${refusal}\n`);
+  const runtime = runtimeDirectory(context.environment, context.repository);
+  if (runtime === undefined) return status;
+  const checked = await checkWorkTree({
+    ...context,
+    state: dirname(runtime),
+  });
+  if (checked.kind !== "refused") return status;
+  process.stderr.write(
+    `Warning: work-tree-not-available: ${checked.reason}\nFix: ${checked.fix}\n`,
+  );
   return status;
 }
 

@@ -269,3 +269,60 @@ await test("CLV-322 a workflow conflict of a running run stays visible while its
     assert.equal(view.humanInputCanHelp, true, code);
   }
 });
+
+const treeDetail =
+  "fatal: cannot lock ref 'refs/heads/cloving/task': Permission denied";
+
+function treeEffect(fields: Parameters<typeof effect>[0] = {}) {
+  return effect({
+    status: "failed",
+    reason: "work-tree-not-available",
+    detail: treeDetail,
+    ...fields,
+  });
+}
+
+await test("CLV-391 a failed run whose last effect is a failed work tree effect adds git's error to its reason", () => {
+  const view = runView(
+    input({
+      status: "failed",
+      observed: { condition: "failed", reason: "world-run-failed" },
+      effects: [effect({ status: "completed" }), treeEffect()],
+    }),
+  );
+  assert.deepEqual(view.reason, {
+    code: "world-run-failed",
+    detail: `The SDK run of this run failed in the World. work-tree-not-available: ${treeDetail}`,
+  });
+});
+
+await test("CLV-391 a failed run keeps its plain reason when a later effect follows a failed work tree effect", () => {
+  const view = runView(
+    input({
+      status: "failed",
+      observed: { condition: "failed", reason: "agent-turn-failed" },
+      effects: [
+        treeEffect(),
+        effect({ status: "failed", reason: "agent-turn-failed" }),
+      ],
+    }),
+  );
+  assert.deepEqual(view.reason, {
+    code: "agent-turn-failed",
+    detail: "A worker reported this reason.",
+  });
+});
+
+await test("CLV-391 a failed run keeps git's error in its reason when a completed label effect follows the failed work tree effect", () => {
+  const view = runView(
+    input({
+      status: "failed",
+      observed: { condition: "failed", reason: "world-run-failed" },
+      effects: [treeEffect(), effect({ status: "completed" })],
+    }),
+  );
+  assert.deepEqual(view.reason, {
+    code: "world-run-failed",
+    detail: `The SDK run of this run failed in the World. work-tree-not-available: ${treeDetail}`,
+  });
+});

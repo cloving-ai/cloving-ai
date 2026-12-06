@@ -6,7 +6,6 @@ import type { HarnessStartRequest } from "../harness-start.ts";
 import { initCommand } from "./init-command.ts";
 import { configCommand } from "./config-command.ts";
 import type { ProbeRunner } from "./probe-command.ts";
-import { workTreeRefusal } from "./work-tree-check.ts";
 import { doctorCommand } from "./doctor.ts";
 import { randomUUID } from "node:crypto";
 import packageMetadata from "#package" with { type: "json" };
@@ -126,10 +125,10 @@ function serviceCommand(
   invocation: RuntimeInvocation & { readonly repository?: string },
   context: {
     readonly watchPr?: WatchPrSettings | undefined;
-    readonly doctorProbe?: ProbeRunner;
     readonly environment: Readonly<NodeJS.ProcessEnv>;
     readonly repository: string | undefined;
     readonly workspace?: WorkspaceRecord | undefined;
+    readonly doctorProbe?: ProbeRunner;
   },
 ): Promise<number> {
   const { repository, environment } = context;
@@ -141,7 +140,11 @@ function serviceCommand(
       ? {}
       : { repositoryClient: clientCommand({}, { repository }) }),
     workingDirectory: process.cwd(),
-    ...workTreeAdmission({ ...context, repository }),
+    ...(repository === undefined || context.doctorProbe === undefined
+      ? {}
+      : {
+          workTree: { repository, probe: context.doctorProbe, environment },
+        }),
     terminal,
     identifier: randomUUID,
     interrupted: () =>
@@ -161,18 +164,6 @@ function serviceCommand(
       variables: process.env,
     }) ?? runtimeCommand(invocation, commandEnvironment)
   );
-}
-
-function workTreeAdmission(context: {
-  readonly doctorProbe?: ProbeRunner;
-  readonly environment: Readonly<NodeJS.ProcessEnv>;
-  readonly repository: string | undefined;
-}): Pick<CommandEnvironment, "workTreeRefusal"> {
-  const { doctorProbe: probe, environment, repository } = context;
-  if (probe === undefined || repository === undefined) return {};
-  return {
-    workTreeRefusal: () => workTreeRefusal({ repository, environment, probe }),
-  };
 }
 
 function isInspection(

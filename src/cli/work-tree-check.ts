@@ -1,126 +1,195 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readdir, rm, stat } from "node:fs/promises";
-import { dirname, isAbsolute, join, resolve } from "node:path";
-import { workTreeFix } from "../doctor-report.ts";
-import type { ProbeRunner } from "./probe-command.ts";
-import { clientProgram, runtimeDirectory } from "./runtime-directory.ts";
+import { mkdir, mkdtemp, readdir, rm, rmdir } from "node:fs/promises";
+import { dirname, join, relative, resolve } from "node:path";
+import type { ProbeOutput, ProbeRunner } from "./probe-command.ts";
 
-const staleMilliseconds = 600_000;
-const checkMilliseconds = 30_000;
+const folderPrefix = "work-tree-check-";
+const gitMilliseconds = 30_000;
 
-export interface WorkTreeCheckRequest {
+export interface WorkTreeSource {
   readonly repository: string;
-  readonly state: string;
   readonly probe: ProbeRunner;
   readonly environment: Readonly<NodeJS.ProcessEnv>;
-  readonly client: string;
+}
+
+interface WorkTreeCheckRequest extends WorkTreeSource {
+  readonly state: string;
 }
 
 export type WorkTreeCheck =
-  | { readonly result: "ok" }
-  | { readonly result: "skip"; readonly reason: string }
-  | { readonly result: "fail"; readonly reason: string; readonly fix: string };
+  | { readonly kind: "ready" }
+  | { readonly kind: "refused"; readonly reason: string; readonly fix: string }
+  | { readonly kind: "skipped"; readonly reason: string; readonly fix: string };
 
-export async function workTreeCheck(
-  request: WorkTreeCheckRequest,
-): Promise<WorkTreeCheck> {
-  const git = gitRunner(request);
-  const head = await git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
-  if (head.reason !== null)
-    return { result: "skip", reason: "The repository has no commit yet" };
-  const folder = join(request.state, "work-tree-checks");
-  await removeStale(folder, git);
-  const path = join(folder, randomUUID());
+const firstCommitFix =
+  "Make a first commit in this repository, for example `git commit --allow-empty -m Start`, then run `cloving doctor`.";
+
+const headFailureFix =
+  "Fix the git error so that `git rev-parse HEAD` works in this repository, then run `cloving doctor`.";
+
+function stateFolderFix(state: string): string {
+  return `Allow writes to the Cloving state folder \`${state}\`, then run \`cloving doctor\`.`;
+}
+
+export function workTreeFix(gitFolder: string): string {
+  return `Git cannot write to this repository's .git folder, so Cloving cannot make a work tree. Allow writes to \`.git\` for this session (the folder \`${gitFolder}\`), or run Cloving from a terminal that can write there, then run \`cloving doctor\`.`;
+}
+
+export function gitErrorLine(output: {
+  readonly stderr?: string;
+  readonly message?: string;
+}): string {
+  const lines = `${output.stderr ?? ""}\n${output.message ?? ""}`
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+  const failure = lines.find((line) => /^(fatal|error):/.test(line));
+  return failure ?? lines[0] ?? "git failed with no message";
+}
+
+function gitCall(request: WorkTreeCheckRequest) {
+  return (parts: readonly string[]): Promise<ProbeOutput> =>
+    request.probe("git", {
+      arguments: ["-c", "core.hooksPath=/dev/null", ...parts],
+      directory: request.repository,
+      env: request.environment,
+      milliseconds: gitMilliseconds,
+    });
+}
+
+export function gitFolderPath(repository: string, common: string): string {
+  return resolve(repository, common.trim() || ".git");
+}
+
+async function gitFolder(request: WorkTreeSource): Promise<string> {
+  const output = await request.probe("git", {
+    arguments: ["rev-parse", "--git-common-dir"],
+    directory: request.repository,
+    env: request.environment,
+    milliseconds: gitMilliseconds,
+  });
+  return gitFolderPath(
+    request.repository,
+    output.reason === null ? output.stdout : "",
+  );
+}
+
+function processAlive(identifier: number): boolean {
   try {
-    await mkdir(folder, { recursive: true });
+    process.kill(identifier, 0);
+    return true;
+  } catch (error) {
+    return Reflect.get(Object(error), "code") === "EPERM";
+  }
+}
+
+function abandoned(name: string): boolean {
+  if (!name.startsWith(folderPrefix)) return false;
+  const identifier = Number(name.slice(folderPrefix.length).split("-")[0]);
+  if (!Number.isSafeInteger(identifier) || identifier < 1) return false;
+  return !processAlive(identifier);
+}
+
+async function sweep(state: string): Promise<void> {
+  const names = await readdir(state);
+  for (const name of names.filter(abandoned))
+    await rm(join(state, name), { recursive: true, force: true });
+}
+
+async function removeCreated(
+  state: string,
+  created: string | undefined,
+): Promise<void> {
+  if (created === undefined) return;
+  const depth = relative(created, state).split("/").filter(Boolean).length;
+  let folder = state;
+  for (let level = 0; level <= depth; level += 1) {
+    await rmdir(folder).catch(() => undefined);
+    folder = dirname(folder);
+  }
+}
+
+async function attempted(
+  request: WorkTreeCheckRequest,
+  folder: string,
+): Promise<WorkTreeCheck> {
+  const git = gitCall(request);
+  const tree = join(folder, "tree");
+  try {
     const added = await git([
       "worktree",
       "add",
       "--detach",
       "--no-checkout",
-      path,
-      "HEAD",
+      tree,
     ]);
-    if (added.reason === null) return { result: "ok" };
+    if (added.reason === null) return { kind: "ready" };
     return {
-      result: "fail",
-      reason: errorLine(added.stderr ?? "") ?? added.reason,
-      fix: workTreeFix({
-        gitFolder: await gitFolder(request.repository, git),
-        client: request.client,
-      }),
+      kind: "refused",
+      reason: gitErrorLine({
+        stderr: added.stderr ?? "",
+        message: added.reason,
+      }).replace(/\.$/, ""),
+      fix: workTreeFix(await gitFolder(request)),
     };
   } finally {
-    await removeTree(path, git);
+    await git(["worktree", "remove", "--force", tree]);
+    await rm(folder, { recursive: true, force: true });
     await git(["worktree", "prune"]);
   }
 }
 
-export async function workTreeRefusal(
-  request: Omit<WorkTreeCheckRequest, "state" | "client">,
-): Promise<string | undefined> {
-  const runtime = runtimeDirectory(request.environment, request.repository);
-  if (runtime === undefined) return undefined;
-  const checked = await workTreeCheck({
-    ...request,
-    state: dirname(runtime),
-    client: clientProgram(),
-  });
-  if (checked.result !== "fail") return undefined;
-  return `${checked.reason}. ${checked.fix}`;
-}
-
-type GitRunner = (
-  parts: readonly string[],
-) => ReturnType<WorkTreeCheckRequest["probe"]>;
-
-function gitRunner(request: WorkTreeCheckRequest): GitRunner {
-  return (parts) =>
-    request.probe("git", {
-      arguments: parts,
-      env: request.environment,
-      directory: request.repository,
-      milliseconds: checkMilliseconds,
-    });
-}
-
-async function removeTree(path: string, git: GitRunner): Promise<void> {
-  await git(["worktree", "remove", "--force", path]);
-  await rm(path, { recursive: true, force: true });
-}
-
-async function removeStale(folder: string, git: GitRunner): Promise<void> {
-  const entries = await readdir(folder).catch(() => []);
-  const limit = Date.now() - staleMilliseconds;
-  for (const entry of entries) {
-    const path = join(folder, entry);
-    const changed = await stat(path).catch(() => undefined);
-    if (changed !== undefined && changed.mtimeMs < limit)
-      await removeTree(path, git);
+export async function checkWorkTree(
+  request: WorkTreeCheckRequest,
+): Promise<WorkTreeCheck> {
+  const git = gitCall(request);
+  const head = await git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
+  if (head.exitCode === 1 && (head.stderr ?? "").trim() === "")
+    return {
+      kind: "skipped",
+      reason: "The repository has no commit",
+      fix: firstCommitFix,
+    };
+  if (head.reason !== null)
+    return {
+      kind: "skipped",
+      reason: gitErrorLine({ stderr: head.stderr ?? "", message: head.reason }),
+      fix: headFailureFix,
+    };
+  const created = await mkdir(request.state, { recursive: true }).catch(
+    (error: unknown) => (error instanceof Error ? error : new Error("mkdir")),
+  );
+  if (created instanceof Error)
+    return {
+      kind: "skipped",
+      reason: created.message,
+      fix: stateFolderFix(request.state),
+    };
+  try {
+    await sweep(request.state);
+    const folder = await mkdtemp(
+      join(request.state, `${folderPrefix}${String(process.pid)}-`),
+    );
+    return await attempted(request, folder);
+  } catch (error) {
+    return {
+      kind: "skipped",
+      reason: String(Reflect.get(Object(error), "message")),
+      fix: stateFolderFix(request.state),
+    };
+  } finally {
+    await removeCreated(request.state, created);
   }
-  if (entries.length > 0) await git(["worktree", "prune"]);
 }
 
-async function gitFolder(repository: string, git: GitRunner): Promise<string> {
-  const common = await git(["rev-parse", "--git-common-dir"]);
-  const path = firstLine(common.stdout);
-  if (common.reason !== null || path === undefined)
-    return join(repository, ".git");
-  return isAbsolute(path) ? path : resolve(repository, path);
-}
-
-function nonEmptyLines(text: string): readonly string[] {
-  return text
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line !== "");
-}
-
-function firstLine(text: string): string | undefined {
-  return nonEmptyLines(text)[0];
-}
-
-function errorLine(text: string): string | undefined {
-  const lines = nonEmptyLines(text);
-  return lines.find((line) => /^(fatal|error):/.test(line)) ?? lines[0];
+export async function workTreeRefusal(
+  source: WorkTreeSource | undefined,
+  place: { readonly state: string },
+): Promise<{ readonly code: string; readonly detail: string } | undefined> {
+  if (source === undefined) return undefined;
+  const checked = await checkWorkTree({ ...source, ...place });
+  if (checked.kind !== "refused") return undefined;
+  return {
+    code: "work-tree-not-available",
+    detail: `${checked.reason}. ${checked.fix}`,
+  };
 }
