@@ -36,7 +36,8 @@ await test("CLV-391 run refuses before it creates a run when git cannot make a w
       }
     })();
     assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /^work-tree-not-available: fatal: /);
+    assert.match(result.stderr, /^work-tree-not-available: fatal: /m);
+    assert.match(result.stderr, /^Command ID: /m);
     assert.ok(
       result.stderr.includes(
         workTreeFix({

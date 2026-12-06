@@ -268,11 +268,12 @@ export function treeFailure(error: unknown): string {
     : "work-tree-not-available";
 }
 
-export function treeFailureDetail(error: unknown, repository: string): string {
-  const reason = treeFailure(error);
-  if (reason !== "work-tree-not-available") return reason;
+async function treeFailureNote(
+  error: unknown,
+  repository: string,
+): Promise<string> {
   const fix = workTreeFix({
-    gitFolder: join(repository, ".git"),
+    gitFolder: await commonFolder(repository),
     client: clientProgram(),
   });
   const stderr =
@@ -280,9 +281,24 @@ export function treeFailureDetail(error: unknown, repository: string): string {
       ? String(error.stderr)
       : "";
   const line = errorLine(stderr);
-  return line === undefined
-    ? `${reason}. ${fix}`
-    : `${reason}: ${line}. ${fix}`;
+  return line === undefined ? fix : `${line}. ${fix}`;
+}
+
+export async function treeFailureDetail(
+  error: unknown,
+  repository: string,
+): Promise<string> {
+  const reason = treeFailure(error);
+  if (reason !== "work-tree-not-available") return reason;
+  return `${reason}: ${await treeFailureNote(error, repository)}`;
+}
+
+async function commonFolder(repository: string): Promise<string> {
+  const folder = await git({
+    directory: repository,
+    parts: ["rev-parse", "--git-common-dir"],
+  }).catch(() => ".git");
+  return resolve(repository, folder.trim());
 }
 
 export async function changes(tree: WorkTree): Promise<Changes> {

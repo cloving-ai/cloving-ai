@@ -134,13 +134,13 @@ async function run(
   environment: Located,
   invocation: Invoked<"run">,
 ): Promise<number> {
+  const format = identified(environment, invocation);
   const refusal = await environment.workTreeRefusal?.();
   if (refusal !== undefined)
     return failed(environment, {
       error: { code: "work-tree-not-available", detail: refusal },
-      format: { json: invocation.json },
+      format,
     });
-  const format = identified(environment, invocation);
   const { source } = invocation;
   const read: Submission =
     source.kind === "input"
