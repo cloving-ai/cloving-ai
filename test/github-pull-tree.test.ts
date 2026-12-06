@@ -291,3 +291,17 @@ await test("CLV-305 prepare refuses an invalid number, a nested branch, a diverg
       ],
     );
   }));
+
+await test("CLV-391 the GitHub worker keeps the first line of the git error, with no permission fix line, when git cannot make a work tree for a reason other than permission", () =>
+  withGithub(async (scene) => {
+    writeFileSync(join(scene.repository, ".git", "worktrees"), "not a folder");
+    const prepared = await scene.perform(scene.worker(), {
+      method: "prepare",
+      payload: {},
+    });
+    assert.equal(prepared.reason, "work-tree-not-available");
+    const [gitLine, rest] = String(prepared.result).split("\n");
+    assert.match(String(gitLine), /^(fatal|error): .+/);
+    assert.doesNotMatch(String(gitLine), /permission denied/i);
+    assert.equal(rest, undefined);
+  }));

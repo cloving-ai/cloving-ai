@@ -8,6 +8,7 @@ import {
 
 export const doctorCodes = [
   "git-repository",
+  "work-tree",
   "node-version",
   "harnesses",
   "default-harness",
@@ -55,6 +56,8 @@ export function doctorFixes(
 ): Readonly<Record<DoctorCode, string>> {
   return {
     "git-repository": "Change to the repository, or run: git init",
+    "work-tree":
+      "Fix the `git-repository` check first, then run `cloving doctor`.",
     "node-version": nodeVersionFix,
     harnesses: "Install a harness: npm install -g @anthropic-ai/claude-code",
     "default-harness": `Install a harness: npm install -g @anthropic-ai/claude-code; select it: CLOVING_WORKER=claude ${client} doctor; clear command overrides: unset CLOVING_CLAUDE_COMMAND CLOVING_CODEX_COMMAND; edit private harness.command if configured; for another harness: ${client} config set harness.turn '[...]'`,

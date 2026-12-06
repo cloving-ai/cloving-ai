@@ -20,6 +20,7 @@ export interface EffectSummary {
   readonly attempts: number;
   readonly limit: number;
   readonly waitingSince: string | null;
+  readonly detail?: string;
 }
 
 export interface BudgetSummary {

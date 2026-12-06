@@ -112,6 +112,8 @@ The command does these steps:
 
 When `cloving init` refuses, it prints the refusal code and a second line with the fix and the command to run, for example `cloving init --harness claude` when no terminal can ask the agent question. `cloving init --harness <name or path>` skips the agent question. When a name matches more than one working entry, `harness-ambiguous` lists each path and its type (a shim, the real binary, or a shell function or alias) and the `--harness` flag that picks one, including `--harness shell:<name>` for a shell function or alias. A later `cloving init` lists your current default first. The agent stays attached to your terminal, uses its normal permissions and returns its exit status when the session ends.
 
+Each run works in a git work tree, and git writes the data of each work tree in the `.git` folder of the repository. When git cannot write there, for example in a sandbox that mounts `.git` read-only, a run fails at its first step with `work-tree-not-available`. Cloving checks this before the first run: `cloving doctor` fails the `work-tree` check, `cloving init --local` prints a warning, and `cloving run` refuses before it makes a run. Each one shows the first line of the git error and one fix line. When git reports a permission failure, for example `Permission denied` or `Read-only file system`, the fix is: allow writes to `.git` for the session, or run Cloving from a terminal that can write there, then run `cloving doctor`. For another git error, the fix line tells you to fix that error so that `git worktree add` works.
+
 ### A first useful run
 
 For a first run, select these options of `develop`:

@@ -14,7 +14,6 @@ import { capacityCalls } from "./github-work-capacity.ts";
 import {
   methodReasons,
   methods,
-  ReviewTimeout,
   type Method,
   type MethodSettings,
 } from "./github-methods.ts";
@@ -149,10 +148,11 @@ async function outcome(
       return { outcome: "stopped", endedAt: new Date().toISOString() };
     const reason = String(Reflect.get(Object(error), "message"));
     const detail: unknown = Reflect.get(Object(error), "detail");
+    const { result } = error instanceof Error && "result" in error ? error : {};
     return {
       ...interrupted(failureReason(reason, detail)),
       ...(typeof detail === "string" ? { detail } : {}),
-      ...(error instanceof ReviewTimeout ? { result: error.detail } : {}),
+      ...(typeof result === "string" ? { result } : {}),
     };
   }
 }

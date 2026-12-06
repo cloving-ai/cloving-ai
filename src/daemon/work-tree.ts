@@ -1,5 +1,11 @@
 import { readRecord, writeRecord, operationKey } from "./operation-journal.ts";
 import { claimReleased } from "./tree-claims.ts";
+import {
+  gitErrorLine,
+  gitFolderPath,
+  permissionFailure,
+  workTreeFix,
+} from "../cli/work-tree-check.ts";
 import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, realpath } from "node:fs/promises";
@@ -43,6 +49,7 @@ interface GitCall {
 async function git(call: GitCall): Promise<string> {
   const { directory, parts, signal } = call;
   const { stdout } = await executed("git", ["-C", directory, ...parts], {
+    env: { ...process.env, LANGUAGE: "C" },
     ...(signal === undefined ? {} : { signal }),
   });
   return stdout;
@@ -254,7 +261,7 @@ async function cleanOutput(
   if (dirty) throw new Error("branch-worktree-not-clean");
 }
 
-export function treeFailure(error: unknown): string {
+function treeFailure(error: unknown): string {
   const reason = error instanceof Error ? error.message : "";
   return [
     "branch-worktree-not-found",
@@ -263,6 +270,45 @@ export function treeFailure(error: unknown): string {
   ].includes(reason)
     ? reason
     : "work-tree-not-available";
+}
+
+function gitStandardError(error: unknown): string | undefined {
+  if (!(error instanceof Error) || !("stderr" in error)) return undefined;
+  return typeof error.stderr === "string" ? error.stderr : undefined;
+}
+
+export async function treeFailureText(
+  repository: string,
+  error: unknown,
+): Promise<string> {
+  const stderr = gitStandardError(error);
+  const line = gitErrorLine({
+    stderr: stderr ?? "",
+    message: error instanceof Error ? error.message : "",
+  });
+  if (stderr === undefined || !permissionFailure.test(line)) return line;
+  const common = await git({
+    directory: repository,
+    parts: ["rev-parse", "--git-common-dir"],
+  }).catch(() => ".git");
+  return `${line}\n${workTreeFix(gitFolderPath(repository, common))}`;
+}
+
+export async function treeRefusal(
+  repository: string,
+  error: unknown,
+): Promise<{
+  readonly kind: "failed";
+  readonly reason: string;
+  readonly result?: string;
+}> {
+  const reason = treeFailure(error);
+  if (reason !== "work-tree-not-available") return { kind: "failed", reason };
+  return {
+    kind: "failed",
+    reason,
+    result: await treeFailureText(repository, error),
+  };
 }
 
 export async function changes(tree: WorkTree): Promise<Changes> {

@@ -1,4 +1,4 @@
-import { basename } from "node:path";
+import { basename, dirname } from "node:path";
 import { createInterface } from "node:readline/promises";
 import {
   harnessStartRequest,
@@ -23,7 +23,12 @@ import {
   selectedHarness,
 } from "./init-selection.ts";
 import { privateSettingsPath, projectSettings } from "./project-settings.ts";
-import { clientProgram, shellArgument } from "./runtime-directory.ts";
+import {
+  clientProgram,
+  runtimeDirectory,
+  shellArgument,
+} from "./runtime-directory.ts";
+import { checkWorkTree } from "./work-tree-check.ts";
 
 export async function chooseInitPath(context: {
   readonly question: (text: string) => Promise<string>;
@@ -74,7 +79,8 @@ export async function initCommand(context: {
       },
     );
     await offerSigning({ ...context, repository: context.repository });
-    if (path === "local") return await context.applyLocal(context.repository);
+    if (path === "local")
+      return await localApplied({ ...context, repository: context.repository });
     const request = harnessStartRequest(entry, {
       repository: context.repository,
       environment: context.environment,
@@ -90,6 +96,27 @@ export async function initCommand(context: {
     writeRefusal(error, context);
     return 2;
   }
+}
+
+async function localApplied(context: {
+  readonly repository: string;
+  readonly environment: Readonly<NodeJS.ProcessEnv>;
+  readonly probe: ProbeRunner;
+  readonly applyLocal: (repository: string) => Promise<number>;
+}): Promise<number> {
+  const status = await context.applyLocal(context.repository);
+  if (status !== 0) return status;
+  const runtime = runtimeDirectory(context.environment, context.repository);
+  if (runtime === undefined) return status;
+  const checked = await checkWorkTree({
+    ...context,
+    state: dirname(runtime),
+  });
+  if (checked.kind !== "refused") return status;
+  process.stderr.write(
+    `Warning: work-tree-not-available: ${checked.reason}\nFix: ${checked.fix}\n`,
+  );
+  return status;
 }
 
 async function offerSigning(context: {

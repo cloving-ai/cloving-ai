@@ -14,6 +14,7 @@ import {
 
 const codes = [
   "git-repository",
+  "work-tree",
   "node-version",
   "harnesses",
   "default-harness",

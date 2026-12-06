@@ -271,6 +271,7 @@ await test("CLV-013 a result line with no line end is read, a line that is no JS
     assert.deepEqual(await scene.worker("complete").deliver(next, signal), {
       kind: "failed",
       reason: "work-tree-not-available",
+      result: `fatal: '${join(scene.directory, "worktrees", "ticket-one")}' already exists`,
     });
   }));
 

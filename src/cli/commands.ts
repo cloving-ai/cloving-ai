@@ -24,7 +24,8 @@ import type { WatchPrSettings } from "./watch-pr-settings.ts";
 import type { WatchThemeSettings } from "./watch-themes.ts";
 import { withCiReruns } from "./github-ci-progress.ts";
 import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { workTreeRefusal, type WorkTreeSource } from "./work-tree-check.ts";
 import {
   record,
   type Fields,
@@ -47,6 +48,7 @@ export interface CommandEnvironment {
   readonly client?: string;
   readonly repositoryClient?: string;
   readonly workingDirectory: string;
+  readonly workTree?: WorkTreeSource;
   readonly terminal: Terminal;
   readonly identifier: () => string;
   readonly interrupted: () => Promise<void>;
@@ -144,6 +146,11 @@ async function run(
       : { kind: "read", source };
   if (read.kind === "error")
     return failed(environment, { error: read.error, format });
+  const refusal = await workTreeRefusal(environment.workTree, {
+    state: dirname(environment.runtimeDirectory),
+  });
+  if (refusal !== undefined)
+    return failed(environment, { error: refusal, format });
   return mutated(environment, {
     format,
     request: runRequest({

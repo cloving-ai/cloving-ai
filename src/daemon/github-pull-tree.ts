@@ -10,7 +10,13 @@ import {
 } from "./github-operation.ts";
 import { operationKey, readRecord, writeRecord } from "./operation-journal.ts";
 import { releaseClaim, takeClaim } from "./tree-claims.ts";
-import { treeClaim, treeName, workTree, type WorkTree } from "./work-tree.ts";
+import {
+  treeClaim,
+  treeFailureText,
+  treeName,
+  workTree,
+  type WorkTree,
+} from "./work-tree.ts";
 
 const clovingPrefix = "cloving/";
 
@@ -31,8 +37,10 @@ async function treeAt(
     target: place.target,
     signal,
     base: place.base,
-  }).catch(() => {
-    throw new Error("work-tree-not-available");
+  }).catch(async (error: unknown) => {
+    throw Object.assign(new Error("work-tree-not-available"), {
+      result: await treeFailureText(settings.repository, error),
+    });
   });
 }
 

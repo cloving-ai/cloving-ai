@@ -194,6 +194,10 @@ interface ReviewWait {
 export class ReviewTimeout extends Error {
   readonly detail: string;
 
+  get result(): string {
+    return this.detail;
+  }
+
   constructor(wait: ReviewWait) {
     super("review-not-received");
     this.detail = JSON.stringify({

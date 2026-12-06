@@ -128,6 +128,7 @@ function serviceCommand(
     readonly environment: Readonly<NodeJS.ProcessEnv>;
     readonly repository: string | undefined;
     readonly workspace?: WorkspaceRecord | undefined;
+    readonly doctorProbe?: ProbeRunner;
   },
 ): Promise<number> {
   const { repository, environment } = context;
@@ -139,6 +140,11 @@ function serviceCommand(
       ? {}
       : { repositoryClient: clientCommand({}, { repository }) }),
     workingDirectory: process.cwd(),
+    ...(repository === undefined || context.doctorProbe === undefined
+      ? {}
+      : {
+          workTree: { repository, probe: context.doctorProbe, environment },
+        }),
     terminal,
     identifier: randomUUID,
     interrupted: () =>
