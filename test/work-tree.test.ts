@@ -123,15 +123,13 @@ await test(
       await chmod(join(place.repository, ".git"), 0o555);
       const before = snapshot(place);
       const result = await check(place);
-      assert.equal(result.kind, "refused");
-      assert.match(
-        "reason" in result ? result.reason : "",
-        /^(fatal|error): .+/,
-      );
-      assert.equal(
-        "fix" in result ? result.fix : "",
-        workTreeFix(join(place.repository, ".git")),
-      );
+      const reason: unknown = Reflect.get(result, "reason");
+      assert.deepEqual(result, {
+        kind: "refused",
+        reason,
+        fix: workTreeFix(join(place.repository, ".git")),
+      });
+      assert.match(String(reason), /^(fatal|error): .+/);
       assert.deepEqual(snapshot(place), before);
     }),
 );

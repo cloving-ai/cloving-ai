@@ -30,14 +30,14 @@ The homepage is [cloving.ai](https://cloving.ai). Cloving uses the [MIT license]
 
 A factory is a set of workflows that pass work to one another. The table shows each stage of the work, the template that does it and the built-in steps that it uses. The last column shows where a person can decide. During `cloving init`, the setup agent asks about these decision points. `cloving templates copy` alone keeps the defaults; edit the copied files to change them.
 
-| Stage     | Template        | What Cloving does                                                                                                                                                               | A person can                                     |
-| --------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| Plan      | `idea-to-issue` | An agent turn researches an idea and writes a draft issue. A review turn or a person checks the draft. Cloving posts the issue.                                                 | Read the draft. Approve the post.                |
-| Implement | `develop`       | An agent turn works on a new branch in its own git work tree.                                                                                                                   | Select the ticket.                               |
-| Review    | `develop`       | A code review app scores the pull request (Greptile at 5/5 in the default), a review turn of your agent reviews it, or a person reviews it.                                     | Accept the work, or deny it with feedback.       |
-| Revise    | `develop`       | The review findings and the output of a failed check, merge conflict or CI run go to the next agent turn.                                                                       | Tell the agent what to do with partial work.     |
-| Ship      | `develop`       | Cloving merges the pull request after the checks and CI pass. Other options wait for your approval, or leave the branch for you.                                                | Approve the merge, or merge the branch yourself. |
-| Feedback  | `review-day`    | Each day, Cloving runs `cloving report` and your read-only commands. One agent turn analyzes the evidence and a second turn critiques it. Cloving posts the report as an issue. | Approve one improvement, or none.                |
+| Stage | Template | What Cloving does | A person can |
+| --- | --- | --- | --- |
+| Plan | `idea-to-issue` | An agent turn researches an idea and writes a draft issue. A review turn or a person checks the draft. Cloving posts the issue. | Read the draft. Approve the post. |
+| Implement | `develop` | An agent turn works on a new branch in its own git work tree. | Select the ticket. |
+| Review | `develop` | A code review app scores the pull request (Greptile at 5/5 in the default), a review turn of your agent reviews it, or a person reviews it. | Accept the work, or deny it with feedback. |
+| Revise | `develop` | The review findings and the output of a failed check, merge conflict or CI run go to the next agent turn. | Tell the agent what to do with partial work. |
+| Ship | `develop` | Cloving merges the pull request after the checks and CI pass. Other options wait for your approval, or leave the branch for you. | Approve the merge, or merge the branch yourself. |
+| Feedback | `review-day` | Each day, Cloving runs `cloving report` and your read-only commands. One agent turn analyzes the evidence and a second turn critiques it. Cloving posts the report as an issue. | Approve one improvement, or none. |
 
 ### The templates connect
 
@@ -191,15 +191,15 @@ A workflow in `.cloving/workflows/` belongs to the repository, and you can commi
 
 A workflow is an exported async function with the `"use workflow"` directive. A `<name>.declaration.json` file beside it names the capabilities, methods, hand-off targets, commands and effect limit of the workflow. Cloving checks and compiles each workflow before it registers it. The steps come from `cloving/workflows`:
 
-| Step                              | What it does                                                                       |
-| --------------------------------- | ---------------------------------------------------------------------------------- |
-| `protectedEffect`                 | Asks Cloving for one effect, for example an agent turn or a GitHub operation.      |
-| `waitForDecision`                 | Opens a decision for a person and waits for the answer.                            |
+| Step | What it does |
+| --- | --- |
+| `protectedEffect` | Asks Cloving for one effect, for example an agent turn or a GitHub operation. |
+| `waitForDecision` | Opens a decision for a person and waits for the answer. |
 | `reviewByAgent`, `reviewByPerson` | Get a review of an exact commit or draft from Greptile, a review turn or a person. |
-| `mergeWhenGreen`, `mergeByPerson` | Merge a pull request after the checks and CI pass, with or without your approval.  |
-| `runCommand`, `waitForCommand`    | Run a command that you configure, one time or as a durable wait.                   |
-| `handoff`, `waitForRun`           | Start a run of a declared workflow, and wait for its outcome.                      |
-| `sleep`                           | Pause the workflow for a number of seconds.                                        |
+| `mergeWhenGreen`, `mergeByPerson` | Merge a pull request after the checks and CI pass, with or without your approval. |
+| `runCommand`, `waitForCommand` | Run a command that you configure, one time or as a durable wait. |
+| `handoff`, `waitForRun` | Start a run of a declared workflow, and wait for its outcome. |
+| `sleep` | Pause the workflow for a number of seconds. |
 
 A turn profile sets the agent, the model and the environment of one kind of turn. For Claude Code, a profile can also set the spend limit and the allowed tools. A read-only review turn is one example. Your workflow code also sets the number of rounds, the effect limit and each decision point.
 
@@ -641,14 +641,14 @@ In each built-in theme, the text colors have a contrast of at least 4.5:1 on the
 
 The watch server puts each usable theme on the page as CSS custom properties, one for each token. The name of a property is the token name with `-` in place of `.`, for example `--color-state-running` and `--shape-cut`. The page takes its colors, corner cuts, borders, text size, gaps and fonts from these properties. Only the logo, the colors of the workflow lines, the text on state colors and the error text in code windows keep fixed colors. Each art slot that a theme sets becomes the page class `art-<slot>`, for example `art-station`, and the custom properties `--art-<slot>`, `--art-<slot>-repeat` and `--art-<slot>-rendering`, for example `--art-station`, `--art-station-repeat` and `--art-station-rendering`. A slot in `mask` mode also gives the class `art-<slot>-mask`, for example `art-station-mask`. The server serves the art files at `/themes/<name>/assets/<path>`, only for a usable theme and only for the files of its art slots.
 
-| Art slot          | Place on the page                                                                             |
-| ----------------- | --------------------------------------------------------------------------------------------- |
-| `floor`           | The background of the floor.                                                                  |
-| `header`          | The background of the header.                                                                 |
-| `line-banner`     | The background of the name of each workflow line.                                             |
-| `station`         | Each station, in place of the lamp. A small state mark at the corner keeps the state visible. |
-| `run-token`       | Each run token, in place of the worker initial. The token keeps its state color.              |
-| `completed-badge` | A badge on each tile of the Completed today shelf.                                            |
+| Art slot | Place on the page |
+| --- | --- |
+| `floor` | The background of the floor. |
+| `header` | The background of the header. |
+| `line-banner` | The background of the name of each workflow line. |
+| `station` | Each station, in place of the lamp. A small state mark at the corner keeps the state visible. |
+| `run-token` | Each run token, in place of the worker initial. The token keeps its state color. |
+| `completed-badge` | A badge on each tile of the Completed today shelf. |
 
 An `image` slot shows the file as it is. A `mask` slot uses the file as a shape and fills it with a color of the theme: the state color for a station, the text color on a state for a run token, the completed color for a badge and the line color for a background. The state mark of a station stays outside the shape.
 
@@ -664,39 +664,15 @@ An `image` slot shows the file as it is. A `mask` slot uses the file as a shape 
 ```json
 {
   "color": {
-    "page": {
-      "$type": "color",
-      "$value": {
-        "colorSpace": "srgb",
-        "components": [0.843, 0.855, 0.835],
-        "hex": "#D7DAD5"
-      }
-    },
-    "state": {
-      "running": {
-        "$type": "color",
-        "$value": {
-          "colorSpace": "srgb",
-          "components": [0.122, 0.616, 0.333],
-          "hex": "#1F9D55"
-        }
-      }
-    }
+    "page": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.843, 0.855, 0.835], "hex": "#D7DAD5" } },
+    "state": { "running": { "$type": "color", "$value": { "colorSpace": "srgb", "components": [0.122, 0.616, 0.333], "hex": "#1F9D55" } } }
   },
-  "shape": {
-    "cut": { "$type": "dimension", "$value": { "value": 7, "unit": "px" } }
-  },
+  "shape": { "cut": { "$type": "dimension", "$value": { "value": 7, "unit": "px" } } },
   "$extensions": {
     "ai.cloving.theme": {
       "name": "Workshop",
       "colorScheme": "light",
-      "art": {
-        "station": {
-          "src": "assets/bench.svg",
-          "mode": "image",
-          "pixelated": true
-        }
-      },
+      "art": { "station": { "src": "assets/bench.svg", "mode": "image", "pixelated": true } },
       "words": { "completed.unit": { "one": "shoe", "other": "shoes" } }
     }
   }
@@ -705,18 +681,18 @@ An `image` slot shows the file as it is. A `mask` slot uses the file as a shape 
 
 A theme can set only these token names. All tokens are optional.
 
-| Tokens                                                                                                                                        | `$type`      | Values               |
-| --------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | -------------------- |
-| `color.page`, `color.surface`, `color.panel`, `color.ink`, `color.muted`, `color.line`                                                        | `color`      | A color              |
-| `color.accent`, `color.accent-strong`, `color.on-accent`, `color.warn`, `color.bad`                                                           | `color`      | A color              |
-| `color.code.background`, `color.code.header`, `color.code.text`, `color.code.line`, `color.code.muted`                                        | `color`      | A color              |
-| `color.terminal.background`, `color.terminal.text`, `color.terminal.dim`, `color.terminal.red`, `color.terminal.green`, `color.terminal.tool` | `color`      | A color              |
-| `color.state.running`, `color.state.waiting`, `color.state.attention`, `color.state.completed`, `color.state.failed`                          | `color`      | A color              |
-| `shape.cut`, `shape.radius`                                                                                                                   | `dimension`  | 0 to 32 px           |
-| `shape.border`                                                                                                                                | `dimension`  | 0 to 8 px            |
-| `size.text`                                                                                                                                   | `dimension`  | 10 to 24 px          |
-| `size.gap`                                                                                                                                    | `dimension`  | 0 to 48 px           |
-| `font.ui`, `font.heading`, `font.code`                                                                                                        | `fontFamily` | A list of font names |
+| Tokens | `$type` | Values |
+| --- | --- | --- |
+| `color.page`, `color.surface`, `color.panel`, `color.ink`, `color.muted`, `color.line` | `color` | A color |
+| `color.accent`, `color.accent-strong`, `color.on-accent`, `color.warn`, `color.bad` | `color` | A color |
+| `color.code.background`, `color.code.header`, `color.code.text`, `color.code.line`, `color.code.muted` | `color` | A color |
+| `color.terminal.background`, `color.terminal.text`, `color.terminal.dim`, `color.terminal.red`, `color.terminal.green`, `color.terminal.tool` | `color` | A color |
+| `color.state.running`, `color.state.waiting`, `color.state.attention`, `color.state.completed`, `color.state.failed` | `color` | A color |
+| `shape.cut`, `shape.radius` | `dimension` | 0 to 32 px |
+| `shape.border` | `dimension` | 0 to 8 px |
+| `size.text` | `dimension` | 10 to 24 px |
+| `size.gap` | `dimension` | 0 to 48 px |
+| `font.ui`, `font.heading`, `font.code` | `fontFamily` | A list of font names |
 
 A color is a hex value `#RRGGBB` or `#RRGGBBAA`, or a color object. A color object has the `colorSpace` `srgb` and three `components` from 0 to 1. It can also have an `alpha` from 0 to 1 and a `hex` value `#RRGGBB`. A dimension is an object with a `value` in the range of its token and the `unit` `px`. A font family is a list of 1 to 8 font names. A font name has 1 to 64 letters, digits, spaces, `_` and `-`, and starts and ends with a letter or a digit. The watch page includes the fonts Barlow, Barlow Semi Condensed, Fira Code, Heebo, Pixelify Sans, Silkscreen and Space Grotesk. A theme can use other font names only for fonts that the computer of the browser has.
 
@@ -739,62 +715,62 @@ An SVG file is UTF-8 text with the root element `svg`. Cloving checks it with th
 
 A theme can set only these words:
 
-| Word key          | Form   | Place on the page                                                                    |
-| ----------------- | ------ | ------------------------------------------------------------------------------------ |
-| `workflows.title` | text   | The heading of the floor, now "Floor"                                                |
-| `column.done`     | text   | The name of the board column "Done"                                                  |
-| `column.stopped`  | text   | The name of the board column "Stopped"                                               |
-| `state.attention` | text   | The mark of a board card that needs attention, now "Needs attention"                 |
-| `state.decision`  | text   | The mark of a board card with a waiting decision, now "Decision waiting"             |
-| `station.agent`   | text   | The name of an agent step on the floor and on the board, now "Agent turn"            |
-| `station.review`  | text   | The name of a review step on the floor and on the board, now "Your review"           |
-| `totals.label`    | text   | The label of the totals of a board card, now "Totals"                                |
-| `today.title`     | text   | The heading of the Today panel, now "Today"                                          |
-| `needs.title`     | text   | The heading of the Needs you panel, now "Needs you"                                  |
-| `ready.count`     | plural | The count of ready tickets at the end of a workflow line, now "3 ready"              |
-| `completed.unit`  | plural | The unit of the count on the Completed today shelf                                   |
-| `run.unit`        | plural | The unit of the count on the Completed today shelf, when `completed.unit` is not set |
-| `ticket.unit`     | plural | The unit of the count of skipped tickets of the queue                                |
+| Word key | Form | Place on the page |
+| --- | --- | --- |
+| `workflows.title` | text | The heading of the floor, now "Floor" |
+| `column.done` | text | The name of the board column "Done" |
+| `column.stopped` | text | The name of the board column "Stopped" |
+| `state.attention` | text | The mark of a board card that needs attention, now "Needs attention" |
+| `state.decision` | text | The mark of a board card with a waiting decision, now "Decision waiting" |
+| `station.agent` | text | The name of an agent step on the floor and on the board, now "Agent turn" |
+| `station.review` | text | The name of a review step on the floor and on the board, now "Your review" |
+| `totals.label` | text | The label of the totals of a board card, now "Totals" |
+| `today.title` | text | The heading of the Today panel, now "Today" |
+| `needs.title` | text | The heading of the Needs you panel, now "Needs you" |
+| `ready.count` | plural | The count of ready tickets at the end of a workflow line, now "3 ready" |
+| `completed.unit` | plural | The unit of the count on the Completed today shelf |
+| `run.unit` | plural | The unit of the count on the Completed today shelf, when `completed.unit` is not set |
+| `ticket.unit` | plural | The unit of the count of skipped tickets of the queue |
 
 A text word is plain text of 1 to 60 characters, with no control characters and no `<`, `>`, `{` or `}`. A plural word is an object with the forms `one` and `other`. Each form is plain text of 1 to 60 characters and can contain `{count}`. The page uses `one` for a count of 1 and `other` for all other counts. A form with `{count}` gets the count in its place; a form with no `{count}` comes after the count, for example "3 shoes".
 
-| Refusal code             | Cause                                                                                                                                                                            |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `missing-theme-file`     | The folder has no `theme.json` file, or `theme.json` is a symbolic link.                                                                                                         |
-| `theme-file-too-large`   | `theme.json` is larger than 256 KB.                                                                                                                                              |
-| `invalid-theme-json`     | `theme.json` is not valid JSON.                                                                                                                                                  |
-| `invalid-folder-name`    | The folder name is not a theme name.                                                                                                                                             |
-| `reserved-theme-name`    | The folder name is `auto`.                                                                                                                                                       |
-| `invalid-theme-folder`   | The theme folder is a symbolic link.                                                                                                                                             |
-| `missing-theme-data`     | `$extensions` has no `ai.cloving.theme` object.                                                                                                                                  |
-| `unknown-extension`      | `$extensions` has a key that is not `ai.cloving.theme`.                                                                                                                          |
-| `unknown-theme-field`    | `ai.cloving.theme` has a field that is not `name`, `colorScheme`, `art` or `words`.                                                                                              |
-| `invalid-name`           | `name` is not plain text of 1 to 60 characters.                                                                                                                                  |
-| `invalid-color-scheme`   | `colorScheme` is not `light` or `dark`.                                                                                                                                          |
-| `unknown-token`          | A token or a group has a name that is not in the token table.                                                                                                                    |
-| `invalid-token`          | A token has no `$value` or no `$type`, or a token or a group has an unknown `$` property.                                                                                        |
-| `token-type-mismatch`    | The `$type` of a token is not the type of its name.                                                                                                                              |
-| `invalid-color`          | A color token has a value that is not a color.                                                                                                                                   |
-| `invalid-dimension`      | A dimension token is not in `px` or is out of its range.                                                                                                                         |
-| `invalid-font-family`    | A font family token is not a list of font names.                                                                                                                                 |
-| `css-text`               | A text contains `url(`, `expression(`, `@import`, `javascript:` or a tag.                                                                                                        |
-| `unknown-art-slot`       | `art` has a slot that is not in the slot list.                                                                                                                                   |
-| `invalid-art`            | An art slot has an unknown field, no `mode`, or a value that is not permitted.                                                                                                   |
-| `invalid-asset-path`     | An art `src` is not a path in `assets`, or it points out of `assets`.                                                                                                            |
-| `invalid-asset-type`     | An art file is not SVG, PNG or WebP, or its content does not agree with its extension.                                                                                           |
-| `missing-asset`          | An art file is not there, or it is not a file.                                                                                                                                   |
-| `unreadable-file`        | Cloving cannot read `theme.json` or an art file.                                                                                                                                 |
-| `asset-too-large`        | An art file is larger than 512 KB.                                                                                                                                               |
-| `svg-script`             | An SVG file has a `script` element or a `javascript:` text.                                                                                                                      |
-| `svg-event-attribute`    | An SVG file has an event attribute.                                                                                                                                              |
-| `svg-foreign-object`     | An SVG file has a `foreignObject` element.                                                                                                                                       |
-| `svg-element`            | An SVG file has an element that is not in the element list.                                                                                                                      |
-| `svg-attribute`          | An SVG file has an attribute or a function that is not permitted.                                                                                                                |
-| `svg-external-reference` | An SVG file refers to another file or address.                                                                                                                                   |
-| `svg-doctype`            | An SVG file has a `DOCTYPE` or an `ENTITY`.                                                                                                                                      |
-| `svg-markup`             | An SVG file has a comment, CDATA, a character reference, a backslash, a processing instruction, a tag that is not complete, or tags that do not make one complete `svg` element. |
-| `unknown-word`           | `words` has a key that is not in the word table.                                                                                                                                 |
-| `invalid-word`           | A word is not plain text of 1 to 60 characters, or it does not have its form.                                                                                                    |
+| Refusal code | Cause |
+| --- | --- |
+| `missing-theme-file` | The folder has no `theme.json` file, or `theme.json` is a symbolic link. |
+| `theme-file-too-large` | `theme.json` is larger than 256 KB. |
+| `invalid-theme-json` | `theme.json` is not valid JSON. |
+| `invalid-folder-name` | The folder name is not a theme name. |
+| `reserved-theme-name` | The folder name is `auto`. |
+| `invalid-theme-folder` | The theme folder is a symbolic link. |
+| `missing-theme-data` | `$extensions` has no `ai.cloving.theme` object. |
+| `unknown-extension` | `$extensions` has a key that is not `ai.cloving.theme`. |
+| `unknown-theme-field` | `ai.cloving.theme` has a field that is not `name`, `colorScheme`, `art` or `words`. |
+| `invalid-name` | `name` is not plain text of 1 to 60 characters. |
+| `invalid-color-scheme` | `colorScheme` is not `light` or `dark`. |
+| `unknown-token` | A token or a group has a name that is not in the token table. |
+| `invalid-token` | A token has no `$value` or no `$type`, or a token or a group has an unknown `$` property. |
+| `token-type-mismatch` | The `$type` of a token is not the type of its name. |
+| `invalid-color` | A color token has a value that is not a color. |
+| `invalid-dimension` | A dimension token is not in `px` or is out of its range. |
+| `invalid-font-family` | A font family token is not a list of font names. |
+| `css-text` | A text contains `url(`, `expression(`, `@import`, `javascript:` or a tag. |
+| `unknown-art-slot` | `art` has a slot that is not in the slot list. |
+| `invalid-art` | An art slot has an unknown field, no `mode`, or a value that is not permitted. |
+| `invalid-asset-path` | An art `src` is not a path in `assets`, or it points out of `assets`. |
+| `invalid-asset-type` | An art file is not SVG, PNG or WebP, or its content does not agree with its extension. |
+| `missing-asset` | An art file is not there, or it is not a file. |
+| `unreadable-file` | Cloving cannot read `theme.json` or an art file. |
+| `asset-too-large` | An art file is larger than 512 KB. |
+| `svg-script` | An SVG file has a `script` element or a `javascript:` text. |
+| `svg-event-attribute` | An SVG file has an event attribute. |
+| `svg-foreign-object` | An SVG file has a `foreignObject` element. |
+| `svg-element` | An SVG file has an element that is not in the element list. |
+| `svg-attribute` | An SVG file has an attribute or a function that is not permitted. |
+| `svg-external-reference` | An SVG file refers to another file or address. |
+| `svg-doctype` | An SVG file has a `DOCTYPE` or an `ENTITY`. |
+| `svg-markup` | An SVG file has a comment, CDATA, a character reference, a backslash, a processing instruction, a tag that is not complete, or tags that do not make one complete `svg` element. |
+| `unknown-word` | `words` has a key that is not in the word table. |
+| `invalid-word` | A word is not plain text of 1 to 60 characters, or it does not have its form. |
 
 ### Use Cloving from an MCP client
 
@@ -892,7 +868,7 @@ The implemented report values are:
 
 | JSON value                                     | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `metrics.tickets.completed`                    | Issue close events with reason `completed` in the window. Reopened issues retain their completed closes. Each completed close counts, including repeated closes. Pull requests and other close reasons are excluded. `semantics.tickets` is `closed-completed-in-window`.                                                                                                                                                                                                                                   |
+| `metrics.tickets.completed` | Issue close events with reason `completed` in the window. Reopened issues retain their completed closes. Each completed close counts, including repeated closes. Pull requests and other close reasons are excluded. `semantics.tickets` is `closed-completed-in-window`. |
 | `metrics.pullRequests.merged`                  | Pull requests with a GitHub merge timestamp in the window. Closed, unmerged pull requests are excluded.                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `metrics.runs.completed`                       | Terminal `run.completed` events with no outcome or with `handoff_requested`, excluding partial ticket handoffs.                                                                                                                                                                                                                                                                                                                                                                                             |
 | `metrics.runs.partial`                         | Handoffs explicitly marked with partial ticket status.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -901,35 +877,35 @@ The implemented report values are:
 | `metrics.runs.cancelled`                       | Terminal `run.cancelled` events.                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `metrics.cost.medianRunUsd`                    | Median lifetime actual turn cost among runs ending in the window. Any unknown run cost makes this value unavailable.                                                                                                                                                                                                                                                                                                                                                                                        |
 | `runCosts`                                     | Each ended run's outcome, end time, actual total USD cost, individual turn operation IDs and actual prices, plus the historical daily median run-cost baseline. All of a run's turn cost is attributed to its end time, including turns before the window. Estimates never replace unknown actual prices. An observed run with no worker turns and settled effects has cost zero. A cancelled run that is still draining, or any unresolved effect, leaves its total unavailable. Active runs are excluded. |
-| `metrics.fixRounds.medianPerMergedPullRequest` | Median count of `run-turn` operations after the first `open-pr` request, for each successful merge in the window. Evidence includes the run ID, pull request number, merge operation ID and fix-round count. Unmerged runs do not contribute. When the report cannot read the stored merge result, the datum is null and its evidence has a `reason`.                                                                                                                                                       |
+| `metrics.fixRounds.medianPerMergedPullRequest` | Median count of `run-turn` operations after the first `open-pr` request, for each successful merge in the window. Evidence includes the run ID, pull request number, merge operation ID and fix-round count. Unmerged runs do not contribute. When the report cannot read the stored merge result, the datum is null and its evidence has a `reason`.                                                                                                                                                                                                                                                               |
 | `metrics.leadTime.medianHours`                 | Median hours from the last `cloving: ready` label before each completed ticket's close to that close. The command reads all issue timeline pages, including labels before the window. Evidence includes issue numbers and label and close times. An unreadable timeline or missing ready label leaves the value unavailable.                                                                                                                                                                                |
 | `metrics.phases.workerTurn.medianMinutes`      | Median minutes from request to report for `run-turn` operations that end in the window, including failed operations. Evidence includes run IDs and operation IDs.                                                                                                                                                                                                                                                                                                                                           |
 | `metrics.phases.codeReview.medianMinutes`      | Median request-to-report minutes for `wait-review` operations that end in the window.                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `metrics.phases.merge.medianMinutes`           | Median request-to-report minutes for `merge` operations that end in the window. This duration includes the merge check and CI wait; separate times are unavailable.                                                                                                                                                                                                                                                                                                                                         |
-| `metrics.cost.medianCompletedTicketUsd`        | Median total actual run cost for tickets that close as completed in the window. Each ticket includes all of its ended attempts at report time, including older partial, blocked, failed and cancelled attempts.                                                                                                                                                                                                                                                                                             |
+| `metrics.cost.medianCompletedTicketUsd`        | Median total actual run cost for tickets that close as completed in the window. Each ticket includes all of its ended attempts at report time, including older partial, blocked, failed and cancelled attempts.                                                                                                                                                                                                                                                                                                 |
 | `completedTicketCosts`                         | Each completed ticket's issue number, close time, total USD cost, contributing runs and turn prices, evidence and historical daily median ticket-cost baseline. An unknown turn price, unreadable run identity or absent run history leaves the cost null. Estimates never replace actual prices.                                                                                                                                                                                                           |
-| `metrics.flow.busyLaneShare`                   | Queue run active milliseconds divided by current lanes times window milliseconds. Runs start at `run.started` and end at their terminal event; crossing and ongoing runs are clipped to the window. Evidence names the workflow, current lanes and runs.                                                                                                                                                                                                                                                    |
-| `metrics.flow.loadHoldHours`                   | Hours in the window in which any queue held a new run because of the load average or the memory pressure. Overlapping holds across queues count once as repository elapsed time. The service keeps the hold periods of the last 30 days, at most 1000. Open holds end at the window end. The value is unavailable for a window that starts before the service began to record holds, or before the end of a period that the service removed.                                                                |
-| `metrics.flow.idleLaneHoursWithReadyTicket`    | Elapsed hours with fewer active queue runs than lanes and at least one eligible ready ticket. An interval counts once even when several lanes are idle or several tickets are eligible.                                                                                                                                                                                                                                                                                                                     |
-| `metrics.flow.readyWaitHours.dependency`       | Sum of ticket-hours carrying `cloving: ready` while at least one issue in the ticket's current `Needs` lines is open. Tickets without `Needs` have no dependency wait. Evidence names tickets and dependencies.                                                                                                                                                                                                                                                                                             |
-| `metrics.flow.readyWaitHours.noLane`           | Sum of eligible ticket-hours while all current queue lanes are occupied. Eligibility requires the ready label and every needed issue closed.                                                                                                                                                                                                                                                                                                                                                                |
-| `metrics.flow.peakActiveRuns`                  | Largest simultaneous active run count across all workflows in the window, with the run IDs at the first peak.                                                                                                                                                                                                                                                                                                                                                                                               |
-| `metrics.flow.scheduleSkips`                   | Total `schedule.skipped` events in the window. `metrics.flow.scheduleSkips.<workflowId>` gives the count for each observed workflow, with workflow IDs and event sequences.                                                                                                                                                                                                                                                                                                                                 |
-| `metrics.flow.unsuccessfulStreak.current`      | Number of consecutive last-ended runs whose outcome was not completed at the window end, including a streak starting before the window. Terminal time orders runs, with event sequence breaking ties. Evidence names the streak's runs.                                                                                                                                                                                                                                                                     |
-| `metrics.flow.unsuccessfulStreak.longest`      | Longest unsuccessful streak among runs ending in the window. A completed outcome resets both streaks; partial, blocked, failed and cancelled outcomes extend them.                                                                                                                                                                                                                                                                                                                                          |
-| `ci.jobMinutes.localMacos`                     | Median job duration in minutes. The same key is available for `localLinux`, `hostedMacos` and `hostedLinux`. Evidence gives job IDs, run IDs, attempts, names, duration and limit.                                                                                                                                                                                                                                                                                                                          |
-| `ci.jobLimitShare.localMacos`                  | Median of each job's duration divided by its own `timeout-minutes`. Also reported for `localLinux`, `hostedMacos` and `hostedLinux`. A job with no known limit contributes duration without a share.                                                                                                                                                                                                                                                                                                        |
-| `ci.runnerWaitMinutes.localMacos`              | Median minutes from job creation to start, also reported for `localLinux`, `hostedMacos` and `hostedLinux`.                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `ci.timeouts`                                  | Jobs with conclusion `timed_out`, or duration at least their known limit. Each job counts once, with job and run IDs as evidence.                                                                                                                                                                                                                                                                                                                                                                           |
-| `ci.reruns`                                    | Workflow runs whose latest attempt number exceeds one. Each run counts once at the latest attempt start (`run_started_at`, falling back to `updated_at`). Evidence includes run IDs and attempt numbers.                                                                                                                                                                                                                                                                                                    |
-| `operator.merges`                              | Merged pull requests with no completed daemon `merge` effect reporting `merged: true` or the daemon's merge commit SHA for that pull request number before report end. When the report cannot read the result of a daemon `merge` effect, the pull request of that effect is null and its evidence has a `reason`. When the pull request number of that effect is also not known, each pull request that no daemon merge matches is null.                                                                   |
-| `operator.labelChanges`                        | `labeled` and `unlabeled` events for `cloving:` labels with no daemon `label` effect ending within two minutes for the same issue. This is a time match, recorded in `semantics.operatorLabels`; it does not identify the actor. Evidence gives issue numbers, event IDs, label and change type.                                                                                                                                                                                                            |
-| `quality.mainFirstPassShare`                   | CI runs on `main` that passed on attempt 1, divided by all CI runs created in the window. Later successful attempts do not count as first passes. No runs gives unavailable. Evidence includes run IDs, commits and first-attempt conclusions.                                                                                                                                                                                                                                                              |
-| `quality.flakyFailures`                        | Failed job names and commits with a later successful attempt. Each job-name and commit pair counts once. Evidence includes test names from the failed logs, the commit, run IDs and failed and successful job IDs.                                                                                                                                                                                                                                                                                          |
-| `quality.realFailures`                         | Failed job names and commits without a later successful attempt. Repeated failed attempts count once per job-name and commit pair. Evidence includes the failed job IDs and test names.                                                                                                                                                                                                                                                                                                                     |
-| `quality.revertedPullRequests`                 | Merged pull requests in the window whose title starts with `Revert "`. Evidence gives the pull request numbers.                                                                                                                                                                                                                                                                                                                                                                                             |
-| `quality.reopenedTickets`                      | Reopened issue events in the window after an earlier completed close. Evidence gives issue numbers, event IDs and the earlier close time.                                                                                                                                                                                                                                                                                                                                                                   |
-| `quality.reviewScore.round1`                   | Median score reported by the first `wait-review` operation in each run. `round2` and later keys use the operation order in that run. The report time selects the window. Evidence includes run IDs, operation IDs, event sequences and scores. When the report cannot read a stored result, the score is null and its evidence has a `reason`.                                                                                                                                                              |
+| `metrics.flow.busyLaneShare` | Queue run active milliseconds divided by current lanes times window milliseconds. Runs start at `run.started` and end at their terminal event; crossing and ongoing runs are clipped to the window. Evidence names the workflow, current lanes and runs. |
+| `metrics.flow.loadHoldHours` | Hours in the window in which any queue held a new run because of the load average or the memory pressure. Overlapping holds across queues count once as repository elapsed time. The service keeps the hold periods of the last 30 days, at most 1000. Open holds end at the window end. The value is unavailable for a window that starts before the service began to record holds, or before the end of a period that the service removed. |
+| `metrics.flow.idleLaneHoursWithReadyTicket` | Elapsed hours with fewer active queue runs than lanes and at least one eligible ready ticket. An interval counts once even when several lanes are idle or several tickets are eligible. |
+| `metrics.flow.readyWaitHours.dependency` | Sum of ticket-hours carrying `cloving: ready` while at least one issue in the ticket's current `Needs` lines is open. Tickets without `Needs` have no dependency wait. Evidence names tickets and dependencies. |
+| `metrics.flow.readyWaitHours.noLane` | Sum of eligible ticket-hours while all current queue lanes are occupied. Eligibility requires the ready label and every needed issue closed. |
+| `metrics.flow.peakActiveRuns` | Largest simultaneous active run count across all workflows in the window, with the run IDs at the first peak. |
+| `metrics.flow.scheduleSkips` | Total `schedule.skipped` events in the window. `metrics.flow.scheduleSkips.<workflowId>` gives the count for each observed workflow, with workflow IDs and event sequences. |
+| `metrics.flow.unsuccessfulStreak.current` | Number of consecutive last-ended runs whose outcome was not completed at the window end, including a streak starting before the window. Terminal time orders runs, with event sequence breaking ties. Evidence names the streak's runs. |
+| `metrics.flow.unsuccessfulStreak.longest` | Longest unsuccessful streak among runs ending in the window. A completed outcome resets both streaks; partial, blocked, failed and cancelled outcomes extend them. |
+| `ci.jobMinutes.localMacos` | Median job duration in minutes. The same key is available for `localLinux`, `hostedMacos` and `hostedLinux`. Evidence gives job IDs, run IDs, attempts, names, duration and limit. |
+| `ci.jobLimitShare.localMacos` | Median of each job's duration divided by its own `timeout-minutes`. Also reported for `localLinux`, `hostedMacos` and `hostedLinux`. A job with no known limit contributes duration without a share. |
+| `ci.runnerWaitMinutes.localMacos` | Median minutes from job creation to start, also reported for `localLinux`, `hostedMacos` and `hostedLinux`. |
+| `ci.timeouts` | Jobs with conclusion `timed_out`, or duration at least their known limit. Each job counts once, with job and run IDs as evidence. |
+| `ci.reruns` | Workflow runs whose latest attempt number exceeds one. Each run counts once at the latest attempt start (`run_started_at`, falling back to `updated_at`). Evidence includes run IDs and attempt numbers. |
+| `operator.merges` | Merged pull requests with no completed daemon `merge` effect reporting `merged: true` or the daemon's merge commit SHA for that pull request number before report end. When the report cannot read the result of a daemon `merge` effect, the pull request of that effect is null and its evidence has a `reason`. When the pull request number of that effect is also not known, each pull request that no daemon merge matches is null. |
+| `operator.labelChanges` | `labeled` and `unlabeled` events for `cloving:` labels with no daemon `label` effect ending within two minutes for the same issue. This is a time match, recorded in `semantics.operatorLabels`; it does not identify the actor. Evidence gives issue numbers, event IDs, label and change type. |
+| `quality.mainFirstPassShare` | CI runs on `main` that passed on attempt 1, divided by all CI runs created in the window. Later successful attempts do not count as first passes. No runs gives unavailable. Evidence includes run IDs, commits and first-attempt conclusions. |
+| `quality.flakyFailures` | Failed job names and commits with a later successful attempt. Each job-name and commit pair counts once. Evidence includes test names from the failed logs, the commit, run IDs and failed and successful job IDs. |
+| `quality.realFailures` | Failed job names and commits without a later successful attempt. Repeated failed attempts count once per job-name and commit pair. Evidence includes the failed job IDs and test names. |
+| `quality.revertedPullRequests` | Merged pull requests in the window whose title starts with `Revert "`. Evidence gives the pull request numbers. |
+| `quality.reopenedTickets` | Reopened issue events in the window after an earlier completed close. Evidence gives issue numbers, event IDs and the earlier close time. |
+| `quality.reviewScore.round1` | Median score reported by the first `wait-review` operation in each run. `round2` and later keys use the operation order in that run. The report time selects the window. Evidence includes run IDs, operation IDs, event sequences and scores. When the report cannot read a stored result, the score is null and its evidence has a `reason`. |
 
 Quality values have the same metric fields and seven-day baseline as other metrics. First-pass shares compare directly with daily shares. Failure, revert and reopen counts compare their daily equivalents. Review scores compare daily medians. CI data comes from the workflow named `CI` on `main`, with each run attempt read separately. Closure reasons come from issue events, with a GraphQL close-event read when REST omits the reason. An unreadable close reason leaves closure and reopen values unavailable.
 
@@ -1068,10 +1044,10 @@ Before the harness starts, the runner checks that the turn can write to the git 
 
 Cloving uses the options `run`, `--rm`, `-i`, `--name`, `-v`, `-w` and `-e` of the Docker command line. Podman accepts the same options. For another engine, for example Apple `container`, make sure that it accepts `-e NAME` with no value.
 
-| Runner      | Added start time                                                                           | File speed                                                                      | Network rules                            | License                                                                                                                                                                                                          |
-| ----------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `host`      | None                                                                                       | Native                                                                          | None                                     | Not applicable                                                                                                                                                                                                   |
-| `seatbelt`  | About 0.2 s for `srt`                                                                      | Native                                                                          | Only the hosts in `network`              | `srt`: Apache-2.0, beta                                                                                                                                                                                          |
+| Runner | Added start time | File speed | Network rules | License |
+| --- | --- | --- | --- | --- |
+| `host` | None | Native | None | Not applicable |
+| `seatbelt` | About 0.2 s for `srt` | Native | Only the hosts in `network` | `srt`: Apache-2.0, beta |
 | `container` | About 0.25 s for `docker run` with a local image. The first pull of an image takes longer. | Bind mounts go through the VM and are slower. `node_modules` stays on a volume. | The network of the engine. No host list. | Docker Desktop: a paid plan for a company with 250 or more people or $10M or more in revenue. Colima: MIT. Lima: Apache-2.0. Podman: Apache-2.0. Apple `container`: Apache-2.0, Apple silicon and macOS 26 only. |
 
 The start times are from an Apple M2 Ultra with Docker Engine 29.
@@ -1287,29 +1263,30 @@ Pi usage counts each completed primary assistant response once. The turn journal
 
 Before a native Pi process starts, Cloving creates a private session file and records its identity with the operation, attempt and worktree. A compatible restart connects to the same owned process without another prompt. Recovery checks the saved session path and header against the owned attempt. Missing, malformed, linked or foreign session state refuses recovery with a reason. The start and attempt records must agree on process identity, output position and operation ownership. Missing, malformed or conflicting attempt evidence leaves recovery uncertain without signaling the retained process. A settled attempt with a lost final result replays its owned output and usage without another prompt. A process that disappears without an exit record leaves its prior result uncertain. Command overrides cannot supply session selectors such as `--continue`, `--resume`, `--session` or `--no-session`. Enforcing runners expose only the private session folder. A retained native process cannot be reinterpreted as a custom text turn, and a legacy text invocation cannot supply native session ownership. Recovery identifies a native Pi turn by this recorded session, not by the harness name. A `pi` turn with no recorded session is a text turn. This includes a custom text `pi` turn and a `pi` turn that a release before native Pi recorded. Such a turn recovers like the turn of each other text harness, and the native Pi refusals, such as `pi-prior-result-uncertain`, do not apply. When the service ends without a result for the turn and its process is gone, the turn ends with `claude-turn-interrupted`. Control-C and `--at now` stop the turn with the result `stopped`, as for each other text harness. A stop or drop during recovery reconciles the turn. After a confirmed daemon shutdown, native Pi can continue from a validated private checkpoint, at most two times per logical turn. Cloving copies the recorded checkpoint into the next attempt, retains its session identity, and selects that file explicitly. Historical assistant responses do not add text or usage to the new invocation. Missing conversation history or an incomplete checkpoint refuses continuation. Interrupted accounting remains unknown, and continuation preserves the configured model selector. A drop recorded during recovery prevents a replacement prompt. Immediate steering uses the existing RPC input owner and waits for both the command acknowledgment and the observed user message. It keeps the same process, operation and attempt, retains previous work, and waits for real settlement. Durable requests reserve each note across restart and a lost daemon callback, with at most three immediate notes per logical turn. A missing reply leaves delivery uncertain and prevents a replacement invocation. A note sent before RPC readiness, or to an unsupported override, stays queued for the next eligible turn. Direct, shell, container and seatbelt runners have fake-process lifecycle contract tests; real runner limits appear in the qualification table below. The RPC control journal remains on the host. Drop stops the owned process group and starts no replacement. Uncertain process loss refuses recovery. The following table records the evidence and limits for #772.
 
+
 ### Pi capability qualification
 
 Pi is an optional, separately installed harness for Cloving 1.10. Installing Cloving does not install Pi, sign in, or call a model. The default harness stays unchanged.
 
 The tested CLI is `@earendil-works/pi-coding-agent` **1.5.2**, on **macOS 27.2 arm64**, with **Node 26.9.0**. Its pinned source revision is `b4afdddf44e059c67ccf5097e5317d913521b470`. Local inspection covers help, version, authentication readiness with an empty home and RPC `get_state` with an empty home, offline mode and no prompt. It does not establish provider compatibility. No provider call is authorized or claimed by this qualification.
 
-| Capability                     | Fake-process contract evidence                                                                                                          | Real local CLI evidence                                    | Separately authorized provider evidence              |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------- |
-| Selection and JSON execution   | Packed service selects private settings and a Pi profile; JSON fixtures cover literal and large input                                   | Help advertises JSON and RPC modes; version is 1.5.2       | None; provider/model combinations are unqualified    |
-| Settlement                     | Requires successful assistant output, un-aborted `agent_settled`, drained output and successful exit; `agent_end` alone is insufficient | Pinned JSON protocol inspected                             | None                                                 |
-| Transcript                     | Packed service exposes prompt and assistant output; stream tests cover thinking, tools and partial replacement                          | JSON message and tool event surface inspected              | None                                                 |
-| Usage                          | Counts each primary response once; nested and auxiliary work remain separate                                                            | Pinned usage types inspected                               | None; counts are not provider billing proof          |
-| Cost                           | Packed fixture keeps catalog cost separate from billed cost; absent counts/prices remain unknown                                        | Cost provenance surface inspected                          | None; no measured provider charge                    |
-| Provider/model attribution     | Packed status retains the reported `provider/model`; profile model selection is tested                                                  | Help describes provider, model and thinking arguments      | None; a selector is not compatibility evidence       |
-| Process stop and drop          | Packed service stops the owned process and sends no replacement prompt                                                                  | No real model process-stop test                            | None                                                 |
-| Service restart                | Packed service reconnects to the same process with one initial prompt                                                                   | RPC `get_state` responds without a prompt                  | None                                                 |
-| Explicit session resume        | Native recovery fixtures validate owned checkpoints, select the session explicitly and bound continuation to two attempts               | Help advertises `--session`; no real conversation resumed  | None; arbitrary user session import is unsupported   |
-| Immediate steering             | Packed service retains one process and waits for acknowledgment and observed note; at most three immediate notes per logical turn       | RPC command surface inspected; no real active turn steered | None; unqualified overrides queue the note           |
-| Direct runner                  | Packed service lifecycle through the installed package                                                                                  | Help/version/state inspection runs directly                | None                                                 |
-| Shell runner                   | Native worker fixtures retain file versus shell selection and lifecycle                                                                 | No real shell model turn                                   | None                                                 |
-| Container and seatbelt runners | Fake engine/sandbox fixtures exercise ownership, session mounts, reconnect, steer and drop                                              | No real container engine or seatbelt Pi turn qualified     | None; these combinations have contract evidence only |
-| Live questions and permissions | Unsupported; no extension dialog bridge or automatic answer                                                                             | Distinct RPC extension UI protocol inspected               | None; no permission capability claimed               |
-| Pi Durable                     | Unsupported                                                                                                                             | Not inspected                                              | None                                                 |
+| Capability | Fake-process contract evidence | Real local CLI evidence | Separately authorized provider evidence |
+|---|---|---|---|
+| Selection and JSON execution | Packed service selects private settings and a Pi profile; JSON fixtures cover literal and large input | Help advertises JSON and RPC modes; version is 1.5.2 | None; provider/model combinations are unqualified |
+| Settlement | Requires successful assistant output, un-aborted `agent_settled`, drained output and successful exit; `agent_end` alone is insufficient | Pinned JSON protocol inspected | None |
+| Transcript | Packed service exposes prompt and assistant output; stream tests cover thinking, tools and partial replacement | JSON message and tool event surface inspected | None |
+| Usage | Counts each primary response once; nested and auxiliary work remain separate | Pinned usage types inspected | None; counts are not provider billing proof |
+| Cost | Packed fixture keeps catalog cost separate from billed cost; absent counts/prices remain unknown | Cost provenance surface inspected | None; no measured provider charge |
+| Provider/model attribution | Packed status retains the reported `provider/model`; profile model selection is tested | Help describes provider, model and thinking arguments | None; a selector is not compatibility evidence |
+| Process stop and drop | Packed service stops the owned process and sends no replacement prompt | No real model process-stop test | None |
+| Service restart | Packed service reconnects to the same process with one initial prompt | RPC `get_state` responds without a prompt | None |
+| Explicit session resume | Native recovery fixtures validate owned checkpoints, select the session explicitly and bound continuation to two attempts | Help advertises `--session`; no real conversation resumed | None; arbitrary user session import is unsupported |
+| Immediate steering | Packed service retains one process and waits for acknowledgment and observed note; at most three immediate notes per logical turn | RPC command surface inspected; no real active turn steered | None; unqualified overrides queue the note |
+| Direct runner | Packed service lifecycle through the installed package | Help/version/state inspection runs directly | None |
+| Shell runner | Native worker fixtures retain file versus shell selection and lifecycle | No real shell model turn | None |
+| Container and seatbelt runners | Fake engine/sandbox fixtures exercise ownership, session mounts, reconnect, steer and drop | No real container engine or seatbelt Pi turn qualified | None; these combinations have contract evidence only |
+| Live questions and permissions | Unsupported; no extension dialog bridge or automatic answer | Distinct RPC extension UI protocol inspected | None; no permission capability claimed |
+| Pi Durable | Unsupported | Not inspected | None |
 
 A version string, exit code, terminal text or delivered input does not establish a runner or permission capability. Linux, x64, real container/seatbelt Pi execution and all provider/model combinations have no real CLI lifecycle qualification here. Do not infer those combinations from Cloving's general platform support.
 
@@ -1333,17 +1310,7 @@ Private settings can select the native command and profiles:
   "version": 1,
   "harness": {
     "name": "pi",
-    "command": [
-      "pi",
-      "--mode",
-      "json",
-      "--provider",
-      "anthropic",
-      "--model",
-      "claude-sonnet-4-5",
-      "--thinking",
-      "low"
-    ]
+    "command": ["pi", "--mode", "json", "--provider", "anthropic", "--model", "claude-sonnet-4-5", "--thinking", "low"]
   },
   "profiles": {
     "pi": { "harness": "pi", "model": "anthropic/claude-sonnet-4-5" }
@@ -1417,6 +1384,7 @@ Install bun: https://bun.com/docs/installation (omp needs bun 1.4.4 or newer), t
 Native [omp](https://github.com/can1357/oh-my-pi) is selected through `harness.name: "omp"` in private settings, a profile with `harness: "omp"`, or `CLOVING_WORKER=omp`, when no matching generic `harness.turn` is declared. To move a custom text `omp` configuration to native omp, remove `harness.turn` with `cloving config unset harness.turn`. The default command is `omp --mode json --auto-approve`. `CLOVING_OMP_COMMAND` replaces it with a JSON argument list. Discovery accepts omp 18 and omp 19 releases. The protocol was checked against omp v18.13.3, and omp 19.4.0 prints the same event types as omp 18.22.2 (see [omp 19 evidence](#omp-19-evidence)). Any other omp release gives `unsupported-version`. The operator supplies provider, model, thinking and credentials through the command, profile or omp's own settings.
 
 omp is a fork of Pi and uses the Pi adapter for the JSON event stream, usage accounting, private session files and recovery. The rules above for Pi apply, with two differences. First, omp has no `agent_settled` event: a turn settles on an `agent_end` with `isTerminal: true`. An `agent_end` with `isTerminal: false` is a scheduled continuation and cannot complete a turn. Second, omp keeps standard input verbatim, so Cloving always sends the turn text through standard input and does not use the input extension. Cloving adds `--session` with the private session path; omp resumes that file and keeps its header. Command overrides cannot supply session selectors, including `--restore`.
+
 
 With `gemini`, the default command is `gemini --output-format stream-json --approval-mode yolo -p <turn text>`, with no approval prompts. `CLOVING_GEMINI_COMMAND` replaces the command and fixed arguments; Cloving appends `-p` and the turn text. Turn text of 64 KiB or more in UTF-8 goes through standard input without `-p`, to stay below operating-system argument limits; Gemini runs headless because its input is not a terminal. The [Gemini headless stream](https://geminicli.com/docs/cli/headless/) supplies the last assistant message as the report. Completion requires exit status 0, a successful result event and no event with error severity. Gemini capacity errors are not retried. Status retains each model's token counts. Input includes cached tokens; estimates price uncached input and cache reads separately at each model's configured price, then sum them. Missing counts show `Token usage not known`; a missing price for any model makes the estimate unknown. There are no built-in Gemini prices; add them through `tokenPrices` or `CLOVING_TOKEN_PRICES`. Gemini turns use an empty GitHub configuration directory and receive no GitHub token variables.
 
@@ -1499,25 +1467,25 @@ Stock `develop` cannot do this loop by option choice alone. The guide names each
 
 #### Stock develop and the handoff loop
 
-| Point                       | Stock `develop`                                                                                                                                                            | Handoff loop                                                                                                                                          |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| When the pull request opens | After the worker report. `open-pr` omits `draft`, so `gh pr create` runs with no `--draft` and opens a ready pull request. No `template.json` option opens a GitHub draft. | At the same step, with the same `open-pr`. In the copy of `develop/pull.ts`, add `"draft": true` to the `open-pr` payload.                            |
-| When full CI runs           | GitHub runs CI on each push. `waitForCi` waits for it only inside the merge method, after acceptance. No GitHub method waits for CI without a merge.                       | GitHub runs CI on each push. After acceptance, the copy waits on the declared command wait `pull-ci`, which reads the check runs of the exact commit. |
-| Who decides readiness       | Cloving. `green` merges after acceptance and CI. `person` waits for an approval and then merges. `local` pushes nothing and opens no pull request.                         | A verifier, after the handoff label. Cloving checks only the review and the CI of the exact commit.                                                   |
-| What counts as finished     | A merge. Then `finishPull` ends the run `handoff_requested` and closes the issue of complete work.                                                                         | `handoff_requested` with the pull request and the issue open. The lane is free, and no person must merge first.                                       |
+| Point | Stock `develop` | Handoff loop |
+| --- | --- | --- |
+| When the pull request opens | After the worker report. `open-pr` omits `draft`, so `gh pr create` runs with no `--draft` and opens a ready pull request. No `template.json` option opens a GitHub draft. | At the same step, with the same `open-pr`. In the copy of `develop/pull.ts`, add `"draft": true` to the `open-pr` payload. |
+| When full CI runs | GitHub runs CI on each push. `waitForCi` waits for it only inside the merge method, after acceptance. No GitHub method waits for CI without a merge. | GitHub runs CI on each push. After acceptance, the copy waits on the declared command wait `pull-ci`, which reads the check runs of the exact commit. |
+| Who decides readiness | Cloving. `green` merges after acceptance and CI. `person` waits for an approval and then merges. `local` pushes nothing and opens no pull request. | A verifier, after the handoff label. Cloving checks only the review and the CI of the exact commit. |
+| What counts as finished | A merge. Then `finishPull` ends the run `handoff_requested` and closes the issue of complete work. | `handoff_requested` with the pull request and the issue open. The lane is free, and no person must merge first. |
 
 #### Labels of the loop
 
 Cloving adds and removes the `cloving:` labels (see [Pull requests of `develop`](#pull-requests-of-develop)). Your watcher owns the loop labels. This guide changes no label on an existing issue.
 
-| Label                  | Owner   | Meaning                                                                                                                                 |
-| ---------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `cloving: ready`       | Cloving | The `developFeed` of the queue can select the issue. Do not add it to a loop issue, because then the queue also starts a run.           |
+| Label | Owner | Meaning |
+| --- | --- | --- |
+| `cloving: ready` | Cloving | The `developFeed` of the queue can select the issue. Do not add it to a loop issue, because then the queue also starts a run. |
 | `cloving: in progress` | Cloving | `develop` adds it after it prepares the work tree. The copy does not call `finishPull`, so the label stays on the issue at the handoff. |
-| `cloving: blocked`     | Cloving | The run ended `blocked`, for example with `ci-failed`. `cloving status <run-id>` shows the reason.                                      |
-| `ready-to-implement`   | Watcher | A trusted person adds it. The watcher submits a run for the issue.                                                                      |
-| `cloving-working`      | Watcher | The watcher adds it after Cloving admits the run. The issue can have it together with `cloving: in progress`.                           |
-| `ready-to-verify`      | Watcher | The watcher adds it after the run ends `handoff_requested`. The verifier starts from this label.                                        |
+| `cloving: blocked` | Cloving | The run ended `blocked`, for example with `ci-failed`. `cloving status <run-id>` shows the reason. |
+| `ready-to-implement` | Watcher | A trusted person adds it. The watcher submits a run for the issue. |
+| `cloving-working` | Watcher | The watcher adds it after Cloving admits the run. The issue can have it together with `cloving: in progress`. |
+| `ready-to-verify` | Watcher | The watcher adds it after the run ends `handoff_requested`. The verifier starts from this label. |
 
 #### 1. Set up the repository
 
@@ -1660,12 +1628,7 @@ A command gets no GitHub login from the service. Thus the script takes the GitHu
 ```json
 {
   "commands": {
-    "pull-ci": [
-      "/opt/cloving/pull-ci",
-      "/opt/cloving/gh-config",
-      "quality",
-      "coverage"
-    ]
+    "pull-ci": ["/opt/cloving/pull-ci", "/opt/cloving/gh-config", "quality", "coverage"]
   }
 }
 ```
@@ -1721,14 +1684,14 @@ A docs-only change needs no test suite. The verifier then removes `ready-to-veri
 
 #### What status shows at each stage
 
-| Stage                             | Where to look                                | What is normal                                                                                                                      |
-| --------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Admission                         | `cloving run`                                | `Run <run-id> is admitted.` The watcher adds `cloving-working`.                                                                     |
-| Turn in work                      | `cloving status <run-id>` and the watch page | The worker turn is in work in its own work tree. The issue has `cloving: in progress`.                                              |
-| Targeted local checks             | The turn transcript on the watch page        | The checks run inside the turn. Status shows the same turn in work until its report.                                                |
-| Pull request opened               | `cloving status <run-id>`                    | The run is past the step `pull-request/github-open-pr`. The pull request body has `Refs owner/repository#N`.                        |
-| Review and CI on the exact commit | `cloving status <run-id>`                    | The run waits for the Greptile review. Then the command wait `pull-ci` shows its state, next check, check count and remaining time. |
-| Handoff                           | `cloving status <run-id>`                    | `Outcome: handoff_requested`, `Promotion: pull-request-<number>` and `Ticket status: complete`. The run holds no lane.              |
+| Stage | Where to look | What is normal |
+| --- | --- | --- |
+| Admission | `cloving run` | `Run <run-id> is admitted.` The watcher adds `cloving-working`. |
+| Turn in work | `cloving status <run-id>` and the watch page | The worker turn is in work in its own work tree. The issue has `cloving: in progress`. |
+| Targeted local checks | The turn transcript on the watch page | The checks run inside the turn. Status shows the same turn in work until its report. |
+| Pull request opened | `cloving status <run-id>` | The run is past the step `pull-request/github-open-pr`. The pull request body has `Refs owner/repository#N`. |
+| Review and CI on the exact commit | `cloving status <run-id>` | The run waits for the Greptile review. Then the command wait `pull-ci` shows its state, next check, check count and remaining time. |
+| Handoff | `cloving status <run-id>` | `Outcome: handoff_requested`, `Promotion: pull-request-<number>` and `Ticket status: complete`. The run holds no lane. |
 
 #### Pinning and recovery
 
@@ -2309,8 +2272,12 @@ For example, configure an operator-supplied `approval-status` command to make on
   "workflow": {
     "workflowId": "approval",
     "effectLimit": 30,
-    "capabilities": ["command"],
-    "commands": ["approval-status"],
+    "capabilities": [
+      "command"
+    ],
+    "commands": [
+      "approval-status"
+    ],
     "input": {
       "maximumBytes": 1024,
       "fields": {
@@ -2321,7 +2288,9 @@ For example, configure an operator-supplied `approval-status` command to make on
     }
   },
   "methods": {
-    "command": ["run:approval-status"]
+    "command": [
+      "run:approval-status"
+    ]
   }
 }
 ```
@@ -2350,20 +2319,11 @@ export async function approval(input: {
     } catch {
       response = null;
     }
-    if (
-      response === null ||
-      typeof response !== "object" ||
-      Array.isArray(response) ||
-      !("ready" in response) ||
-      typeof response.ready !== "boolean"
-    )
+    if (response === null || typeof response !== "object" || Array.isArray(response)
+      || !("ready" in response) || typeof response.ready !== "boolean")
       return blocked(input.cycleId, "external-condition-invalid-result");
     if (response.ready)
-      return {
-        kind: "handoff_requested",
-        cycleId: input.cycleId,
-        promotionId: "external-condition-ready",
-      };
+      return { kind: "handoff_requested", cycleId: input.cycleId, promotionId: "external-condition-ready" };
     if (round < 30) await sleep({ seconds: 60 });
   }
   return blocked(input.cycleId, "external-condition-timeout");
@@ -2398,10 +2358,7 @@ For a Greptile review of a pull request, use the same result contract:
 import { reviewByAgent } from "cloving/workflows/steps/review-by-agent";
 
 const subject = { number: pull.number, commit: pull.commit, target: runTarget };
-const review = await reviewByAgent({
-  subject: subject,
-  reviewer: { kind: "greptile" },
-});
+const review = await reviewByAgent({ subject: subject, reviewer: { kind: "greptile" } });
 ```
 
 Replacing that call with `reviewByPerson({ subject })` preserves the result type and subject digest. Greptile needs the pull number and immutable commit; drafts can use person or turn review. Only a score of 5/5 sets `accepted: true`. Feedback includes the summary and findings with their file locations. `findings` is the number of Greptile findings, and does not count the summary. Responses must name the requested pull and commit; malformed or unrelated results reject with `invalid-review-result`. Failed effects reject with the effect's reason.
@@ -2424,12 +2381,7 @@ Use `mergeWhenGreen` to merge a pull request when its checks pass:
 ```ts
 import { mergeWhenGreen } from "cloving/workflows/steps/merge-when-green";
 
-const pull = {
-  number: opened.number,
-  url: opened.url,
-  commit: opened.commit,
-  target: runTarget,
-};
+const pull = { number: opened.number, url: opened.url, commit: opened.commit, target: runTarget };
 const merge = await mergeWhenGreen({ pull: pull, check: "beforeMerge" });
 ```
 
@@ -2449,12 +2401,7 @@ const attached = await protectedEffect({
   capability: "github",
   method: "attach-asset",
   target: runTarget,
-  payload: JSON.stringify({
-    number: pull.number,
-    name: "demo.mp4",
-    release: "pr-demos",
-    comment: "Demo of the change.",
-  }),
+  payload: JSON.stringify({ number: pull.number, name: "demo.mp4", release: "pr-demos", comment: "Demo of the change." }),
   units: 1,
 });
 ```
@@ -2828,16 +2775,16 @@ Use one exported async workflow function with `"use workflow"` and the public `c
 
 Only admitted project and user workflows are registered. A refused neighbor does not stop valid workflows from loading. `cloving status --json` exposes `workflowRefusals`; status and watch show each refusal's scope, safe file label and codes without its source text. These codes identify the failed check:
 
-| Codes                                                                     | Meaning                                                                                                 |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `invalid-declaration`                                                     | Missing, malformed or invalid declaration.                                                              |
-| `forbidden-import`, `missing-export`                                      | Import outside the public helper surface, or an unavailable named export.                               |
-| `unsupported-source`, `dynamic-effect`, `direct-effect`                   | Unsupported source form, a nonliteral effect request, or a direct effect outside helpers.               |
-| `undeclared-effect`, `effect-limit`                                       | Requested method absent from the declaration, or statically known work exceeding the limit.             |
-| `effect-limit-above-maximum`, `chain-limit-above-maximum`                 | A declared `effectLimit` or `chainLimit` above the operator maximum `limits.effects` or `limits.chain`. |
-| `workflow-conflict`                                                       | Conflicting basename, workflow ID or function name across project and user files.                       |
-| `unsafe-workflow-path`, `workflow-read-failed`, `workflow-source-changed` | Unsafe file or folder path, unreadable input, or input changed during capture.                          |
-| `compile-failed`                                                          | Candidate analysis or SDK compilation could not complete.                                               |
+| Codes | Meaning |
+| --- | --- |
+| `invalid-declaration` | Missing, malformed or invalid declaration. |
+| `forbidden-import`, `missing-export` | Import outside the public helper surface, or an unavailable named export. |
+| `unsupported-source`, `dynamic-effect`, `direct-effect` | Unsupported source form, a nonliteral effect request, or a direct effect outside helpers. |
+| `undeclared-effect`, `effect-limit` | Requested method absent from the declaration, or statically known work exceeding the limit. |
+| `effect-limit-above-maximum`, `chain-limit-above-maximum` | A declared `effectLimit` or `chainLimit` above the operator maximum `limits.effects` or `limits.chain`. |
+| `workflow-conflict` | Conflicting basename, workflow ID or function name across project and user files. |
+| `unsafe-workflow-path`, `workflow-read-failed`, `workflow-source-changed` | Unsafe file or folder path, unreadable input, or input changed during capture. |
+| `compile-failed` | Candidate analysis or SDK compilation could not complete. |
 
 Project and user files form one conflict set; neither scope overrides the other. Sources and declarations are captured at startup. Edits take effect on the next start, when new runs use the newly admitted version. A restored question retains its original prompt and decision identity. After a source edit and a restart, unfinished runs continue on the retained generation that they started with, as the paragraph on `workflow-bundles` above describes, and new runs use the newly admitted version.
 
