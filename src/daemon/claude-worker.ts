@@ -29,7 +29,7 @@ import {
   type Located,
   type Recorded,
 } from "./operation-journal.ts";
-import { firstTurn, treeFailureDetail, workTree } from "./work-tree.ts";
+import { firstTurn, treeFailure, workTree } from "./work-tree.ts";
 import {
   recordedHarness,
   interruptedReply,
@@ -225,7 +225,7 @@ async function delivered(
     worktrees: settings.worktrees,
     target: intent.target,
     signal,
-  }).catch((error: unknown) => treeFailureDetail(error, settings.repository));
+  }).catch(treeFailure);
   if (aborted()) return failure("claude-start-aborted");
   if (typeof tree === "string") return failure(tree);
   const place = located(settings.journal, intent.operationId);

@@ -120,7 +120,7 @@ function firstLine(text: string): string | undefined {
   return nonEmptyLines(text)[0];
 }
 
-export function errorLine(text: string): string | undefined {
+function errorLine(text: string): string | undefined {
   const lines = nonEmptyLines(text);
   return lines.find((line) => /^(fatal|error):/.test(line)) ?? lines[0];
 }

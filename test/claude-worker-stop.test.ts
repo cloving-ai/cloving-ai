@@ -268,12 +268,10 @@ await test("CLV-013 a result line with no line end is read, a line that is no JS
       ["cloving/ticket-one", [], [], null],
     );
     const next = intent({ operationId: "operation-after" });
-    const unavailable = await scene.worker("complete").deliver(next, signal);
-    assert.equal(Reflect.get(unavailable, "kind"), "failed");
-    assert.match(
-      String(Reflect.get(unavailable, "reason")),
-      /^work-tree-not-available: .+ Git cannot write to this repository's \.git folder, so Cloving cannot make a work tree\. .+`cloving doctor`\.$/,
-    );
+    assert.deepEqual(await scene.worker("complete").deliver(next, signal), {
+      kind: "failed",
+      reason: "work-tree-not-available",
+    });
   }));
 
 await test("CLV-240 a live turn of a prior daemon is terminated before its session resumes", () =>

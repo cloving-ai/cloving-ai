@@ -202,12 +202,10 @@ await test("CLV-013 an absent payload, a capability or a method that the worker 
         reason: "unsupported-effect",
       });
     const outside = scene.worker("complete", { repository: scene.directory });
-    const unavailable = await outside.deliver(intent(), signal);
-    assert.equal(Reflect.get(unavailable, "kind"), "failed");
-    assert.match(
-      String(Reflect.get(unavailable, "reason")),
-      /^work-tree-not-available: .+ Git cannot write to this repository's \.git folder, so Cloving cannot make a work tree\. .+`cloving doctor`\.$/,
-    );
+    assert.deepEqual(await outside.deliver(intent(), signal), {
+      kind: "failed",
+      reason: "work-tree-not-available",
+    });
     await delay(50);
     assert.deepEqual(
       [scene.turns(), scene.reports, existsSync(scene.journal)],

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createProbeRunner } from "../src/cli/probe-command.ts";
 import { workTreeCheck } from "../src/cli/work-tree-check.ts";
-import { treeFailureDetail, workTree } from "../src/daemon/work-tree.ts";
+import { treeFailure, workTree } from "../src/daemon/work-tree.ts";
 import { workTreeFix } from "../src/doctor-report.ts";
 import { withFiles } from "./quality/files-fixture.ts";
 
@@ -124,27 +124,6 @@ await test("CLV-391 the work tree fix names the .git folder and the doctor comma
   );
 });
 
-await test("CLV-391 a failed work tree keeps the reason code, git's first error line and the fix line", () =>
-  withFiles({}, async (directory) => {
-    const repository = committed(directory);
-    const gitFolder = join(repository, ".git");
-    await chmod(gitFolder, 0o555);
-    const reason = await workTree({
-      repository,
-      worktrees: join(directory, "state", "worktrees"),
-      target: "ticket-one",
-      signal: AbortSignal.timeout(20_000),
-    })
-      .then(() => "created")
-      .catch((error: unknown) => treeFailureDetail(error, repository))
-      .finally(() => chmod(gitFolder, 0o755));
-    assert.match(reason, /^work-tree-not-available: fatal: [^\n]+\. Git /);
-    assert.ok(
-      reason.endsWith(workTreeFix({ gitFolder, client: "cloving" })),
-      reason,
-    );
-  }));
-
 await test("CLV-391 a branch target with a missing work tree still reports branch-worktree-not-found", () =>
   withFiles({}, async (directory) => {
     const repository = committed(directory);
@@ -155,6 +134,6 @@ await test("CLV-391 a branch target with a missing work tree still reports branc
       signal: AbortSignal.timeout(20_000),
     })
       .then(() => "created")
-      .catch((error: unknown) => treeFailureDetail(error, repository));
+      .catch((error: unknown) => treeFailure(error));
     assert.equal(reason, "branch-worktree-not-found");
   }));
