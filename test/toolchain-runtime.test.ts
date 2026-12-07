@@ -91,10 +91,11 @@ await test("CLV-055 the qualified toolchain reads the SDK version from the runti
 });
 
 await test("CLV-096 the builder pin is a runtime dependency in manifest and lock", async () => {
-  assert.equal(
-    await field("package.json", ["dependencies", "@workflow/builders"]),
-    "5.1.2",
-  );
+  const declared = await field("package.json", [
+    "dependencies",
+    "@workflow/builders",
+  ]);
+  assert.match(String(declared), /^\d+\.\d+\.\d+$/);
   assert.equal(
     await field("package.json", ["devDependencies", "@workflow/builders"]),
     undefined,
@@ -106,16 +107,14 @@ await test("CLV-096 the builder pin is a runtime dependency in manifest and lock
       "dependencies",
       "@workflow/builders",
     ]),
-    "5.1.2",
+    declared,
   );
+  const entry = ["packages", "node_modules/@workflow/builders"];
   assert.equal(
-    await field("package-lock.json", [
-      "packages",
-      "node_modules/@workflow/builders",
-      "dev",
-    ]),
-    undefined,
+    await field("package-lock.json", [...entry, "version"]),
+    declared,
   );
+  assert.equal(await field("package-lock.json", [...entry, "dev"]), undefined);
 });
 
 await test("CLV-396 solid-objects is a caret range and the lock pins the tested release", async () => {

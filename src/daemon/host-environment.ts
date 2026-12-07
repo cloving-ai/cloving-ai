@@ -7,6 +7,7 @@ export interface HostPlace {
 }
 
 export const ownershipLeaseSeconds = 15;
+export const workflowSpecVersion = 8;
 
 export function worldDirectory(directory: string): string {
   return join(directory, "world");
@@ -23,5 +24,6 @@ export function hostEnvironment(
     WORKFLOW_INLINE_OWNERSHIP_LEASE_SECONDS: String(
       place.leaseSeconds ?? ownershipLeaseSeconds,
     ),
+    WORKFLOW_SPEC_VERSION: String(workflowSpecVersion),
   };
 }
