@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, normalize } from "node:path";
 import { pathToFileURL } from "node:url";
+import { hostEnvironment } from "../src/daemon/host-environment.ts";
 import { record } from "../src/protocol.ts";
 import { testMilliseconds } from "./test-timing.ts";
 
@@ -368,13 +369,11 @@ export async function withConsumer<Result>(
   const world = join(directory, "world");
   try {
     await linkedConsumer(directory, workflow);
-    const environment = {
-      WORKFLOW_TARGET_WORLD: "local",
-      WORKFLOW_LOCAL_DATA_DIR: world,
-      WORKFLOW_LOCAL_BASE_URL: "http://127.0.0.1:1",
-      WORKFLOW_LOCAL_QUEUE_CONCURRENCY: "1",
-      WORKFLOW_INLINE_OWNERSHIP_LEASE_SECONDS: "2",
-    };
+    const environment = hostEnvironment({
+      directory,
+      concurrency: 1,
+      leaseSeconds: 2,
+    });
     const scenario = async (
       script: string,
       options: Omit<Parameters<typeof child>[1], "directory">,

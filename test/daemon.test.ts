@@ -24,6 +24,7 @@ await test("CLV-010 the host environment names the Local World of the host direc
     WORKFLOW_LOCAL_BASE_URL: "http://127.0.0.1:1",
     WORKFLOW_LOCAL_QUEUE_CONCURRENCY: "8",
     WORKFLOW_INLINE_OWNERSHIP_LEASE_SECONDS: "15",
+    WORKFLOW_SPEC_VERSION: "8",
   });
   assert.equal(worldDirectory("/host"), "/host/world");
   assert.equal(
