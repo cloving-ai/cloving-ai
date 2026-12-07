@@ -1,10 +1,30 @@
 import { spawnSync } from "node:child_process";
-import { resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { withFiles } from "./quality/files-fixture.ts";
 
 export const workflowId = "workflow//./workflows/develop//develop";
 export const helperStep =
   "step//cloving/workflows/steps/load-cycle@0.4.0//loadCycle";
+
+const lock: unknown = JSON.parse(
+  readFileSync(join(import.meta.dirname, "..", "package-lock.json"), "utf8"),
+);
+
+function lockedVersion(name: string): string {
+  const entry: unknown = Reflect.get(
+    Object(Reflect.get(Object(lock), "packages")),
+    `node_modules/${name}`,
+  );
+  return String(Reflect.get(Object(entry), "version"));
+}
+
+function installedPackage(
+  name: string,
+  dependencies: Readonly<Record<string, string>> = {},
+): string {
+  return JSON.stringify({ name, version: lockedVersion(name), dependencies });
+}
 
 const compiled = Object.fromEntries(
   [
@@ -27,13 +47,15 @@ export const projectFiles: Readonly<Record<string, string>> = {
     workflows: { "workflows/develop.ts": { develop: { workflowId } } },
   }),
   "project with spaces/node_modules/workflow/package.json":
-    '{"name":"workflow","version":"5.6.1"}',
+    installedPackage("workflow"),
   "project with spaces/node_modules/@workflow/world-local/package.json":
-    '{"name":"@workflow/world-local","version":"5.4.1"}',
+    installedPackage("@workflow/world-local"),
   "project with spaces/node_modules/@workflow/core/package.json":
-    '{"name":"@workflow/core","version":"5.6.1","dependencies":{"@workflow/world-local":"5.4.1"}}',
+    installedPackage("@workflow/core", {
+      "@workflow/world-local": lockedVersion("@workflow/world-local"),
+    }),
   "project with spaces/node_modules/@workflow/builders/package.json":
-    '{"name":"@workflow/builders","version":"5.1.2"}',
+    installedPackage("@workflow/builders"),
   "project with spaces/package-lock.json": "{}",
   "project with spaces/prompts/implement.md": "Implement the change.\n",
   "project with spaces/cloving.workflow.json": JSON.stringify({
