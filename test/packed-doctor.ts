@@ -20,12 +20,13 @@ export function packedDoctor(root: string): Promise<void> {
     const report = fields(JSON.parse(result.stdout));
     assert.equal(report["version"], 1);
     const checks = items(report["checks"]).map(fields);
-    assert.equal(checks.length, 27);
+    assert.equal(checks.length, 28);
     assert.ok(
       checks
         .filter((check) => check["required"])
         .every((check) => check["result"] === "ok"),
     );
+    assert.ok(checks.some((check) => check["code"] === "work-tree"));
     assert.equal(
       checks.find((check) => check["code"] === "runtime-directory")?.["result"],
       "ok",
