@@ -30,3 +30,15 @@ await test("CLV-393 the README opening lists name all eight native harnesses", (
     ),
   );
 });
+
+await test("CLV-393 the changelog counts native workers with the README opening term", () => {
+  const changelog = readFileSync(
+    join(import.meta.dirname, "../CHANGELOG.md"),
+    "utf8",
+  );
+  assert.ok(
+    changelog.includes(
+      "now name all eight native workers, including Pi (`pi`) and omp (`omp`).",
+    ),
+  );
+});
