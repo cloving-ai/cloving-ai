@@ -245,3 +245,22 @@ await test("CLV-343 the README names the supported Node versions and the unsuppo
     /These commands still run: `cloving doctor`, `--help`, `--version` and the help of each command\./,
   );
 });
+
+await test("CLV-395 the Install section says that npm only warns on an engines.node mismatch unless engine-strict is on", async () => {
+  const readme = await readFile("README.md", "utf8");
+  const install = readme.split("\n## Install\n")[1]?.split("\n## ")[0] ?? "";
+  for (const sentence of [
+    /The published package also has an `engines\.node` field with the same Node range, and no npm range\./,
+    /On an unsupported Node, npm shows an `EBADENGINE` warning for this field\./,
+    /npm refuses the install only when the `engine-strict` setting is on\./,
+    /That setting is off by default, so an install of `cloving@latest` or of a named version still continues\./,
+    /The `devEngines` field of `package\.json` holds the Node and npm ranges, and npm checks them for `install`, `ci` and `run` in the checkout\./,
+  ])
+    assert.match(install, sentence);
+  assert.doesNotMatch(install, /npm always/i);
+  assert.doesNotMatch(
+    install,
+    /npm (?:refuses|blocks|stops)(?! the install only when the `engine-strict` setting is on\.)/,
+  );
+  assert.doesNotMatch(install, /`engines\.npm`|engine-strict[= ]true/);
+});

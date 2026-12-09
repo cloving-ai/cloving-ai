@@ -60,6 +60,7 @@ export interface PackageRoot {
 }
 
 export interface PackageMetadata extends PackageRoot {
+  readonly engines?: StringRecord;
   readonly devEngines: {
     readonly runtime: StringRecord;
     readonly packageManager: StringRecord;
@@ -178,6 +179,7 @@ export function isPackageMetadata(value: unknown): value is PackageMetadata {
   if (!isRecord(value) || !isPackageRoot(value)) return false;
   const engines = value["devEngines"];
   return (
+    optional(value["engines"], isStringRecord) &&
     isRecordOf(engines, isStringRecord) &&
     ["runtime", "packageManager"].every((name) => name in engines)
   );
