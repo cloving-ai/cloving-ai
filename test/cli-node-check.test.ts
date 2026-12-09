@@ -264,3 +264,22 @@ await test("CLV-395 the Install section says that npm only warns on an engines.n
   );
   assert.doesNotMatch(install, /`engines\.npm`|engine-strict[= ]true/);
 });
+
+await test("CLV-395 the changelog limits the EBADENGINE warning to a named or latest install", async () => {
+  const changelog = await readFile("CHANGELOG.md", "utf8");
+  const unreleased =
+    changelog.split("\n## Unreleased\n")[1]?.split("\n## ")[0] ?? "";
+  const entry =
+    unreleased
+      .split("\n- ")
+      .find((bullet) => bullet.includes("`engines.node`")) ?? "";
+  for (const sentence of [
+    /npm now shows an `EBADENGINE` warning when it installs `cloving@latest` or a named version/,
+    /npm refuses the install only when the `engine-strict` setting is on, and that setting is off by default\./,
+    /an install with no tag or version can select an earlier 1\.x release that has no `engines` field, and npm then shows no warning\./,
+    /There is no `engines\.npm`/,
+    /The field ships when the next Cloving version is published\./,
+  ])
+    assert.match(entry, sentence);
+  assert.doesNotMatch(entry, /warning when it installs Cloving\./);
+});
