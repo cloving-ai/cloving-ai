@@ -86,6 +86,9 @@ await test("CLV-097 release fixtures reject malformed manifest and lock metadata
     { ...manifest, devEngines: { runtime: manifest.devEngines.runtime } },
     { ...manifest, dependencies: { workflow: 5 } },
     { ...manifest, repository: { type: true } },
+    { ...manifest, description: 4 },
+    { ...manifest, keywords: "github" },
+    { ...manifest, keywords: ["github", 1] },
   ])
     await withFiles(
       {
@@ -124,9 +127,18 @@ await test("CLV-101 release metadata and both lock versions describe the public 
     url: "git+https://github.com/cloving-ai/cloving-ai.git",
   });
   assert.equal(
-    manifest.homepage,
-    "https://github.com/cloving-ai/cloving-ai#readme",
+    manifest.description,
+    "Local software factory: TypeScript workflows that run your coding agents and take an issue to a reviewed pull request. Start with npx cloving init.",
   );
+  assert.deepEqual(manifest.keywords, [
+    "software-factory",
+    "coding-agents",
+    "issue-to-pr",
+    "github",
+    "durable-workflow",
+    "local-cli",
+  ]);
+  assert.equal(manifest.homepage, "https://cloving.ai");
   assert.deepEqual(manifest.bugs, {
     url: "https://github.com/cloving-ai/cloving-ai/issues",
   });
