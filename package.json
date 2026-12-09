@@ -181,7 +181,7 @@
     "@workflow/builders": "5.1.9",
     "entities": "9.0.0",
     "preact": "11.2.0",
-    "solid-objects": "^1.2.2",
+    "solid-objects": "^1.2.3",
     "typescript": "6.0.3",
     "workflow": "5.9.0",
     "yaml": "2.9.1"
