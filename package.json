@@ -1,13 +1,21 @@
 {
   "name": "cloving",
   "version": "1.12.0",
-  "description": "Local durable development workflow service",
+  "description": "Local software factory: TypeScript workflows that run your coding agents and take an issue to a reviewed pull request. Start with npx cloving init.",
+  "keywords": [
+    "software-factory",
+    "coding-agents",
+    "issue-to-pr",
+    "github",
+    "durable-workflow",
+    "local-cli"
+  ],
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cloving-ai/cloving-ai.git"
   },
-  "homepage": "https://github.com/cloving-ai/cloving-ai#readme",
+  "homepage": "https://cloving.ai",
   "bugs": {
     "url": "https://github.com/cloving-ai/cloving-ai/issues"
   },
