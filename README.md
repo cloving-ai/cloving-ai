@@ -2,7 +2,7 @@
 
 Cloving is plumbing for the factory you build. A factory is a set of workflows. A workflow is a TypeScript file that plans, implements, reviews, revises or ships a piece of work, hands the result to the next workflow, and stops for a person at the decisions you choose. Cloving keeps the state of each run and a record of each step, and a run continues after a restart of the service.
 
-Cloving runs on your computer. It takes a task or a ticket, has the coding agent you already use (Claude Code, Codex, Cursor Agent, Gemini CLI, Grok, opencode, Pi or omp) make the change on a new branch in its own git work tree, runs your checks, and stops for a person to review. You choose where to require draft, review and merge approvals. A run keeps its state and continues after a restart of the service.
+Cloving runs on your computer. It takes a task or a ticket, has the coding agent you already use (Claude Code, Codex, Cursor Agent, Gemini CLI, Grok, opencode, Pi or omp) make the change on a new branch in its own git work tree, runs your checks, and can stop for your review when you choose that option. You choose where to require draft, review and merge approvals. A run keeps its state and continues after a restart of the service.
 
 ```sh
 npx cloving init
