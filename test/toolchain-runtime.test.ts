@@ -117,10 +117,10 @@ await test("CLV-096 the builder pin is a runtime dependency in manifest and lock
   assert.equal(await field("package-lock.json", [...entry, "dev"]), undefined);
 });
 
-await test("CLV-396 solid-objects is a caret range and the lock pins the tested release", async () => {
+await test("CLV-398 solid-objects is a caret range and the lock pins the tested release", async () => {
   assert.equal(
     await field("package.json", ["dependencies", "solid-objects"]),
-    "^1.2.2",
+    "^1.2.3",
   );
   assert.equal(
     await field("package-lock.json", [
@@ -129,12 +129,12 @@ await test("CLV-396 solid-objects is a caret range and the lock pins the tested 
       "dependencies",
       "solid-objects",
     ]),
-    "^1.2.2",
+    "^1.2.3",
   );
   const entry = ["packages", "node_modules/solid-objects"];
   assert.equal(
     await field("package-lock.json", [...entry, "version"]),
-    "1.2.2",
+    "1.2.3",
   );
   assert.equal(await field("package-lock.json", [...entry, "dev"]), undefined);
 });
