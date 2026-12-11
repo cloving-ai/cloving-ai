@@ -245,3 +245,41 @@ await test("CLV-343 the README names the supported Node versions and the unsuppo
     /These commands still run: `cloving doctor`, `--help`, `--version` and the help of each command\./,
   );
 });
+
+await test("CLV-395 the Install section says that npm only warns on an engines.node mismatch unless engine-strict is on", async () => {
+  const readme = await readFile("README.md", "utf8");
+  const install = readme.split("\n## Install\n")[1]?.split("\n## ")[0] ?? "";
+  for (const sentence of [
+    /The published package also has an `engines\.node` field with the same Node range, and no npm range\./,
+    /On an unsupported Node, npm shows an `EBADENGINE` warning for this field\./,
+    /npm refuses the install only when the `engine-strict` setting is on\./,
+    /That setting is off by default, so an install of `cloving@latest` or of a named version still continues\./,
+    /The `devEngines` field of `package\.json` holds the Node and npm ranges, and npm checks them for `install`, `ci` and `run` in the checkout\./,
+  ])
+    assert.match(install, sentence);
+  assert.doesNotMatch(install, /npm always/i);
+  assert.doesNotMatch(
+    install,
+    /npm (?:refuses|blocks|stops)(?! the install only when the `engine-strict` setting is on\.)/,
+  );
+  assert.doesNotMatch(install, /`engines\.npm`|engine-strict[= ]true/);
+});
+
+await test("CLV-395 the changelog limits the EBADENGINE warning to a named or latest install", async () => {
+  const changelog = await readFile("CHANGELOG.md", "utf8");
+  const unreleased =
+    changelog.split("\n## Unreleased\n")[1]?.split("\n## ")[0] ?? "";
+  const entry =
+    unreleased
+      .split("\n- ")
+      .find((bullet) => bullet.includes("`engines.node`")) ?? "";
+  for (const sentence of [
+    /npm now shows an `EBADENGINE` warning when it installs `cloving@latest` or a named version/,
+    /npm refuses the install only when the `engine-strict` setting is on, and that setting is off by default\./,
+    /an install with no tag or version can select an earlier 1\.x release that has no `engines` field, and npm then shows no warning\./,
+    /There is no `engines\.npm`/,
+    /The field ships when the next Cloving version is published\./,
+  ])
+    assert.match(entry, sentence);
+  assert.doesNotMatch(entry, /warning when it installs Cloving\./);
+});

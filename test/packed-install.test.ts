@@ -204,7 +204,13 @@ async function packedManifest(product: string): Promise<PackageMetadata> {
     await readFile(join(product, "package.json"), "utf8"),
   );
   assert.ok(packageMetadata(parsed));
-  assert.equal(field(parsed, "engines"), undefined);
+  assert.deepEqual(field(parsed, "engines"), {
+    node: ">=24.22.1 <25 || >=26.9.0 <27",
+  });
+  assert.equal(
+    field(field(parsed, "engines"), "node"),
+    field(field(field(parsed, "devEngines"), "runtime"), "version"),
+  );
   assert.deepEqual(
     field(parsed, "devEngines"),
     (await releaseMetadata()).manifest.devEngines,

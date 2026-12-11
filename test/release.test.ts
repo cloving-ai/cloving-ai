@@ -84,6 +84,8 @@ await test("CLV-097 release fixtures reject malformed manifest and lock metadata
     { ...manifest, cpu: ["arm64", false] },
     { ...manifest, devEngines: { runtime: { name: "node", version: 26 } } },
     { ...manifest, devEngines: { runtime: manifest.devEngines.runtime } },
+    { ...manifest, engines: { node: 24 } },
+    { ...manifest, engines: "node" },
     { ...manifest, dependencies: { workflow: 5 } },
     { ...manifest, repository: { type: true } },
     { ...manifest, description: 4 },
@@ -105,6 +107,10 @@ await test("CLV-097 release fixtures reject malformed manifest and lock metadata
     { ...lock, version: 1 },
     { ...lock, packages: {} },
     { ...lock, packages: { "": { ...lock.packages[""], version: 100 } } },
+    {
+      ...lock,
+      packages: { "": { ...lock.packages[""], engines: { node: 24 } } },
+    },
   ])
     await withFiles(
       {
@@ -142,7 +148,13 @@ await test("CLV-101 release metadata and both lock versions describe the public 
   assert.deepEqual(manifest.bugs, {
     url: "https://github.com/cloving-ai/cloving-ai/issues",
   });
-  assert.equal(Object.hasOwn(manifest, "engines"), false);
+  assert.deepEqual(manifest.engines, {
+    node: ">=24.22.1 <25 || >=26.9.0 <27",
+  });
+  assert.equal(
+    manifest.engines["node"],
+    manifest.devEngines.runtime["version"],
+  );
   assert.deepEqual(manifest.devEngines, {
     runtime: {
       name: "node",
@@ -155,13 +167,13 @@ await test("CLV-101 release metadata and both lock versions describe the public 
   assert.deepEqual(manifest.cpu, ["arm64", "x64"]);
   assert.equal(lock.version, manifest.version);
   const root = lock.packages[""];
-  for (const name of ["engines", "devEngines"])
-    assert.equal(Object.hasOwn(root, name), false, name);
+  assert.equal(Object.hasOwn(root, "devEngines"), false, "devEngines");
   for (const name of [
     "name",
     "version",
     "license",
     "bin",
+    "engines",
     "os",
     "cpu",
     "dependencies",

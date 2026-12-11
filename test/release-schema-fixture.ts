@@ -49,6 +49,7 @@ export interface PackageRoot {
   readonly version: string;
   readonly license: string;
   readonly bin: StringRecord;
+  readonly engines?: StringRecord;
   readonly os: readonly string[];
   readonly cpu: readonly string[];
   readonly dependencies: StringRecord;
@@ -199,7 +200,7 @@ function isPackageRoot(value: unknown): value is PackageRoot {
       optional(value[name], isString),
     ) &&
     optional(value["keywords"], isCommand) &&
-    ["repository", "bugs"].every(
+    ["engines", "repository", "bugs"].every(
       (name) => value[name] === undefined || isStringRecord(value[name]),
     )
   );

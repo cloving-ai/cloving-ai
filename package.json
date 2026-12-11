@@ -137,6 +137,9 @@
     "assets/watch-fonts/space-grotesk-OFL.md",
     "assets/watch-fonts/manifest.json"
   ],
+  "engines": {
+    "node": ">=24.22.1 <25 || >=26.9.0 <27"
+  },
   "devEngines": {
     "runtime": {
       "name": "node",
