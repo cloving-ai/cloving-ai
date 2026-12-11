@@ -17,7 +17,7 @@ import { rendered } from "../src/cli/render.ts";
 import { shellArgument } from "../src/cli/runtime-directory.ts";
 import { record } from "../src/protocol.ts";
 import { withDoctor, type DoctorScene } from "./doctor-fixture.ts";
-import { git } from "./doctor-signature-fixture.ts";
+import { git, withInjectedGitConfig } from "./doctor-signature-fixture.ts";
 
 const probe = createProbeRunner({
   spawn: (input) => spawn(input.executable, input.arguments, input.options),
@@ -247,32 +247,37 @@ await test("G2 init --local without a terminal prints the signing fix line and l
     assert.equal(git(scene, ["config", "--list", "--local"]), before);
   }));
 
-await test("G2 init asks before it writes, and a yes is the only write", () =>
-  withDoctor(async (scene) => {
-    configure(scene, "commit.gpgsign", "true");
-    const harness = await scene.program(
-      "claude",
-      'console.log("1.0.0 (Claude Code)")',
-    );
-    const run = (answer: string) =>
-      initCommand({
-        repository: scene.repository,
-        environment: scene.environment,
-        probe,
-        harness,
-        path: "local",
-        askSigning: () => Promise.resolve(answer),
-        applyLocal: () => Promise.resolve(0),
-        start: () => Promise.resolve(0),
-      });
-    assert.equal(await run("no"), 0);
-    assert.equal(record(await saved(scene))?.["turns"], undefined);
-    assert.equal(await run("yes"), 0);
-    assert.deepEqual(record(await saved(scene))?.["turns"], {
-      commitSignatures: "off",
+async function initAsksBeforeItWrites(scene: DoctorScene) {
+  configure(scene, "commit.gpgsign", "true");
+  const harness = await scene.program(
+    "claude",
+    'console.log("1.0.0 (Claude Code)")',
+  );
+  const run = (answer: string) =>
+    initCommand({
+      repository: scene.repository,
+      environment: scene.environment,
+      probe,
+      harness,
+      path: "local",
+      askSigning: () => Promise.resolve(answer),
+      applyLocal: () => Promise.resolve(0),
+      start: () => Promise.resolve(0),
     });
-    assert.equal(git(scene, ["config", "--get", "commit.gpgsign"]), "true\n");
-  }));
+  assert.equal(await run("no"), 0);
+  assert.equal(record(await saved(scene))?.["turns"], undefined);
+  assert.equal(await run("yes"), 0);
+  assert.deepEqual(record(await saved(scene))?.["turns"], {
+    commitSignatures: "off",
+  });
+  assert.equal(git(scene, ["config", "--get", "commit.gpgsign"]), "true\n");
+}
+
+await test("G2 init asks before it writes, and a yes is the only write", () =>
+  withDoctor(initAsksBeforeItWrites));
+
+await test("CLV-399 init asks before it writes when the environment injects git config", () =>
+  withInjectedGitConfig(() => withDoctor(initAsksBeforeItWrites)));
 
 await test("G2 init does not ask when git does not sign", () =>
   withDoctor(async (scene) => {
