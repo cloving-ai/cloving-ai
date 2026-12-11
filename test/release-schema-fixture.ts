@@ -56,6 +56,8 @@ export interface PackageRoot {
   readonly devDependencies: StringRecord;
   readonly private?: boolean;
   readonly repository?: StringRecord;
+  readonly description?: string;
+  readonly keywords?: readonly string[];
   readonly homepage?: string;
   readonly bugs?: StringRecord;
 }
@@ -194,7 +196,10 @@ function isPackageRoot(value: unknown): value is PackageRoot {
     isCommand(value["os"]) &&
     isCommand(value["cpu"]) &&
     (value["private"] === undefined || typeof value["private"] === "boolean") &&
-    (value["homepage"] === undefined || isString(value["homepage"])) &&
+    ["description", "homepage"].every((name) =>
+      optional(value[name], isString),
+    ) &&
+    optional(value["keywords"], isCommand) &&
     ["engines", "repository", "bugs"].every(
       (name) => value[name] === undefined || isStringRecord(value[name]),
     )

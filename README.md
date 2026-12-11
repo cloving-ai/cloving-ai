@@ -2,6 +2,8 @@
 
 Cloving is plumbing for the factory you build. A factory is a set of workflows. A workflow is a TypeScript file that plans, implements, reviews, revises or ships a piece of work, hands the result to the next workflow, and stops for a person at the decisions you choose. Cloving keeps the state of each run and a record of each step, and a run continues after a restart of the service.
 
+Cloving runs on your computer. It takes a task or a ticket, has the coding agent you already use (Claude Code, Codex, Cursor Agent, Gemini CLI, Grok, opencode, Pi or omp) make the change on a new branch in its own git work tree, runs your checks, and can stop for your review when you choose that option. You choose where to require draft, review and merge approvals. A run keeps its state and continues after a restart of the service.
+
 ```sh
 npx cloving init
 ```
@@ -12,7 +14,7 @@ Run this command in a git repository. [First run](#first-run) gives the requirem
 
 **For one developer.** The same folder works alone. Start with a template, change the copy, and the copy is your code.
 
-**What Cloving does, and what stays yours.** Cloving runs the coding agent you already use (native workers for Claude Code, Codex, Cursor Agent, Gemini CLI, Grok and opencode). It starts each agent turn in its own git work tree, runs your checks, and sends review findings and failed checks back for another round. You choose the priorities and where to require draft, review and merge approvals. An approval belongs to one exact commit or draft, so a changed commit asks again.
+**What Cloving does, and what stays yours.** Cloving runs the coding agent you already use (native workers for Claude Code, Codex, Cursor Agent, Gemini CLI, Grok, opencode, Pi and omp). It starts each agent turn in its own git work tree, runs your checks, and sends review findings and failed checks back for another round. You choose the priorities and where to require draft, review and merge approvals. An approval belongs to one exact commit or draft, so a changed commit asks again.
 
 **Limits.** Cloving has no hosted team service, team dashboard or shared priority system. A service runs for one repository on one computer. GitHub and GitHub Enterprise are the only supported code hosts. Agent turns are not confined: a turn runs as your user and can read other files on the computer. See [Limits](#limits).
 
@@ -25,6 +27,8 @@ Run this command in a git repository. [First run](#first-run) gives the requirem
 - [Reference](#reference)
 
 The homepage is [cloving.ai](https://cloving.ai). Cloving uses the [MIT license](LICENSE).
+
+Guides for a first run and an issue-to-reviewed-PR path are at https://cloving.ai/docs. A short page for coding agents is https://cloving.ai/llms.txt.
 
 ## How a factory works
 
@@ -90,7 +94,7 @@ Run the command in a git repository. You need these items:
 - macOS or Linux on arm64 or x64. Windows is not supported.
 - Node 24.22.1 or a later Node 24 version, or Node 26.9.0 or a later Node 26 version (see [Install](#install)).
 - A git repository.
-- A coding agent on the search path, with its login: `claude`, `codex`, `cursor-agent`, `gemini`, `grok` or `opencode`. Another agent needs a one-shot command form. A native agent is `claude`, `codex`, `cursor-agent`, `gemini`, `grok`, `opencode`, `pi`, `omp` or `amp`, found as the bare name on the search path or as the saved `harness.path` or `harness.command` of that agent. Cloving checks its version. Any other path is a custom command, whatever its basename. Any other agent is supported through a one-shot command in `harness.turn`. Cloving runs that command only inside a turn, in the work tree of a run. It never runs it during setup or checks, and it does not check its version.
+- A coding agent on the search path, with its login: `claude`, `codex`, `cursor-agent`, `gemini`, `grok`, `opencode`, `pi` or `omp`. Another agent needs a one-shot command form. A native agent is `claude`, `codex`, `cursor-agent`, `gemini`, `grok`, `opencode`, `pi`, `omp` or `amp`, found as the bare name on the search path or as the saved `harness.path` or `harness.command` of that agent. Cloving checks its version. Any other path is a custom command, whatever its basename. Any other agent is supported through a one-shot command in `harness.turn`. Cloving runs that command only inside a turn, in the work tree of a run. It never runs it during setup or checks, and it does not check its version.
 - For workflows that use GitHub: the `gh` command with a login, and an `origin` remote on GitHub or GitHub Enterprise. Cloving supports no other code host.
 
 The command does these steps:
