@@ -49,6 +49,7 @@ export interface PackageRoot {
   readonly version: string;
   readonly license: string;
   readonly bin: StringRecord;
+  readonly engines?: StringRecord;
   readonly os: readonly string[];
   readonly cpu: readonly string[];
   readonly dependencies: StringRecord;
@@ -60,7 +61,6 @@ export interface PackageRoot {
 }
 
 export interface PackageMetadata extends PackageRoot {
-  readonly engines?: StringRecord;
   readonly devEngines: {
     readonly runtime: StringRecord;
     readonly packageManager: StringRecord;
@@ -179,7 +179,6 @@ export function isPackageMetadata(value: unknown): value is PackageMetadata {
   if (!isRecord(value) || !isPackageRoot(value)) return false;
   const engines = value["devEngines"];
   return (
-    optional(value["engines"], isStringRecord) &&
     isRecordOf(engines, isStringRecord) &&
     ["runtime", "packageManager"].every((name) => name in engines)
   );
@@ -196,7 +195,7 @@ function isPackageRoot(value: unknown): value is PackageRoot {
     isCommand(value["cpu"]) &&
     (value["private"] === undefined || typeof value["private"] === "boolean") &&
     (value["homepage"] === undefined || isString(value["homepage"])) &&
-    ["repository", "bugs"].every(
+    ["engines", "repository", "bugs"].every(
       (name) => value[name] === undefined || isStringRecord(value[name]),
     )
   );
