@@ -236,6 +236,10 @@ const posts = [];
 const plain = globalThis.fetch;
 globalThis.fetch = (address, options) => {
   if (options?.method === "POST") posts.push([address, JSON.parse(options.body), options.headers["x-cloving-token"].length]);
+  if (options?.method === "POST" && replies[0] === "offline") {
+    replies.shift();
+    return Promise.reject(new Error("offline"));
+  }
   return plain(address, options);
 };
 const field = () => app.all("textarea")[0];
@@ -260,12 +264,14 @@ await shown("#run=run-1");
 const kept = words();
 const refused = await sent({ error: { code: "invalid-note", detail: "No." } });
 const lost = await sent({ error: { code: "outcome-unknown", detail: "Lost." } });
+const offline = await sent("offline");
+const broken = await sent(new Response("", { status: 503 }));
 const recorded = await sent({ kind: "run-noted", runId: "run-1", replayed: true });
 typed("${note}");
 await sent({ kind: "run-noted", runId: "run-1", delivery: "now" });
 const ids = posts.map(([, body]) => body.commandId);
 await shown("#run=run-2");
-console.log(JSON.stringify({ posts: posts.map(([address, { commandId, ...body }, size]) => [address, body, size]), resent: [ids[0] === ids[1], ids[1] === ids[2], typeof ids[2], ids[2] === ids[3]], other, kept, refused, lost, recorded, second: words() }));
+console.log(JSON.stringify({ posts: posts.map(([address, { commandId, ...body }, size]) => [address, body, size]), resent: [new Set(ids.slice(0, 5)).size, typeof ids[0], ids[4] === ids[5]], other, kept, refused, lost, offline, broken, recorded, second: words() }));
 `;
 
 await test("CLV-401 the page script keeps a note for each run, sends the note of the shown run, clears the field only after the service records the note, and sends an equal note again with the same command ID", () => {
@@ -277,19 +283,25 @@ await test("CLV-401 the page script keeps a note for each run, sends the note of
     cardForms: [],
   };
   const result = played(model, draftScenario);
+  const late =
+    "The watch tool does not answer. Send again to send the same note.";
   const post = ["actions/steer", { runId: "run-1", note, now: true }, 64];
   assert.deepEqual(result, {
     posts: [
       post,
       post,
       post,
+      post,
+      post,
       ["actions/steer", { runId: "run-1", note, now: false }, 64],
     ],
-    resent: [true, true, "string", false],
+    resent: [1, "string", false],
     other: "",
     kept: note,
     refused: [note, "invalid-note: No."],
     lost: [note, "outcome-unknown: Lost."],
+    offline: [note, late],
+    broken: [note, late],
     recorded: ["", "The note is recorded."],
     second: "Keep the tests.",
   });
