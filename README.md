@@ -1802,7 +1802,7 @@ The service refuses these notes:
 
 On the watch page, with watch actions on, the run detail shows the box **Send a note to this run** beside the transcripts. The full-screen view of a turn shows the same box beside its transcript. In a narrow window, the box is under the transcript. The box has a note field, the check box **Send to the turn in work now** and the **Send** button. **Send** sends the same request as `cloving steer`, with no name: the note has the source `steer`. The reply shows in the box. The field keeps the text until the page gets the reply that the note is recorded. **Send** after a lost reply sends the same command again, so the service records the note one time. **Steer** in the action bar opens the **Transcript** tab and puts the cursor in the box.
 
-When the run ended or a person dropped it, the box is off and shows the reason that the service gives, `run-not-active` or `run-cancelled`. For an ended run of a loop, the box also shows the next run time of the loop and a link to its last run. The watch page of a workspace with more than one repository does not show this line.
+When the run ended or a person dropped it, the box is off and shows the reason that the service gives, `run-not-active` or `run-cancelled`. For an ended run of a loop that has a next run time, the box also shows that time. When the shown run is not the last run of the loop, the box also shows a link to the last run. The watch page of a workspace with more than one repository does not show this line.
 
 The card of a run in work on the board has a **Steer** button. The button opens a form with the same note field and check box, and Esc closes the form. The reply shows under the button. Until a turn gets the note, the card shows `1 note waiting`.
 
