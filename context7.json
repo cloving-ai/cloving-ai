@@ -22,7 +22,7 @@
   "rules": [
     "Cloving 1.x starts with `npx cloving init` in a git repository, on macOS or Linux, with Node 24.22.1 or later 24.x, or Node 26.9.0 or later 26.x. Windows is not supported.",
     "Cloving 1.x does not use `cloving.json`, `cloving generate` or `cloving chat`. Those belong to the deprecated 0.x CLI, whose repository is cloving-ai/cloving-cli.",
-    "Cloving runs on one computer for one repository and has no hosted service. GitHub and GitHub Enterprise are the only supported code hosts.",
+    "Cloving runs on one computer for one repository and has no hosted team service. GitHub and GitHub Enterprise are the only supported code hosts.",
     "In the first local run, Cloving does not push, open a pull request or merge. A person reviews and approves the commit."
   ]
 }
