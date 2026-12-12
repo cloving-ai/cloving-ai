@@ -1,0 +1,28 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "Cloving",
+  "description": "Local software factory: TypeScript workflows that run the coding agents you already use in their own git work trees on one computer, run your checks, and stop for a person at the decisions you choose.",
+  "folders": [
+    "templates"
+  ],
+  "excludeFolders": [
+    "test",
+    "quality",
+    "tools",
+    "src",
+    "assets",
+    "themes",
+    ".github",
+    ".cloving"
+  ],
+  "excludeFiles": [
+    "AGENTS.md",
+    "CHANGELOG.md"
+  ],
+  "rules": [
+    "Cloving 1.x starts with `npx cloving init` in a git repository, on macOS or Linux, with Node 24.22.1 or later 24.x, or Node 26.9.0 or later 26.x. Windows is not supported.",
+    "Cloving 1.x does not use `cloving.json`, `cloving generate` or `cloving chat`. Those belong to the deprecated 0.x CLI, whose repository is cloving-ai/cloving-cli.",
+    "Cloving runs on one computer for one repository and has no hosted team service. GitHub and GitHub Enterprise are the only supported code hosts.",
+    "In the first local run, Cloving does not push, open a pull request or merge. A person reviews and approves the commit."
+  ]
+}
