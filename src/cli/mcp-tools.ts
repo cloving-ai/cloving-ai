@@ -230,7 +230,7 @@ const now: Argument = {
 
 const steerTool: Tool = {
   name: "cloving_steer",
-  description: `Send a note of 1 to 4000 characters to an active run. Without now, the next agent turn of the run gets the note under Notes from the operator. With now, a Claude Code or Codex turn in work that recorded a session stops and resumes the same session with the note; otherwise the reply says queued and the note waits for the next turn. ${repeat}`,
+  description: `Send a note of 1 to 4000 characters to an active run. Without now, the next agent turn of the run gets the note under Notes from the operator. With now, a Claude Code turn, or a Codex turn whose command contains exec, in work that recorded a session stops and resumes the same session with the note, and a native Pi RPC turn in work gets the note through its existing RPC process; otherwise the reply says queued and the note waits for the next turn. ${repeat}`,
   arguments: { runId: key, text: note, now, commandId: key },
   required: ["runId", "text", "commandId"],
   annotations: mutation,
