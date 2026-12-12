@@ -112,7 +112,7 @@ Multi-agent harness:
    may change as its `BOUNDARY`. Never let two active writers change the same
    files at the same time.
 6. **Five-field task contract.** Every implementation task states `TASK`,
-   `OUTPUT`, `TOOLS`, `BOUNDARY` (what not to touch), and `DONE WHEN` (a
+   `OUTPUT`, `TOOLS`, `BOUNDARY` (the files it may change), and `DONE WHEN` (a
    check that can be verified).
 7. **Evidence-gated done.** Do not call work done on a claim alone. "Tests
    pass" needs the test output, a UI claim needs a browser check or screenshot,
