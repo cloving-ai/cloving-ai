@@ -33,10 +33,12 @@ export function NoteMark(props: { readonly waiting: number }): Shown {
 }
 
 export function SteerFields(props: {
+  readonly runId: string;
   readonly steering: SteerControls;
   readonly refusal?: NoteRefusal | undefined;
 }): Shown {
   const { steering, refusal } = props;
+  const busy = steering.busy.includes(props.runId);
   const off = refusal === undefined ? {} : { disabled: true };
   return [
     element("label", {
@@ -47,6 +49,7 @@ export function SteerFields(props: {
           rows: 3,
           value: steering.note,
           required: true,
+          ...(busy ? { readOnly: true } : {}),
           ...off,
           onInput: (event: { currentTarget: { value: string } }) => {
             steering.onNote(event.currentTarget.value);
@@ -60,7 +63,7 @@ export function SteerFields(props: {
           type: "checkbox",
           name: "now",
           checked: steering.now,
-          ...off,
+          ...(busy ? { disabled: true } : off),
           onChange: (event: { currentTarget: { checked: boolean } }) => {
             steering.onNow({ now: event.currentTarget.checked });
           },
@@ -86,7 +89,7 @@ export function SteerForm(props: {
       steering.onSend(runId);
     },
     children: [
-      component(SteerFields, { steering }),
+      component(SteerFields, { runId, steering }),
       element("button", {
         type: "submit",
         ...(steering.busy.includes(runId) ? { disabled: true } : {}),
@@ -181,7 +184,7 @@ export function SteerBox(props: {
           steering.onSend(runId);
         },
         children: [
-          component(SteerFields, { steering, refusal }),
+          component(SteerFields, { runId, steering, refusal }),
           element("button", {
             type: "submit",
             ...(off ? { disabled: true } : {}),

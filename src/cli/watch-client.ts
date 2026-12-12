@@ -151,8 +151,7 @@ function steerNow(choice) {
 const steerLate = "The watch tool does not answer. Send again to send the same note.";
 async function steerPost(runId) {
   if (state.steerBusy.includes(runId)) return;
-  const draft = steerDraft(runId);
-  const body = JSON.stringify({ runId, ...draft });
+  const body = JSON.stringify({ runId, ...steerDraft(runId) });
   state.steerOpen = null;
   state.steerBusy = [...state.steerBusy, runId];
   draw();
@@ -163,13 +162,14 @@ async function steerPost(runId) {
     if (response.ok) {
       const reply = await response.json();
       message = steerMessage(reply);
-      if (!reply.error && steerDraft(runId) === draft) state.steerDrafts = steerDropped(runId);
+      if (!reply.error) state.steerDrafts = steerDropped(runId);
     }
   } catch {
     message = steerLate;
   }
   state.steerBusy = state.steerBusy.filter((busy) => busy !== runId);
   state.steerMessages = { ...state.steerMessages, [runId]: message };
+  draw();
   await load();
 }
 function steerControls() {

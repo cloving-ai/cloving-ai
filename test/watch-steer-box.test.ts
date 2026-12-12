@@ -206,7 +206,10 @@ await test("CLV-401 the note box sends the note and the choice of its run, shows
     selected: detail,
     steering: { ...steering, busy: ["run-1"] },
   });
-  assert.deepEqual(controlsOf(boxOf(busy)), [[false], [false], [true]]);
+  assert.deepEqual(controlsOf(boxOf(busy)), [[false], [true], [true]]);
+  const readOnly = (tree: unknown) =>
+    found(boxOf(tree)["children"], "textarea").map((item) => item["readOnly"]);
+  assert.deepEqual([readOnly(shown), readOnly(busy)], [[undefined], [true]]);
 });
 
 await test("CLV-401 Steer in the action bar of the run detail opens the Transcript tab with the note box", () => {

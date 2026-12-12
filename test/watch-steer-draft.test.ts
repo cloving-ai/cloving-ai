@@ -120,25 +120,37 @@ console.log(JSON.stringify({ card, closed, kept, notes: posts.map(([, body]) => 
   });
 });
 
-await test("CLV-401 the page script keeps the text that a person types while the page sends a note, and sends that text with a new command ID", () => {
-  const result = played(
-    { ...sampleModel([runIn("running")]), cardForms: [] },
-    `${noteScript}
+const fieldsScenario = `${noteScript}
+const fields = () => [words(), field().getAttribute("readOnly"), choice().getAttribute("disabled")];
 let answer;
+let fresh;
+const before = fields();
 await sent(new Promise((resolve) => { answer = resolve; }));
-typed("Keep the tests.");
-answer({ kind: "run-noted", runId: "run-1", delivery: "now" });
+const during = fields();
+replies.splice(0, replies.length, new Promise((resolve) => { fresh = resolve; }));
+answer(steerReply);
 for (let turn = 0; turn < 8; turn++) await settled();
-const kept = words();
-const [after] = await sent({ kind: "run-noted", runId: "run-1", delivery: "now" });
-const ids = posts.map(([, body]) => body.commandId);
-console.log(JSON.stringify({ notes: posts.map(([, body]) => body.note), ids: new Set(ids).size, kept, after }));
-`,
-  );
-  assert.deepEqual(result, {
-    notes: [note, "Keep the tests."],
-    ids: 2,
-    kept: "Keep the tests.",
-    after: "",
-  });
+const answered = [requests.at(-1), ...fields()];
+fresh(model);
+for (let turn = 0; turn < 8; turn++) await settled();
+console.log(JSON.stringify({ before, during, answered, after: fields() }));
+`;
+
+await test("CLV-401 the note box takes no change while the page sends a note, and it opens again when the reply arrives, before new run data arrives", () => {
+  const model = { ...sampleModel([runIn("running")]), cardForms: [] };
+  for (const [reply, left] of [
+    [{ kind: "run-noted", runId: "run-1", delivery: "now" }, ""],
+    [{ error: { code: "note-limit", detail: "No." } }, note],
+  ] as const) {
+    const result = played(
+      model,
+      `const steerReply = ${JSON.stringify(reply)};${fieldsScenario}`,
+    );
+    assert.deepEqual(result, {
+      before: [note, null, null],
+      during: [note, "true", "true"],
+      answered: ["data.json", left, null, null],
+      after: [left, null, null],
+    });
+  }
 });
