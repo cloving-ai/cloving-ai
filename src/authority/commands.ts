@@ -7,7 +7,7 @@ import {
   type Fields,
   type Shape,
 } from "./command-shapes.ts";
-import { isNoteId, isNoteText } from "./notes.ts";
+import { isNoteAuthor, isNoteId, isNoteText } from "./notes.ts";
 import { isRunLabel, isRunTitle } from "../run-name.ts";
 import { isBlockedReason, isPromotionId } from "../workflow-contracts.ts";
 import {
@@ -72,7 +72,9 @@ const shapes: Readonly<Record<string, Shape>> = {
   },
   "note-run": {
     required: ["noteId", "note", "source"],
+    optional: ["from"],
     validators: {
+      from: isNoteAuthor,
       source: (value) => value === "continue" || value === "steer",
     },
   },

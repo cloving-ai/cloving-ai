@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { receivedNotes } from "../src/daemon/turn-notes.ts";
+import { noteDesk, receivedNotes } from "../src/daemon/turn-notes.ts";
 import {
   field,
   intent,
@@ -233,4 +233,19 @@ await test("CLV-326 a turn that stops before its agent starts gives the note bac
       scene.turns().map((turn) => turn.prompt),
       [`${section}prompt of sha256:prompt`],
     );
+  }));
+
+await test("CLV-401 the prompt of a turn is the same for a note with a name and a note without one", () =>
+  withScene(async (scene) => {
+    const prompted = (note: Readonly<Record<string, string>>) =>
+      noteDesk({
+        journal: scene.journal,
+        notes: {
+          read: () => Promise.resolve([{ noteId: "note-a", text, ...note }]),
+          operations: () => Promise.resolve([]),
+        },
+      }).claim({ runId: "run-1", prompt: "Do the task." });
+    const named = await prompted({ source: "steer", from: "planner" });
+    assert.equal(named.prompt, `${section}Do the task.`);
+    assert.deepEqual(named, await prompted({ source: "steer" }));
   }));

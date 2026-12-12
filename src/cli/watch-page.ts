@@ -37,7 +37,7 @@ import { watchQueueSettingsClient } from "./watch-queue-settings-client.ts";
 import { watchLoopsClient } from "./watch-loops-client.ts";
 import { watchTranscriptClient } from "./watch-transcript-client.ts";
 import { transcriptFunctions } from "./watch-transcript-view.ts";
-import { RunNotes } from "./watch-notes-view.ts";
+import { noteSender, RunNotes } from "./watch-notes-view.ts";
 import { runActionFunctions } from "./watch-rename-view.ts";
 import { runCommandFunctions } from "./watch-run-command-view.ts";
 import { runHeadFunctions } from "./watch-run-head-view.ts";
@@ -241,6 +241,7 @@ const functions = [
   CardReview,
   Card,
   HandoffLinks,
+  noteSender,
   RunNotes,
   ...runActionFunctions,
   ...runCommandFunctions,

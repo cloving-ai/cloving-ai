@@ -128,6 +128,22 @@ await test("CLV-327 the running card and the run detail show Steer with watch ac
   );
 });
 
+await test("CLV-401 the notes list shows the name of a note that has one, and the source for the other notes", () => {
+  const noted = floorModel([
+    runningRun([
+      { ...waiting, from: "planner" },
+      { ...waiting, noteId: "note-b" },
+    ]),
+  ]);
+  const meta = found(page(noted, { selected: "run=run-a" }), "p")
+    .filter((line) => String(line["children"]).endsWith(" · waiting"))
+    .map((line) => line["children"]);
+  assert.deepEqual(meta, [
+    "2026-11-08T10:00:00.000Z · planner (steer) · waiting",
+    "2026-11-08T10:00:00.000Z · steer · waiting",
+  ]);
+});
+
 await test("CLV-327 CLV-357 a running card on a board has Steer, opens the Steer form in the card, and shows no reply line before a note", () => {
   const calls: string[] = [];
   const model = floorModel([runningRun([])]);
@@ -154,11 +170,14 @@ await test("CLV-327 CLV-357 a running card on a board has Steer, opens the Steer
   assert.doesNotMatch(open, /class="steer-open"/);
 });
 
-await test("CLV-327 the Steer form has a note field and the check box Send to the turn in work now, sends with Send, and closes with Esc", () => {
+await test("CLV-327 the Steer form of a card has a note field and the check box Send to the turn in work now, sends with Send, and closes with Esc", () => {
   const calls: string[] = [];
   const model = floorModel([runningRun([])]);
   const closed = found(
-    page(model, { selected: "run=run-a", steering: controls(calls, null) }),
+    page(model, {
+      selected: "workflow=develop-issue",
+      steering: controls(calls, null),
+    }),
     "button",
   );
   call(
@@ -166,7 +185,7 @@ await test("CLV-327 the Steer form has a note field and the check box Send to th
     {},
   );
   const shown = page(model, {
-    selected: "run=run-a",
+    selected: "workflow=develop-issue",
     steering: controls(calls, "run-a"),
   });
   const [form] = found(shown, "form");
@@ -197,8 +216,12 @@ await test("CLV-327 the Steer form has a note field and the check box Send to th
     "close",
   ]);
   assert.deepEqual(buttons(props(form)["children"]), ["Send", "Cancel"]);
+});
+
+await test("CLV-327 the Steer form of a card turns Send off while the page sends the note", () => {
+  const model = floorModel([runningRun([])]);
   const busy = page(model, {
-    selected: "run=run-a",
+    selected: "workflow=develop-issue",
     steering: { ...controls([], "run-a"), busy: ["run-a"] },
   });
   const [busyForm] = found(busy, "form");
@@ -258,7 +281,7 @@ await test("CLV-327 the steer action of the page sends the note and now to steer
   });
 });
 
-await test("CLV-327 the page script opens the Steer form, posts the note with the check box value, and shows the reply", () => {
+await test("CLV-327 the page script opens the Steer form of a card, posts the note with the check box value, and shows the reply", () => {
   const model = { ...floorModel([runningRun([])]), cardForms: [] };
   const result = played(
     model,
@@ -270,7 +293,7 @@ globalThis.fetch = (address, options) => {
   if (options?.method === "POST") posts.push([address, options.body]);
   return plain(address, options);
 };
-location.hash = "#run=run-a";
+location.hash = "#workflow=develop-issue";
 replies.push(model);
 await load();
 const button = (text) => app.all("button").find((node) => node.inner === text);
@@ -303,7 +326,7 @@ console.log(JSON.stringify({ posts, message, closed: app.all("form").length }));
   assert.equal(result["closed"], 0);
 });
 
-await test("CLV-357 new run data that ends the run closes an open Steer form, and the form stays closed when the run shows again", () => {
+await test("CLV-357 new run data that ends the run closes an open Steer form of a card, and the form stays closed when the run shows again", () => {
   const running = { ...floorModel([runningRun([])]), cardForms: [] };
   const ended = {
     ...running,
@@ -314,7 +337,7 @@ await test("CLV-357 new run data that ends the run closes an open Steer form, an
     served,
     `
 const { ended, ...running } = JSON.parse(process.env.WATCH_MODEL);
-location.hash = "#run=run-a";
+location.hash = "#workflow=develop-issue";
 replies.push(running);
 await load();
 const button = (text) => app.all("button").find((node) => node.inner === text);

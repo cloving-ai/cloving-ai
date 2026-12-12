@@ -1,5 +1,11 @@
 import { isCommandId } from "../authority/commands.ts";
-import { noteLimit, noteText } from "../authority/notes.ts";
+import {
+  noteAuthor,
+  noteAuthorLimit,
+  noteLimit,
+  noteRefusal,
+  noteText,
+} from "../authority/notes.ts";
 import type { RunRecord } from "../broker/actor/authority-queries.ts";
 import { operationDigest } from "../broker/operation-digest.ts";
 import type { Fields, Reply } from "../protocol.ts";
@@ -22,6 +28,7 @@ interface Identity {
 interface SteerRequest extends Identity {
   readonly note: string;
   readonly now: boolean;
+  readonly from?: string;
 }
 
 function invalidNote(identity: Identity): Reply {
@@ -29,6 +36,18 @@ function invalidNote(identity: Identity): Reply {
     ...identity,
     detail: `A note has 1 to ${String(noteLimit)} characters after the spaces at its start and end are removed.`,
   });
+}
+
+function invalidAuthor(): Reply {
+  return invalidRequest(
+    `The name in from has 1 to ${String(noteAuthorLimit)} characters of plain text on one line after the spaces at its start and end are removed.`,
+  );
+}
+
+function authorOf(request: Pick<SteerRequest, "from">): {
+  readonly from?: string;
+} {
+  return request.from === undefined ? {} : { from: request.from };
 }
 
 async function replayedNote(
@@ -42,7 +61,8 @@ async function replayedNote(
   if (
     command.kind !== "note-run" ||
     command.runId !== runId ||
-    command.note !== note
+    command.note !== note ||
+    command.from !== request.from
   )
     return failed("conflicting-command", {
       commandId,
@@ -52,6 +72,7 @@ async function replayedNote(
     runId,
     commandId,
     noteId: command.noteId,
+    ...authorOf(request),
     replayed: true,
     receipt: publicReceipt(existing),
   });
@@ -66,17 +87,9 @@ function runRefusal(
       ...identity,
       detail: `No run has the ID ${identity.runId}.`,
     });
-  if (run.status === "cancelled")
-    return failed("run-cancelled", {
-      ...identity,
-      detail: "A person dropped the run. A dropped run takes no notes.",
-    });
-  if (run.status === "completed" || run.status === "failed")
-    return failed("run-not-active", {
-      ...identity,
-      detail: "The run ended. Only an active run takes a note.",
-    });
-  return undefined;
+  const refusal = noteRefusal(run.status);
+  if (refusal === undefined) return undefined;
+  return failed(refusal.code, { ...identity, detail: refusal.detail });
 }
 
 async function delivery(
@@ -111,16 +124,16 @@ async function notedReply(
     runId,
     commandId,
     noteId,
+    ...authorOf(noted),
     ...(duplicate ? {} : await delivery(context, noted)),
     replayed: duplicate,
     receipt: publicReceipt(stored),
   });
 }
 
-export async function steerRun(
-  context: ServiceContext,
+function parsedSteer(
   parameters: Fields,
-): Promise<Reply> {
+): { readonly request: SteerRequest } | { readonly refused: Reply } {
   const { runId, commandId } = parameters;
   const now = parameters["now"] ?? false;
   if (
@@ -128,10 +141,25 @@ export async function steerRun(
     !isCommandId(commandId) ||
     typeof now !== "boolean"
   )
-    return invalidRequest("The steer request is not valid.");
+    return { refused: invalidRequest("The steer request is not valid.") };
   const note = noteText(parameters["note"]);
-  if (note === undefined) return invalidNote({ runId, commandId });
+  if (note === undefined) return { refused: invalidNote({ runId, commandId }) };
   const request = { runId, commandId, note, now };
+  if (parameters["from"] === undefined) return { request };
+  const from = noteAuthor(parameters["from"]);
+  return from === undefined
+    ? { refused: invalidAuthor() }
+    : { request: { ...request, from } };
+}
+
+export async function steerRun(
+  context: ServiceContext,
+  parameters: Fields,
+): Promise<Reply> {
+  const parsed = parsedSteer(parameters);
+  if ("refused" in parsed) return parsed.refused;
+  const { request } = parsed;
+  const { runId, commandId, note } = request;
   const replayed = await replayedNote(context, request);
   if (replayed !== undefined) return replayed;
   const refused = runRefusal(
@@ -149,6 +177,7 @@ export async function steerRun(
       noteId,
       note,
       source: "steer",
+      ...authorOf(request),
     },
   });
   if (!committed(receipt)) return rejection(receipt, { commandId, runId });

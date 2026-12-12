@@ -153,13 +153,15 @@ Cancels the run and its pending dispatch. It keeps the workspace and the evidenc
 Records a dismissal of a run that ended failed or blocked. Needs you on the watch page does not list the run.
 The dismissal is an event of the run and stays after a restart. It does not change the run or its files.
 `,
-  steer: `Usage: cloving steer <run-id> --text <note> [--now] [--command-id <id>] [--json]
+  steer: `Usage: cloving steer <run-id> --text <note> [--now] [--from <name>] [--command-id <id>] [--json]
 
 Records a note of 1 to 4000 characters for an active run. The next agent turn of the run gets the note.
 With --now, a Claude Code or Codex turn in work that recorded a session stops and resumes the same session
 with the note as the next message. A qualified native Pi turn uses its existing RPC process and requires
 both an acknowledgment and the observed note. A turn takes at most three such notes. In other cases the reply says
 queued with the reason, and the note waits for the next turn.
+--from records who sends the note, a name of 1 to 64 characters on one line. cloving status and the watch
+page show the name. The agent does not get it.
 `,
   rename: `Usage: cloving rename <run-id> (--title <text> [--label <text>] | --clear) [--command-id <id>] [--json]
 

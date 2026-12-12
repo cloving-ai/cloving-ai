@@ -64,4 +64,10 @@ export const transcriptStyle = `
 .terminal-page > .transcript { flex: 1; display: flex; flex-direction: column; min-width: 0; margin: 0; border-radius: 0; }
 .terminal-page .code-head { border-radius: 0; }
 .terminal-page .transcript-lines { flex: 1; height: auto; min-height: 0; max-height: none; }
+.terminal-page > .steer-box { flex: 0 0 300px; overflow: auto; border-radius: 0; }
+@media (max-width: 900px) {
+  .terminal-page { flex-direction: column; }
+  .terminal-page > .transcript { min-height: 0; }
+  .terminal-page > .steer-box { flex: 0 1 auto; max-height: 50%; }
+}
 `;

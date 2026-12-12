@@ -6,6 +6,7 @@ export interface WatchNote {
   readonly noteId: string;
   readonly text: string;
   readonly source: string;
+  readonly from?: string;
   readonly recordedAt: string;
   readonly receipt: string;
 }
@@ -30,10 +31,19 @@ export function notesOf(value: unknown): {
       noteId: String(part(note, "noteId")),
       text: String(part(note, "text")),
       source: String(part(note, "source")),
+      ...(part(note, "from") === undefined
+        ? {}
+        : { from: String(part(note, "from")) }),
       recordedAt: String(part(note, "recordedAt")),
       receipt: noteReceipt(note),
     })),
   };
+}
+
+export function noteSender(note: WatchNote): string {
+  return note.from === undefined
+    ? note.source
+    : `${note.from} (${note.source})`;
 }
 
 export function RunNotes(props: {
@@ -54,7 +64,7 @@ export function RunNotes(props: {
               element("p", { class: "note-text", children: note.text }),
               element("p", {
                 class: "meta",
-                children: `${note.recordedAt} · ${note.source} · ${note.receipt}`,
+                children: `${note.recordedAt} · ${noteSender(note)} · ${note.receipt}`,
               }),
             ],
           }),
