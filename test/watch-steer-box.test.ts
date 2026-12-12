@@ -230,22 +230,12 @@ await test("CLV-401 the note box sends the note and the choice of its run, shows
   assert.deepEqual(controlsOf(boxOf(busy)), [[false], [false], [true]]);
 });
 
-await test("CLV-401 the page script keeps a note for each run, sends the note of the shown run, and clears the field only after the service records the note", () => {
-  const model = {
-    ...sampleModel([
-      runIn("running"),
-      runIn("running", { runId: "run-2", title: "Second" }),
-    ]),
-    cardForms: [],
-  };
-  const result = played(
-    model,
-    `
+const draftScenario = `
 const model = JSON.parse(process.env.WATCH_MODEL);
 const posts = [];
 const plain = globalThis.fetch;
 globalThis.fetch = (address, options) => {
-  if (options?.method === "POST") posts.push([address, options.body, options.headers["x-cloving-token"].length]);
+  if (options?.method === "POST") posts.push([address, JSON.parse(options.body), options.headers["x-cloving-token"].length]);
   return plain(address, options);
 };
 const field = () => app.all("textarea")[0];
@@ -269,22 +259,38 @@ typed("Keep the tests.");
 await shown("#run=run-1");
 const kept = words();
 const refused = await sent({ error: { code: "invalid-note", detail: "No." } });
-const recorded = await sent({ kind: "run-noted", runId: "run-1", delivery: "now" });
+const lost = await sent({ error: { code: "outcome-unknown", detail: "Lost." } });
+const recorded = await sent({ kind: "run-noted", runId: "run-1", replayed: true });
+typed("${note}");
+await sent({ kind: "run-noted", runId: "run-1", delivery: "now" });
+const ids = posts.map(([, body]) => body.commandId);
 await shown("#run=run-2");
-console.log(JSON.stringify({ posts, other, kept, refused, recorded, second: words() }));
-`,
-  );
-  const post = [
-    "actions/steer",
-    JSON.stringify({ runId: "run-1", note, now: true }),
-    64,
-  ];
+console.log(JSON.stringify({ posts: posts.map(([address, { commandId, ...body }, size]) => [address, body, size]), resent: [ids[0] === ids[1], ids[1] === ids[2], typeof ids[2], ids[2] === ids[3]], other, kept, refused, lost, recorded, second: words() }));
+`;
+
+await test("CLV-401 the page script keeps a note for each run, sends the note of the shown run, clears the field only after the service records the note, and sends an equal note again with the same command ID", () => {
+  const model = {
+    ...sampleModel([
+      runIn("running"),
+      runIn("running", { runId: "run-2", title: "Second" }),
+    ]),
+    cardForms: [],
+  };
+  const result = played(model, draftScenario);
+  const post = ["actions/steer", { runId: "run-1", note, now: true }, 64];
   assert.deepEqual(result, {
-    posts: [post, post],
+    posts: [
+      post,
+      post,
+      post,
+      ["actions/steer", { runId: "run-1", note, now: false }, 64],
+    ],
+    resent: [true, true, "string", false],
     other: "",
     kept: note,
     refused: [note, "invalid-note: No."],
-    recorded: ["", "The turn in work got the note."],
+    lost: [note, "outcome-unknown: Lost."],
+    recorded: ["", "The note is recorded."],
     second: "Keep the tests.",
   });
 });

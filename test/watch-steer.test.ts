@@ -266,6 +266,10 @@ await test("CLV-327 the steer action of the page sends the note and now to steer
     );
     assert.equal((await sent({ runId: "run-a", note, now: true })).status, 200);
     assert.equal((await sent({ runId: "run-a", note })).status, 200);
+    const named = { runId: "run-a", note, commandId: "bad id" };
+    assert.equal((await sent(named)).status, 403);
+    assert.equal((await sent({ ...named, commandId: "c-1" })).status, 200);
+    assert.equal(requests.pop()?.parameters["commandId"], "c-1");
     assert.deepEqual(
       requests.map(({ parameters }) => [
         parameters["runId"],
@@ -290,7 +294,7 @@ const model = JSON.parse(process.env.WATCH_MODEL);
 const posts = [];
 const plain = globalThis.fetch;
 globalThis.fetch = (address, options) => {
-  if (options?.method === "POST") posts.push([address, options.body]);
+  if (options?.method === "POST") posts.push([address, { ...JSON.parse(options.body), commandId: "known" }]);
   return plain(address, options);
 };
 location.hash = "#workflow=develop-issue";
@@ -317,7 +321,7 @@ console.log(JSON.stringify({ posts, message, closed: app.all("form").length }));
 `,
   );
   assert.deepEqual(result["posts"], [
-    ["actions/steer", JSON.stringify({ runId: "run-a", note, now: true })],
+    ["actions/steer", { runId: "run-a", note, now: true, commandId: "known" }],
   ]);
   assert.equal(
     result["message"],
