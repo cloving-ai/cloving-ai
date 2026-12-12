@@ -89,3 +89,33 @@ AI attribution, bypass hooks or overwrite unrelated work.
 Keep keys in `quality/module-policy.json`'s `roles`, `allowed`,
 `forbiddenReachability` and `automaticPaths` maps in ascending code-unit order.
 Insert each new entry at its sorted place.
+
+## Engineering and harness rules
+
+Coding:
+
+1. **Think before coding.** Surface assumptions, ambiguity, and simpler options
+   before writing code. Push back when warranted.
+2. **Simplicity first.** Write the minimum code the task asks for. Do not add
+   speculative features, unrequested configurability or environment gates, or
+   single-use abstractions. If 200 lines can be 50, rewrite it.
+3. **Surgical changes.** Every changed line must trace directly to the task. Do
+   not refactor or reformat adjacent code along the way. Remove only the code
+   your change leaves unused.
+4. **Goal-driven execution.** Turn each task into steps with a check for each:
+   `[Step] -> verify: [check]`. For bugs and validation, follow the
+   failing-test-first rule under Development.
+
+Multi-agent harness:
+
+5. **One writer per file area.** Every implementation task names the files it
+   may change as its `BOUNDARY`. Never let two active writers change the same
+   files at the same time.
+6. **Five-field task contract.** Every implementation task states `TASK`,
+   `OUTPUT`, `TOOLS`, `BOUNDARY` (what not to touch), and `DONE WHEN` (a
+   check that can be verified).
+7. **Evidence-gated done.** Do not call work done on a claim alone. "Tests
+   pass" needs the test output, a UI claim needs a browser check or screenshot,
+   and a bug fix needs its reproducing test passing.
+8. **Failures become harness.** When an agent repeats a mistake, add the
+   missing rule, test, or hook to `AGENTS.md` or CI in a normal pull request.
