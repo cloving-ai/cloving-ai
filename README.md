@@ -1804,7 +1804,7 @@ On the watch page, with watch actions on, the run detail shows the box **Send a 
 
 When the run ended or a person dropped it, the box is off and shows the reason that the service gives, `run-not-active` or `run-cancelled`. For an ended run of a loop that has a next run time, the box also shows that time. When the shown run is not the last run of the loop, the box also shows a link to the last run. The watch page of a workspace with more than one repository does not show this line.
 
-The card of a run in work on the board has a **Steer** button. The button opens a form with the same note field and check box, and Esc closes the form. The reply shows under the button. Until a turn gets the note, the card shows `1 note waiting`.
+The card of a run in work on the board has a **Steer** button. The button opens a form with the same note field and check box. The form and the box in the run detail share one unsent note. Esc or **Cancel** closes the form and keeps that note. The reply shows under the button. Until a turn gets the note, the card shows `1 note waiting`.
 
 ### Name a run
 

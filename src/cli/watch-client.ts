@@ -134,7 +134,6 @@ function steerOpen(runId) {
   document.querySelector(".steer-form textarea")?.focus();
 }
 function steerClose() {
-  state.steerDrafts = steerDropped(state.steerOpen);
   state.steerOpen = null;
   draw();
   document.querySelector(".steer-open")?.focus();

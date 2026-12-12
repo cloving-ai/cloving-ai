@@ -2367,6 +2367,7 @@
     "test/watch-start.test.ts": "test",
     "test/watch-steer-box-browser.test.ts": "test",
     "test/watch-steer-box.test.ts": "test",
+    "test/watch-steer-draft.test.ts": "test",
     "test/watch-steer-reads.test.ts": "test",
     "test/watch-steer.test.ts": "test",
     "test/watch-stream.test.ts": "test",

@@ -139,3 +139,21 @@ export function click(
   assert.ok(typeof handler === "function");
   Reflect.apply(handler, undefined, []);
 }
+
+export function runIn(
+  state: string,
+  changes: Partial<WatchRun> = {},
+): WatchRun {
+  return sampleRun({
+    runId: "run-1",
+    state,
+    decisions: [],
+    turns: [
+      sampleTurn({
+        operationId: "operation-1",
+        outcome: state === "running" ? "in work" : "completed",
+      }),
+    ],
+    ...changes,
+  });
+}
