@@ -230,7 +230,7 @@ await test("CLV-401 the note box sends the note and the choice of its run, shows
   assert.deepEqual(controlsOf(boxOf(busy)), [[false], [false], [true]]);
 });
 
-const draftScenario = `
+const noteScript = `
 const model = JSON.parse(process.env.WATCH_MODEL);
 const posts = [];
 const plain = globalThis.fetch;
@@ -255,6 +255,9 @@ const sent = async (reply) => {
 };
 await shown("#run=run-1");
 typed("${note}");
+`;
+
+const draftScenario = `${noteScript}
 choice().checked = true;
 choice().dispatch("change");
 await shown("#run=run-2");
@@ -304,6 +307,29 @@ await test("CLV-401 the page script keeps a note for each run, sends the note of
     broken: [note, late],
     recorded: ["", "The note is recorded."],
     second: "Keep the tests.",
+  });
+});
+
+await test("CLV-401 the page script keeps the text that a person types while the page sends a note, and sends that text with a new command ID", () => {
+  const result = played(
+    { ...sampleModel([runIn("running")]), cardForms: [] },
+    `${noteScript}
+let answer;
+await sent(new Promise((resolve) => { answer = resolve; }));
+typed("Keep the tests.");
+answer({ kind: "run-noted", runId: "run-1", delivery: "now" });
+for (let turn = 0; turn < 8; turn++) await settled();
+const kept = words();
+const [after] = await sent({ kind: "run-noted", runId: "run-1", delivery: "now" });
+const ids = posts.map(([, body]) => body.commandId);
+console.log(JSON.stringify({ notes: posts.map(([, body]) => body.note), ids: new Set(ids).size, kept, after }));
+`,
+  );
+  assert.deepEqual(result, {
+    notes: [note, "Keep the tests."],
+    ids: 2,
+    kept: "Keep the tests.",
+    after: "",
   });
 });
 

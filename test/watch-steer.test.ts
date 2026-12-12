@@ -285,7 +285,7 @@ await test("CLV-327 the steer action of the page sends the note and now to steer
   });
 });
 
-await test("CLV-327 the page script opens the Steer form of a card, posts the note with the check box value, and shows the reply", () => {
+await test("CLV-327 the page script opens the Steer form of a card, posts the note with the check box value, shows the reply, and drops the text with Esc", () => {
   const model = { ...floorModel([runningRun([])]), cardForms: [] };
   const result = played(
     model,
@@ -315,9 +315,19 @@ for (let turn = 0; turn < 5; turn++) await settled();
 const message = app.all("p").find((node) => node.getAttribute("class") === "steer-message")?.inner ?? null;
 button("Steer").dispatch("click");
 await settled();
+const dropped = app.all("textarea")[0];
+dropped.value = "Keep the tests.";
+dropped.dispatch("input");
+const ticked = app.all("input")[0];
+ticked.checked = true;
+ticked.dispatch("change");
 app.all("form")[0].dispatch("keydown", { key: "Escape", preventDefault: () => undefined });
 await settled();
-console.log(JSON.stringify({ posts, message, closed: app.all("form").length }));
+const closed = app.all("form").length;
+button("Steer").dispatch("click");
+await settled();
+const again = [app.all("textarea")[0].getAttribute("value") || "", app.all("input")[0].getAttribute("checked") ?? false];
+console.log(JSON.stringify({ posts, message, closed, again }));
 `,
   );
   assert.deepEqual(result["posts"], [
@@ -328,6 +338,7 @@ console.log(JSON.stringify({ posts, message, closed: app.all("form").length }));
     "The note waits for the next turn (queued: no-session).",
   );
   assert.equal(result["closed"], 0);
+  assert.deepEqual(result["again"], ["", false]);
 });
 
 await test("CLV-357 new run data that ends the run closes an open Steer form of a card, and the form stays closed when the run shows again", () => {
