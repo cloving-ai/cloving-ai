@@ -249,6 +249,26 @@ function answered(requests: ServiceRequest[]) {
   };
 }
 
+await test("CLV-401 the steer action refuses a valid note with a wrong token, a foreign origin, or a type that is not JSON, and sends no request", () => {
+  const requests: ServiceRequest[] = [];
+  return withWatchService(answered(requests), async (watch) => {
+    const headers = actionHeaders(watch, await pageToken(watch));
+    for (const patch of [
+      { "x-cloving-token": "b".repeat(64) },
+      { origin: "https://foreign.example" },
+      { "content-type": "text/plain" },
+    ]) {
+      const reply = await postCard(watch, {
+        path: "actions/steer",
+        headers: { ...headers, ...patch },
+        body: JSON.stringify({ runId: "run-a", note }),
+      });
+      assert.equal(reply.status, 403, JSON.stringify(patch));
+    }
+    assert.deepEqual(requests, []);
+  });
+});
+
 await test("CLV-327 the steer action of the page sends the note and now to steer-run like the CLI, and refuses a note that is not text", () => {
   const requests: ServiceRequest[] = [];
   return withWatchService(answered(requests), async (watch) => {
