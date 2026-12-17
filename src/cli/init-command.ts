@@ -21,6 +21,7 @@ import {
   chooseHarness,
   HarnessRefusal,
   selectedHarness,
+  holdsOtherDevelop,
 } from "./init-selection.ts";
 import { privateSettingsPath, projectSettings } from "./project-settings.ts";
 import {
@@ -60,6 +61,12 @@ export async function initCommand(context: {
   }
   try {
     const path = context.path ?? (await promptedPath());
+    if (path === "local" && (await holdsOtherDevelop(context.repository))) {
+      process.stderr.write(
+        "workflow-exists: .cloving/workflows/develop.declaration.json\nFix: keep this workflow and change only the agent: cloving config set harness.name <name> --private. Or move the develop files in .cloving/workflows away, then run: npx cloving init --local\n",
+      );
+      return 1;
+    }
     const entry = await setupHarness(
       { ...context, repository: context.repository },
       path,

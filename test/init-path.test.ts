@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { chmod, readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import {
+  chmod,
+  mkdir,
+  readdir,
+  readFile,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import {
@@ -14,7 +22,7 @@ import { privateSettingsPath } from "../src/cli/project-settings.ts";
 import { record } from "../src/protocol.ts";
 import { workTreeFix } from "../src/cli/work-tree-check.ts";
 import { withProject } from "./cli-fixture.ts";
-import { withDoctor } from "./doctor-fixture.ts";
+import { withDoctor, type DoctorScene } from "./doctor-fixture.ts";
 
 function assertNextCommands(stdout: string, repository: string) {
   for (const command of [
@@ -300,4 +308,67 @@ await test("CLV-391 init --local writes the workflow, warns with the fix line an
     } finally {
       await chmod(folder, 0o755);
     }
+  }));
+
+async function snapshot(folder: string): Promise<readonly string[]> {
+  const names = (await readdir(folder, { recursive: true })).sort();
+  return Promise.all(
+    names.map(async (name) => {
+      const path = join(folder, name);
+      const entry = await stat(path);
+      return entry.isFile()
+        ? `${name}:${createHash("sha256")
+            .update(await readFile(path))
+            .digest("hex")}`
+        : `${name}/`;
+    }),
+  );
+}
+
+async function localRun(scene: DoctorScene): Promise<{
+  status: number | null;
+  stdout: string;
+  stderr: string;
+}> {
+  const harness = await scene.program("claude", nativeAgent);
+  return spawnSync(
+    process.execPath,
+    [resolve("src/cli.ts"), "init", "--local", "--harness", harness],
+    { cwd: scene.repository, env: scene.environment, encoding: "utf8" },
+  );
+}
+
+await test("CLV-386 a second init --local keeps a reformatted develop/scenarios.ts", () =>
+  withDoctor(async (scene) => {
+    assert.equal((await localRun(scene)).status, 0);
+    const scenarios = join(
+      scene.repository,
+      ".cloving/workflows/develop/scenarios.ts",
+    );
+    const reformatted = (await readFile(scenarios, "utf8")).replaceAll(
+      '"',
+      "'",
+    );
+    await writeFile(scenarios, reformatted);
+    const workflows = join(scene.repository, ".cloving/workflows");
+    const before = await snapshot(workflows);
+    const second = await localRun(scene);
+    assert.equal(second.status, 0, second.stderr);
+    assert.deepEqual(await snapshot(workflows), before);
+    assert.equal(await readFile(scenarios, "utf8"), reformatted);
+    assertNextCommands(second.stdout, scene.repository);
+  }));
+
+await test("CLV-386 a backup file named develop.ts.bak does not block a first init --local", () =>
+  withDoctor(async (scene) => {
+    const workflows = join(scene.repository, ".cloving/workflows");
+    await mkdir(workflows, { recursive: true });
+    await writeFile(join(workflows, "develop.ts.bak"), "// backup\n");
+    const first = await localRun(scene);
+    assert.equal(first.status, 0, first.stderr);
+    assert.equal(
+      await readFile(join(workflows, "develop.ts.bak"), "utf8"),
+      "// backup\n",
+    );
+    assertNextCommands(first.stdout, scene.repository);
   }));

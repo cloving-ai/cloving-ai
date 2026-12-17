@@ -1,6 +1,7 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { record, type Fields } from "../src/protocol.ts";
+import { projectRoot } from "./project-configuration.ts";
 
 export async function applyLocalPreset(input: {
   readonly folder: string;
@@ -263,3 +264,43 @@ await test("an approved local change hands off without GitHub", async () => {
   );
 });
 `;
+
+export async function developWorkflowState(
+  repository: string,
+): Promise<"absent" | "local" | "other"> {
+  const folder = join(await projectRoot(repository), ".cloving", "workflows");
+  const names = await readdir(folder).catch(() => []);
+  if (
+    !names.some((name) =>
+      /^develop(\.(ts|test\.ts|declaration\.json))?$/.test(name),
+    )
+  )
+    return "absent";
+  return (await localDevelop(folder)) ? "local" : "other";
+}
+
+async function localDevelop(folder: string): Promise<boolean> {
+  const declaration = await readFile(
+    join(folder, "develop.declaration.json"),
+    "utf8",
+  ).catch(() => "");
+  const scenarios = await readFile(
+    join(folder, "develop", "scenarios.ts"),
+    "utf8",
+  ).catch(() => "");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(declaration);
+  } catch {
+    return false;
+  }
+  const workflow = record(record(parsed)?.["workflow"]);
+  const fields = record(record(workflow?.["input"])?.["fields"]);
+  return (
+    workflow !== undefined &&
+    workflow["queue"] === undefined &&
+    record(fields?.["prompt"]) !== undefined &&
+    /input\s*:\s*["']task-text["']/.test(scenarios) &&
+    /merge\s*:\s*["']local["']/.test(scenarios)
+  );
+}
