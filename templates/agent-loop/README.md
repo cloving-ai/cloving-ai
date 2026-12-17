@@ -99,6 +99,62 @@ the tick read. `notes` is the notes of the turn, with the question and the
 answer when the turn asked one, and `Handoff to develop: #627` when the tick
 hands off a ticket.
 
+### The reference scripts
+
+The template includes three reference scripts in `agent-loop/`. They keep the
+inbox and the state in two local JSON files, so the loop needs no network, no
+GitHub login and no other service:
+
+```json
+{
+  "agent-loop-inbox": [
+    "<absolute-node-executable>",
+    "<absolute-workflow-folder>/agent-loop/agent-loop-inbox.mts",
+    "<absolute-inbox-file>",
+    "<absolute-state-file>"
+  ],
+  "agent-loop-state-read": [
+    "<absolute-node-executable>",
+    "<absolute-workflow-folder>/agent-loop/agent-loop-state-read.mts",
+    "<absolute-state-file>"
+  ],
+  "agent-loop-state-write": [
+    "<absolute-node-executable>",
+    "<absolute-workflow-folder>/agent-loop/agent-loop-state-write.mts",
+    "<absolute-state-file>"
+  ]
+}
+```
+
+Replace the placeholders with absolute paths, and give all three commands the
+same state file. Keep both files outside the repository, for example in the
+state folder of the service.
+
+- `agent-loop-inbox.mts` prints the inbox items whose `id` is not in
+  `handled`, at most 20 in each tick. Without an inbox file it prints `[]`.
+- `agent-loop-state-read.mts` prints the saved state, or `{}` without a state
+  file.
+- `agent-loop-state-write.mts` checks that `handled` is an array of strings
+  and `notes` is a string, writes a temporary file and then renames it over the
+  state file.
+
+An invalid inbox, state or input ends the script with code 1, one line on
+standard error and nothing on standard output, and leaves the state file as it
+was.
+
+To add an inbox item, edit the inbox file, a JSON array, and add an item with a
+new `id`:
+
+```json
+[
+  { "id": "m1", "text": "Look at the flaky watch test." },
+  { "id": "m2", "text": "Check the release notes for 627." }
+]
+```
+
+The next tick picks up `m2`. It skips `m1` when `m1` is already in `handled`.
+The scripts take no lock, so let one loop use the files.
+
 ## The `act` point
 
 - **Ask a person first** (the default): before the handoff, a `waitForDecision`
