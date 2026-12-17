@@ -117,6 +117,7 @@ async function effectInput(
 ): Promise<
   Pick<StatusInput, "budget" | "effects" | "effectEvidence"> & {
     readonly commandOperations: readonly OperationView[];
+    readonly workerTurn?: OperationView;
   }
 > {
   const { effects } = context.authority;
@@ -125,6 +126,9 @@ async function effectInput(
   return {
     commandOperations: stored.filter(
       (operation) => operation.capability === "command",
+    ),
+    workerTurn: stored.findLast(
+      (operation) => operation.capability === "claude",
     ),
     budget: budget ? { limit: budget.limit, spent: budget.spent } : null,
     effects: await Promise.all(
@@ -168,13 +172,10 @@ type ShownRun = RunView &
 
 async function loginFailure(
   context: ServiceContext,
-  run: { readonly runId: string; readonly status: string },
+  run: { readonly status: string; readonly turn: OperationView | undefined },
 ): Promise<Partial<Pick<ShownRun, "reason" | "login">>> {
-  if (run.status !== "failed") return {};
-  const turn = (await context.authority.effects.operations(run.runId))
-    .filter((operation) => operation.capability === "claude")
-    .at(-1);
-  if (turn?.result === null || turn?.result === undefined) return {};
+  const { turn } = run;
+  if (run.status !== "failed" || turn?.result == null) return {};
   const report = reportFields(
     await context.authority.queries.document(turn.result),
   );
@@ -218,7 +219,10 @@ export async function viewOf(
   };
   return {
     ...runView(input),
-    ...(await loginFailure(context, run)),
+    ...(await loginFailure(context, {
+      status: run.status,
+      turn: effects.workerTurn,
+    })),
     loop: await scheduledMetadata(context, { runId: run.runId, workflowId }),
     commandOperations: effects.commandOperations,
     ...linksOf({ runId: run.runId, ...scope.snapshot.links[run.runId] }),
