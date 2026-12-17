@@ -131,6 +131,50 @@ await test("G2 a logged-out grok turn is found in its standard error", async () 
     exitCode: 1,
   });
   assert.equal(result.login?.how, "grok login");
+  assert.equal(
+    result.text,
+    "Not signed in. To authenticate without a browser, run:",
+  );
+  assert.equal(
+    result.login.cause,
+    "Error: Not signed in. To authenticate without a browser, run: / grok login --device-code",
+  );
+});
+
+await test("G2 a logged-out grok turn with no errors in its result keeps its login and an empty report", async () => {
+  for (const errors of [undefined, [], [4]]) {
+    const result = await ended("grok", {
+      lines: [
+        JSON.stringify({
+          type: "result",
+          subtype: "error_during_execution",
+          is_error: true,
+          ...(errors === undefined ? {} : { errors }),
+          usage: {},
+        }),
+      ],
+      stderr: "Error: Not signed in.\n",
+      exitCode: 1,
+    });
+    assert.equal(result.text, "", JSON.stringify(errors));
+    assert.equal(result.login?.how, "grok login");
+  }
+});
+
+await test("G2 a failed result of another agent does not read its errors as the report", async () => {
+  const result = await ended("claude", {
+    lines: [
+      JSON.stringify({
+        type: "result",
+        subtype: "error_during_execution",
+        is_error: true,
+        errors: ["boom"],
+        usage: {},
+      }),
+    ],
+    exitCode: 1,
+  });
+  assert.equal(result.text, "");
 });
 
 await test("G2 a failed turn that is not a missing login carries no login", async () => {

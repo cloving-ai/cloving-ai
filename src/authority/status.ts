@@ -119,6 +119,11 @@ const details = new Map<string, string>([
   ["run-failed", "The run failed."],
 ]);
 
+export const loginRequired: RunView["reason"] = {
+  code: "agent-login-required",
+  detail: "The agent of the worker turn is not logged in.",
+};
+
 function uncertain(operations: readonly OperationSummary[]): boolean {
   return operations.some(
     (operation) =>

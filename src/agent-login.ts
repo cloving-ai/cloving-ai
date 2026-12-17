@@ -136,6 +136,7 @@ const definitions: Readonly<Record<string, AgentDefinition>> = {
     check: { unchecked: "omp has no login status command" },
   },
   grok: {
+    stderrCause: true,
     agent: "grok",
     how: "grok login",
     failed: (evidence) => mentions(/Not signed in\./, evidence),
@@ -213,4 +214,18 @@ export function loginOf(value: unknown): AgentLogin | undefined {
     how,
     ...(typeof cause === "string" && cause !== "" ? { cause } : {}),
   };
+}
+
+export function loginFixOf(
+  value: unknown,
+  next: { readonly client: string; readonly runId: unknown },
+): string | undefined {
+  const login = loginOf(value);
+  const { client, runId } = next;
+  return login === undefined
+    ? undefined
+    : loginFix(
+        login,
+        typeof runId === "string" ? { client, runId } : { client },
+      );
 }
