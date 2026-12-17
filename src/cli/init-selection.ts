@@ -1,3 +1,6 @@
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { record } from "../protocol.ts";
 import type { HarnessSettings } from "../harness-defaults.ts";
 import {
   describeCandidate,
@@ -196,4 +199,36 @@ function initEntry(entry: HarnessEntry): HarnessEntry {
   if (/^[a-z][a-z0-9-]{0,63}$/.test(entry.name)) return entry;
   const slug = entry.name.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
   return { ...entry, name: `agent-${slug}`.slice(0, 64) };
+}
+
+export async function holdsOtherDevelop(repository: string): Promise<boolean> {
+  const folder = join(repository, ".cloving/workflows");
+  const names = await readdir(folder).catch((): string[] => []);
+  if (
+    !names.some((name) =>
+      /^develop(\.(ts|test\.ts|declaration\.json))?$/.test(name),
+    )
+  )
+    return false;
+  const text = (path: string) =>
+    readFile(join(folder, path), "utf8").catch(() => "");
+  const workflow = parsedWorkflow(await text("develop.declaration.json"));
+  const fields = record(record(workflow?.["input"])?.["fields"]);
+  const scenarios = await text("develop/scenarios.ts");
+  return !(
+    workflow?.["queue"] === undefined &&
+    record(fields?.["prompt"]) !== undefined &&
+    /input\s*:\s*["']task-text["']/.test(scenarios) &&
+    /merge\s*:\s*["']local["']/.test(scenarios)
+  );
+}
+
+function parsedWorkflow(
+  declaration: string,
+): Record<string, unknown> | undefined {
+  try {
+    return record(record(JSON.parse(declaration))?.["workflow"]);
+  } catch {
+    return undefined;
+  }
 }

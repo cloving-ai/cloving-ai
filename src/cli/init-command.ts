@@ -1,5 +1,4 @@
-import { readdir, readFile } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname } from "node:path";
 import { createInterface } from "node:readline/promises";
 import {
   harnessStartRequest,
@@ -22,9 +21,9 @@ import {
   chooseHarness,
   HarnessRefusal,
   selectedHarness,
+  holdsOtherDevelop,
 } from "./init-selection.ts";
 import { privateSettingsPath, projectSettings } from "./project-settings.ts";
-import { record } from "../protocol.ts";
 import {
   clientProgram,
   runtimeDirectory,
@@ -367,33 +366,5 @@ async function promptHarness(context: {
     });
   } finally {
     terminal.close();
-  }
-}
-
-async function holdsOtherDevelop(repository: string): Promise<boolean> {
-  const folder = join(repository, ".cloving/workflows");
-  const names = await readdir(folder).catch((): string[] => []);
-  if (!names.some((name) => name === "develop" || name.startsWith("develop.")))
-    return false;
-  const text = (path: string) =>
-    readFile(join(folder, path), "utf8").catch(() => "");
-  const workflow = parsedWorkflow(await text("develop.declaration.json"));
-  const fields = record(record(workflow?.["input"])?.["fields"]);
-  const scenarios = await text("develop/scenarios.ts");
-  return !(
-    workflow?.["queue"] === undefined &&
-    record(fields?.["prompt"]) !== undefined &&
-    scenarios.includes('  input: "task-text",') &&
-    scenarios.includes('  merge: "local",')
-  );
-}
-
-function parsedWorkflow(
-  declaration: string,
-): Record<string, unknown> | undefined {
-  try {
-    return record(record(JSON.parse(declaration))?.["workflow"]);
-  } catch {
-    return undefined;
   }
 }

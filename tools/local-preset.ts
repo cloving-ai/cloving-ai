@@ -270,7 +270,11 @@ export async function developWorkflowState(
 ): Promise<"absent" | "local" | "other"> {
   const folder = join(await projectRoot(repository), ".cloving", "workflows");
   const names = await readdir(folder).catch(() => []);
-  if (!names.some((name) => name === "develop" || name.startsWith("develop.")))
+  if (
+    !names.some((name) =>
+      /^develop(\.(ts|test\.ts|declaration\.json))?$/.test(name),
+    )
+  )
     return "absent";
   return (await localDevelop(folder)) ? "local" : "other";
 }
@@ -296,7 +300,7 @@ async function localDevelop(folder: string): Promise<boolean> {
     workflow !== undefined &&
     workflow["queue"] === undefined &&
     record(fields?.["prompt"]) !== undefined &&
-    scenarios.includes('  input: "task-text",') &&
-    scenarios.includes('  merge: "local",')
+    /input\s*:\s*["']task-text["']/.test(scenarios) &&
+    /merge\s*:\s*["']local["']/.test(scenarios)
   );
 }
