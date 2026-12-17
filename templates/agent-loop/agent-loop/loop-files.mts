@@ -13,6 +13,8 @@ export type ReadText = (file: string) => Promise<string | null>;
 export type WriteText = (file: string, text: string) => Promise<void>;
 
 export const inboxLimit = 20;
+export const inboxBytes = 512 * 1024;
+const encoder = new TextEncoder();
 const inboxUsage =
   "Give the absolute paths of the inbox file and the state file as the only two arguments.";
 const stateUsage =
@@ -63,11 +65,11 @@ function stateOf(value: unknown, refusal: string): LoopState {
   const { handled, notes } = fields(value, refusal);
   if (
     !Array.isArray(handled) ||
-    !handled.every((id: unknown) => typeof id === "string") ||
+    !handled.every((id: unknown): id is string => typeof id === "string") ||
     typeof notes !== "string"
   )
     throw new Error(refusal);
-  return { handled: handled.map((id: unknown) => String(id)), notes };
+  return { handled, notes };
 }
 
 async function savedState(
@@ -76,7 +78,12 @@ async function savedState(
 ): Promise<LoopState | null> {
   const text = await read(file);
   const refusal = `The file ${file} is not an agent-loop state. ${stateRule}`;
-  return text === null ? null : stateOf(json(text, refusal), refusal);
+  return text === null
+    ? null
+    : stateOf(
+        { handled: [], notes: "", ...fields(json(text, refusal), refusal) },
+        refusal,
+      );
 }
 
 function onlyPath(commandArguments: readonly string[], usage: string): string {
@@ -109,7 +116,18 @@ export function inboxOutput(
     const items = text === null ? [] : itemsOf(text, inboxFile);
     const handled = (await savedState(read, stateFile))?.handled ?? [];
     const fresh = items.filter((item) => !handled.includes(item.id));
-    return `${JSON.stringify(fresh.slice(0, inboxLimit))}\n`;
+    const batch: { readonly id: string; readonly text: string }[] = [];
+    for (const item of fresh.slice(0, inboxLimit)) {
+      if (encoder.encode(JSON.stringify([...batch, item])).length > inboxBytes)
+        break;
+      batch.push(item);
+    }
+    const [first] = fresh;
+    if (first !== undefined && batch.length === 0)
+      throw new Error(
+        `The inbox item ${JSON.stringify(first.id)} is larger than ${String(inboxBytes)} bytes of JSON.`,
+      );
+    return `${JSON.stringify(batch)}\n`;
   });
 }
 

@@ -13,6 +13,7 @@ import {
   tick,
 } from "../templates/agent-loop/agent-loop/scenarios.ts";
 import {
+  inboxBytes,
   inboxLimit,
   inboxOutput,
   stateReadOutput,
@@ -231,6 +232,51 @@ await test("CLV-403 agent-loop-inbox prints at most inboxLimit items per tick, w
   assert.deepEqual(JSON.parse(output.stdout), items.slice(1, inboxLimit + 1));
   assert.ok(output.stdout.length < 1024 * 1024);
   assert.equal(inboxLimit, 20);
+});
+
+await test("CLV-403 agent-loop-inbox keeps its output within inboxBytes and refuses an item that alone is larger", async () => {
+  const items = Array.from({ length: inboxLimit }, (_, index) =>
+    item(`m${String(index)}`, "x".repeat(60 * 1024)),
+  );
+  const output = await inboxOutput(
+    ["/inbox.json", "/state.json"],
+    reader({ "/inbox.json": JSON.stringify(items) }),
+  );
+  assert.equal(output.exitCode, 0, output.stderr);
+  assert.deepEqual(JSON.parse(output.stdout), items.slice(0, 8));
+  assert.ok(output.stdout.length <= inboxBytes + 1);
+  assert.equal(inboxBytes, 512 * 1024);
+  assert.deepEqual(
+    await inboxOutput(
+      ["/inbox.json", "/state.json"],
+      reader({
+        "/inbox.json": JSON.stringify([item("big", "x".repeat(inboxBytes))]),
+      }),
+    ),
+    {
+      stdout: "",
+      stderr: `The inbox item "big" is larger than ${String(inboxBytes)} bytes of JSON.\n`,
+      exitCode: 1,
+    },
+  );
+});
+
+await test("CLV-403 a saved state of {} reads as an empty state, as the workflow reads it", async () => {
+  const saved = reader({
+    "/inbox.json": JSON.stringify([item("m1")]),
+    "/state.json": "{}",
+  });
+  assert.deepEqual(await stateReadOutput(["/state.json"], saved), {
+    stdout: '{"handled":[],"notes":""}\n',
+    stderr: "",
+    exitCode: 0,
+  });
+  assert.deepEqual(
+    JSON.parse(
+      (await inboxOutput(["/inbox.json", "/state.json"], saved)).stdout,
+    ),
+    [item("m1")],
+  );
 });
 
 await test("CLV-403 the scripts refuse bad arguments and an invalid saved state with code 1", async () => {

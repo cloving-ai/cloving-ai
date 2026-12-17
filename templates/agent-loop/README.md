@@ -131,9 +131,11 @@ same state file. Keep both files outside the repository, for example in the
 state folder of the service.
 
 - `agent-loop-inbox.mts` prints the inbox items whose `id` is not in
-  `handled`, at most 20 in each tick. Without an inbox file it prints `[]`.
+  `handled`, at most 20 and at most 512 KiB of JSON in each tick. Without an
+  inbox file it prints `[]`. An item that alone is larger than 512 KiB ends the
+  script with code 1.
 - `agent-loop-state-read.mts` prints the saved state, or `{}` without a state
-  file.
+  file. A missing `handled` or `notes` reads as `[]` or `""`.
 - `agent-loop-state-write.mts` checks that `handled` is an array of strings
   and `notes` is a string, writes a temporary file and then renames it over the
   state file.
