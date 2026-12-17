@@ -18,7 +18,9 @@ import {
   type RunLinks,
 } from "../authority/handoff-chain.ts";
 import { terminal } from "../authority/transitions.ts";
+import { loginOf, type AgentLogin } from "../agent-login.ts";
 import {
+  loginRequired,
   runView,
   unresolvedEffects,
   type OperationSummary,
@@ -41,7 +43,7 @@ import {
   wholeNumber,
   type ServiceContext,
 } from "./replies.ts";
-import type { WorkerTotals } from "../worker-usage.ts";
+import { reportFields, type WorkerTotals } from "../worker-usage.ts";
 import { usageTotals } from "./worker-totals.ts";
 import { turnRecordsOf } from "./run-notes.ts";
 import { commandFields } from "./command-effects.ts";
@@ -161,7 +163,24 @@ type ShownRun = RunView &
     readonly unresolvedEffects: readonly string[];
     readonly feedback: readonly Fields[];
     readonly chain: ChainPlace;
+    readonly login?: AgentLogin;
   };
+
+async function loginFailure(
+  context: ServiceContext,
+  run: { readonly runId: string; readonly status: string },
+): Promise<Partial<Pick<ShownRun, "reason" | "login">>> {
+  if (run.status !== "failed") return {};
+  const turn = (await context.authority.effects.operations(run.runId))
+    .filter((operation) => operation.capability === "claude")
+    .at(-1);
+  if (turn?.result === null || turn?.result === undefined) return {};
+  const report = reportFields(
+    await context.authority.queries.document(turn.result),
+  );
+  const login = loginOf(report["login"]);
+  return login === undefined ? {} : { reason: loginRequired, login };
+}
 
 export async function viewOf(
   context: ServiceContext,
@@ -199,6 +218,7 @@ export async function viewOf(
   };
   return {
     ...runView(input),
+    ...(await loginFailure(context, run)),
     loop: await scheduledMetadata(context, { runId: run.runId, workflowId }),
     commandOperations: effects.commandOperations,
     ...linksOf({ runId: run.runId, ...scope.snapshot.links[run.runId] }),
@@ -226,6 +246,7 @@ function summary(view: ShownRun): Fields {
     latestAt: view.latestAt,
     pendingDecisions: view.pendingDecisions,
     commandWaits: view.commandWaits,
+    ...(view.login === undefined ? {} : { login: view.login }),
   };
 }
 

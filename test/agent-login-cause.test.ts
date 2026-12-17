@@ -122,3 +122,37 @@ await test("G2 a login failure that the agent already explains in its report has
     undefined,
   );
 });
+
+await test("G2 a logged-out grok turn keeps its standard error as its cause, and its status shows the report, the cause and the fix", () => {
+  const login = loginFailure("grok", {
+    exitCode: 1,
+    text: "Not signed in. To authenticate without a browser, run:",
+    stderr: "Error: Not signed in.\n  grok login --device-code\n",
+  });
+  assert.deepEqual(login, {
+    agent: "grok",
+    how: "grok login",
+    cause: "Error: Not signed in. / grok login --device-code",
+  });
+  const text = rendered({
+    kind: "run-status",
+    run: {
+      runId: "run-1",
+      workflowId: "develop",
+      state: "failed",
+      workerTurns: [
+        {
+          operationId: "op",
+          harness: "grok",
+          summary: "Not signed in. To authenticate without a browser, run:",
+          login,
+          usage: scenarioTotal,
+        },
+      ],
+    },
+  });
+  assert.match(
+    text,
+    /\n {2}Report: Not signed in\. To authenticate without a browser, run:\n {2}Cause: Error: Not signed in\. \/ grok login --device-code\n {2}Fix: log in to grok \(grok login\), then continue \(\S+ run continue run-1\)\n/,
+  );
+});

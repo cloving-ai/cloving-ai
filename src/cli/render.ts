@@ -17,7 +17,6 @@ import {
 } from "./schedule-render.ts";
 import { show, oneLine, visible } from "./terminal-text.ts";
 import { signingLines } from "./commit-signing.ts";
-import { loginFix, loginOf } from "../agent-login.ts";
 import { clientProgram } from "./runtime-directory.ts";
 import { localOfferSuffix } from "./watch-render.ts";
 import { decisionCommand, isDecisionCommand } from "./decision-command.ts";
@@ -29,7 +28,12 @@ import {
 } from "./queue-render.ts";
 import { threadPoolLines } from "./thread-pool-render.ts";
 import { noteLines, runNotedLines } from "./note-render.ts";
-import { turnDetailsLines, turnWaitLines } from "./turn-status-render.ts";
+import {
+  loginFixLines,
+  loginLines,
+  turnDetailsLines,
+  turnWaitLines,
+} from "./turn-status-render.ts";
 import { reloadFieldLines } from "./reload-render.ts";
 import { restartLines, serviceLines } from "./restart-render.ts";
 import {
@@ -59,6 +63,10 @@ function runLine(run: unknown): string {
   return [
     line,
     ...ciLines(run).map((notice) => `    ${notice}`),
+    ...loginFixLines(
+      { login: part(run, "login"), runId: part(run, "runId") },
+      "    ",
+    ),
     ...chainLines(run).map((link) => `    ${link}`),
   ].join("\n");
 }
@@ -189,19 +197,6 @@ function outcomeLines(value: unknown): readonly string[] {
 
 function labelled(label: string, value: unknown): readonly string[] {
   return typeof value === "string" ? [`  ${label}: ${visible(value)}`] : [];
-}
-
-function loginLines(turn: unknown, runId: unknown): readonly string[] {
-  const login = loginOf(part(turn, "login"));
-  if (login === undefined) return [];
-  const fix = loginFix(login, {
-    client: clientProgram(),
-    ...(typeof runId === "string" ? { runId } : {}),
-  });
-  return [
-    ...(login.cause === undefined ? [] : [`  Cause: ${oneLine(login.cause)}`]),
-    `  Fix: ${visible(fix)}`,
-  ];
 }
 
 function workerLines(value: unknown, runId: unknown): readonly string[] {

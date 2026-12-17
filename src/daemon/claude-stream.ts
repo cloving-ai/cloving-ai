@@ -98,7 +98,7 @@ export function streamResult(
     ...(typeof field("error") === "string"
       ? { errorType: String(field("error")) }
       : {}),
-    text: textOf(field("result")) ?? "",
+    text: resultText(record, worker),
     failed: field("is_error") === true,
     costUsd: priceOf(field("total_cost_usd")),
     usage: usageOf(field("usage")),
@@ -107,6 +107,15 @@ export function streamResult(
     turns: numberOf(field("num_turns")),
     ...(worker === "grok" ? grokResultFields(record) : {}),
   };
+}
+
+function resultText(record: object, worker: Worker | undefined): string {
+  const text = textOf(Reflect.get(record, "result"));
+  if (text !== null || worker !== "grok") return text ?? "";
+  const errors: unknown = Reflect.get(record, "errors");
+  return Array.isArray(errors)
+    ? errors.filter((entry) => typeof entry === "string").join("\n")
+    : "";
 }
 
 function piFields(
