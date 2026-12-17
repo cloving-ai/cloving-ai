@@ -8,9 +8,13 @@ export const agentLoopTemplate = fileURLToPath(
 export const packedAgentLoopSources = [
   "templates/agent-loop/agent-loop.test.ts",
   "templates/agent-loop/agent-loop.ts",
+  "templates/agent-loop/agent-loop/agent-loop-inbox.mts",
+  "templates/agent-loop/agent-loop/agent-loop-state-read.mts",
+  "templates/agent-loop/agent-loop/agent-loop-state-write.mts",
   "templates/agent-loop/agent-loop/gate.ts",
   "templates/agent-loop/agent-loop/handoff.ts",
   "templates/agent-loop/agent-loop/inbox.ts",
+  "templates/agent-loop/agent-loop/loop-files.mts",
   "templates/agent-loop/agent-loop/scenarios.ts",
   "templates/agent-loop/agent-loop/state.ts",
   "templates/agent-loop/agent-loop/turn.ts",
