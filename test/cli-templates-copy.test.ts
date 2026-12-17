@@ -365,3 +365,17 @@ await test("CLV-363 the default template ID also renames a feed whose name is al
       );
     },
   ));
+
+await test("templates copy refuses an unknown template without creating a file", () =>
+  withFiles(
+    { ...repository, "repo/.cloving/workflows/.gitkeep": "" },
+    async (root) => {
+      const copied = templates(root, ["copy", "no-such-template"]);
+      assert.equal(copied.status, 1);
+      assert.match(copied.stderr, /unknown-template: no-such-template/);
+      assert.deepEqual(
+        await filesBelow(join(root, "repo/.cloving/workflows")),
+        [".gitkeep"],
+      );
+    },
+  ));
