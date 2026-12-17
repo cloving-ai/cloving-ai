@@ -1904,7 +1904,7 @@ The template `agent-loop` is an example of a standing agent loop. Copy it into y
 To go from the first command to a running loop:
 
 1. Run `npx cloving init` in your repository, and finish the setup.
-2. Run `cloving templates list`. The list includes `agent-loop`. Run `cloving templates copy agent-loop`, and run `cloving templates copy develop` when `develop` is not in the same folder.
+2. Run `cloving templates list`. The list includes `agent-loop`. Run `cloving templates copy agent-loop`, and run `cloving templates copy develop` when `develop` is not in the same folder. The loop hands off `{ "ticket": "627" }`, so `develop` must take a ticket. The local-task path of `npx cloving init` copies a `develop` that takes only a task text (`prompt`). When your copy is that one, move it out of the workflow folder and run `cloving templates copy develop`, which takes a ticket by default. Check that `develop.declaration.json` names `ticket` in `workflow.input.fields`.
 3. Choose an inbox file and a state file outside the repository, for example in the state folder of the service. Set `CLOVING_COMMANDS` to the three reference scripts of the copy, with the absolute path of `node`, as the README file of the template shows. Give all three commands the same state file. You can save the value with `cloving config set commands '<json>'`.
 4. Run `cloving workflows test agent-loop`.
 5. Start the service with `cloving start`. When the service already runs, run `cloving restart`, because a new schedule needs a restart. `cloving status` then shows the line `Schedule agent-loop: every 1800 s, active`.
