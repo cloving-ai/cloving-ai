@@ -164,3 +164,48 @@ await test("G2 doctor still checks the login of the default arguments of a saved
       "fail",
     );
   }));
+
+for (const [agent, reason, how] of [
+  [
+    "gemini",
+    "gemini has no login status command",
+    "start gemini once and choose Sign in with Google, or set GEMINI_API_KEY",
+  ],
+  ["grok", "grok whoami did not accept XAI_API_KEY in testing", "grok login"],
+  [
+    "pi",
+    "pi checks a login only for a named provider",
+    "pi auth login <provider>",
+  ],
+  [
+    "omp",
+    "omp has no login status command",
+    "start omp and use /login, or set a provider API key variable such as ANTHROPIC_API_KEY",
+  ],
+] as const)
+  await test(`CLV-385 the ${agent} login skip names the login command of ${agent}`, () =>
+    withDoctor(async (scene) => {
+      const found = check(
+        await scene.report({ CLOVING_WORKER: agent }),
+        "harness-login",
+      );
+      assert.equal(found["result"], "skip");
+      assert.equal(found["detail"], `login not checked: ${reason}`);
+      assert.equal(
+        found["fix"],
+        `If you are not logged in to ${agent}: ${how}; then run: cloving doctor`,
+      );
+    }));
+
+await test("CLV-385 an agent with no login check keeps the generic login fix", () =>
+  withDoctor(async (scene) => {
+    const found = check(
+      await scene.report({ CLOVING_WORKER: "opencode" }),
+      "harness-login",
+    );
+    assert.equal(found["result"], "skip");
+    assert.equal(
+      found["fix"],
+      "Log in with the login command of the selected agent, then run the doctor again",
+    );
+  }));

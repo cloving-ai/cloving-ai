@@ -107,7 +107,11 @@ export async function loginObservation(
   const login = agentLogin(selected.worker);
   if (check === undefined || login === undefined)
     return unchecked(`Cloving has no login check for ${selected.worker}`);
-  if ("unchecked" in check) return unchecked(check.unchecked);
+  if ("unchecked" in check)
+    return {
+      ...unchecked(check.unchecked),
+      fix: `If you are not logged in to ${selected.worker}: ${login.how}; then run: ${location.client} doctor`,
+    };
   const { command } = check;
   const skipped = skipReason(selected, {
     command,

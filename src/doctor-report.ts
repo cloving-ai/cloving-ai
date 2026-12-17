@@ -155,6 +155,20 @@ export function feedTicketsObservation(
   };
 }
 
+export function localOnlyWorkflows(
+  workflows: readonly DoctorWorkflow[],
+): boolean {
+  return (
+    workflows.length > 0 &&
+    workflows.every(
+      (workflow) =>
+        !workflow.capabilities.includes("github") &&
+        !declaresQueue(workflow.queue) &&
+        !hasTicketField(workflow.input),
+    )
+  );
+}
+
 export function requiredDoctorCodes(
   workflows: readonly DoctorWorkflow[],
   queues?: string,

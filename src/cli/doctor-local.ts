@@ -1,7 +1,13 @@
 import { access, constants, stat } from "node:fs/promises";
 import { basename, delimiter, dirname, isAbsolute, resolve } from "node:path";
 import { parseCommands } from "../command-settings.ts";
-import type { DoctorObservation, DoctorWorkflow } from "../doctor-report.ts";
+import type { HarnessDiscovery } from "./harness-probes.ts";
+import type {
+  DoctorCheck,
+  DoctorCode,
+  DoctorObservation,
+  DoctorWorkflow,
+} from "../doctor-report.ts";
 import {
   declaredQueueValues,
   parseQueuesSetting,
@@ -253,4 +259,92 @@ export function serviceCommandEnvironment(
     ...environment,
     PATH: [dirname(process.execPath), environment["PATH"]].join(delimiter),
   };
+}
+
+type LocalObservations = Partial<
+  Record<DoctorCode, DoctorObservation & { readonly fix?: string }>
+>;
+
+const factoryFix = "To add the factory: npx cloving init --factory";
+
+function unsetFailure(
+  observation: DoctorObservation | undefined,
+  value: string | undefined,
+): boolean {
+  return observation?.result === "fail" && value === undefined;
+}
+
+export function skipUnusedLocalChecks(
+  observations: LocalObservations,
+  location: {
+    readonly environment: Readonly<NodeJS.ProcessEnv>;
+    readonly workflows: readonly DoctorWorkflow[];
+  },
+) {
+  const { environment } = location;
+  const ids = [
+    ...new Set(location.workflows.map((workflow) => workflow.workflowId)),
+  ]
+    .sort()
+    .join(", ");
+  const unused = {
+    result: "skip",
+    detail: `not used by the local ${ids} workflow`,
+    fix: factoryFix,
+  } as const;
+  for (const code of ["gh-login", "github-origin"] as const)
+    if (["fail", "ok"].includes(observations[code]?.result ?? ""))
+      observations[code] = unused;
+  for (const [code, variable] of [
+    ["ticket-command", "CLOVING_TICKET_COMMAND"],
+    ["next-command", "CLOVING_NEXT_COMMAND"],
+    ["check-command", "CLOVING_CHECK_COMMAND"],
+    ["queue-interval", "CLOVING_QUEUE_SECONDS"],
+  ] as const)
+    if (unsetFailure(observations[code], environment[variable]))
+      observations[code] = unused;
+  if (
+    unsetFailure(
+      observations["private-texts"],
+      environment["CLOVING_PRIVATE_TEXTS"],
+    )
+  )
+    observations["private-texts"] = {
+      result: "skip",
+      detail: "optional: masks texts you list in run transcripts; none set",
+    };
+}
+
+function isHarnessDiscovery(value: unknown): value is HarnessDiscovery {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    Array.isArray((value as Partial<HarnessDiscovery>).entries)
+  );
+}
+
+export function humanHarnessesDetail(check: DoctorCheck): string {
+  if (check.code !== "harnesses") return check.detail;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(check.detail);
+  } catch {
+    return check.detail;
+  }
+  if (!isHarnessDiscovery(parsed)) return check.detail;
+  const { entries, shellReason } = parsed;
+  const lines = entries.map((entry) => {
+    const state = entry.working
+      ? "works"
+      : `not working${typeof entry.reason === "string" ? ` (${entry.reason})` : ""}`;
+    return [
+      entry.name,
+      entry.path,
+      ...(typeof entry.version === "string" ? [entry.version] : []),
+      state,
+    ].join(" ");
+  });
+  if (lines.length === 0) lines.push("no harness found");
+  if (typeof shellReason === "string") lines.push(`shell: ${shellReason}`);
+  return lines.join("; ");
 }

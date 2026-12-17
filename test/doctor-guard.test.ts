@@ -49,7 +49,7 @@ await test("CLV-228 a dormant queue makes the absent next command optional", () 
   withDoctorWorkflow(async (scene) => {
     const output = await scene.report({ CLOVING_NEXT_COMMAND: undefined });
     assert.equal(check(output, "next-command")["required"], false);
-    assert.equal(check(output, "next-command")["result"], "fail");
+    assert.equal(check(output, "next-command")["result"], "skip");
     assert.equal(check(output, "queue-interval")["required"], false);
     assert.equal(output.status, 0);
   }));
