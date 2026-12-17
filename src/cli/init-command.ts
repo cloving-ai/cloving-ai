@@ -1,5 +1,5 @@
-import { basename, dirname } from "node:path";
-import { developWorkflowState } from "../../tools/local-preset.ts";
+import { readdir, readFile } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import {
   harnessStartRequest,
@@ -24,6 +24,7 @@ import {
   selectedHarness,
 } from "./init-selection.ts";
 import { privateSettingsPath, projectSettings } from "./project-settings.ts";
+import { record } from "../protocol.ts";
 import {
   clientProgram,
   runtimeDirectory,
@@ -61,7 +62,12 @@ export async function initCommand(context: {
   }
   try {
     const path = context.path ?? (await promptedPath());
-    if (await refusesOtherDevelop(path, context.repository)) return 1;
+    if (path === "local" && (await holdsOtherDevelop(context.repository))) {
+      process.stderr.write(
+        "workflow-exists: .cloving/workflows/develop.declaration.json\nFix: keep this workflow and change only the agent: cloving config set harness.name <name> --private. Or move the develop files in .cloving/workflows away, then run: npx cloving init --local\n",
+      );
+      return 1;
+    }
     const entry = await setupHarness(
       { ...context, repository: context.repository },
       path,
@@ -136,18 +142,6 @@ async function offerSigning(context: {
     ...(question === undefined ? {} : { question }),
     write: (text) => process.stderr.write(text),
   });
-}
-
-async function refusesOtherDevelop(
-  path: "local" | "factory",
-  repository: string,
-): Promise<boolean> {
-  if (path !== "local") return false;
-  if ((await developWorkflowState(repository)) !== "other") return false;
-  process.stderr.write(
-    "workflow-exists: .cloving/workflows/develop.declaration.json\nFix: keep this workflow and change only the agent: cloving config set harness.name <name> --private. Or move the develop files in .cloving/workflows away, then run: npx cloving init --local\n",
-  );
-  return true;
 }
 
 function writeRefusal(
@@ -373,5 +367,33 @@ async function promptHarness(context: {
     });
   } finally {
     terminal.close();
+  }
+}
+
+async function holdsOtherDevelop(repository: string): Promise<boolean> {
+  const folder = join(repository, ".cloving/workflows");
+  const names = await readdir(folder).catch((): string[] => []);
+  if (!names.some((name) => name === "develop" || name.startsWith("develop.")))
+    return false;
+  const text = (path: string) =>
+    readFile(join(folder, path), "utf8").catch(() => "");
+  const workflow = parsedWorkflow(await text("develop.declaration.json"));
+  const fields = record(record(workflow?.["input"])?.["fields"]);
+  const scenarios = await text("develop/scenarios.ts");
+  return !(
+    workflow?.["queue"] === undefined &&
+    record(fields?.["prompt"]) !== undefined &&
+    scenarios.includes('  input: "task-text",') &&
+    scenarios.includes('  merge: "local",')
+  );
+}
+
+function parsedWorkflow(
+  declaration: string,
+): Record<string, unknown> | undefined {
+  try {
+    return record(record(JSON.parse(declaration))?.["workflow"]);
+  } catch {
+    return undefined;
   }
 }
