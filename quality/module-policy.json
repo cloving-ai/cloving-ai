@@ -981,6 +981,7 @@
     "test/agent-login-status.test.ts": "test",
     "test/agent-login-worker.test.ts": "test",
     "test/agent-login.test.ts": "test",
+    "test/agent-loop-script-source.test.ts": "test",
     "test/agent-loop-script.test.ts": "test",
     "test/agent-loop-template-fixture.ts": "test",
     "test/agent-loop-template.test.ts": "test",
