@@ -1,7 +1,12 @@
 import { doctorWorkflows } from "../src/cli/doctor-workflows.ts";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
+import { promisify } from "node:util";
+import { applyLocalPreset } from "../tools/local-preset.ts";
+import { copyTemplate } from "../tools/template-copy.ts";
+import { templateRoot } from "../tools/template-files.ts";
+import { type DoctorScene } from "./doctor-fixture.ts";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { check, settings, withDoctor } from "./doctor-fixture.ts";
@@ -76,4 +81,163 @@ await test("CLV-228 copying a template resolves no-workflow on the next doctor c
     const output = await scene.report();
     assert.equal(check(output, "no-workflow")["result"], "ok");
     assert.equal(output.status, 0);
+  }));
+
+const execute = promisify(execFile);
+
+const unset = {
+  CLOVING_TICKET_COMMAND: undefined,
+  CLOVING_NEXT_COMMAND: undefined,
+  CLOVING_CHECK_COMMAND: undefined,
+  CLOVING_PRIVATE_TEXTS: undefined,
+  CLOVING_QUEUE_SECONDS: undefined,
+};
+
+async function installDevelop(
+  scene: DoctorScene,
+  options: { readonly local: boolean },
+) {
+  const folder = join(scene.repository, ".cloving/workflows");
+  await mkdir(folder, { recursive: true });
+  await copyTemplate({
+    root: templateRoot(),
+    name: "develop",
+    id: "develop",
+    folder,
+    takenNames: new Set(),
+    timeZone: "UTC",
+  });
+  if (options.local) await applyLocalPreset({ folder, id: "develop" });
+}
+
+async function humanDoctor(scene: DoctorScene, environment: NodeJS.ProcessEnv) {
+  const result = await execute(
+    process.execPath,
+    [resolve("src/cli.ts"), "doctor"],
+    {
+      cwd: scene.repository,
+      env: { ...scene.environment, ...environment },
+      timeout: 20000,
+    },
+  ).then(
+    (output) => ({ ...output, status: 0 }),
+    (error: unknown) => ({
+      stdout: String(Reflect.get(Object(error), "stdout")),
+      status: Number(Reflect.get(Object(error), "code")),
+    }),
+  );
+  return result;
+}
+
+await test("CLV-385 doctor after a local first run shows the unused checks as skip", () =>
+  withDoctor(async (scene) => {
+    await installDevelop(scene, { local: true });
+    const output = await scene.report(unset);
+    assert.equal(output.status, 0);
+    assert.deepEqual(
+      output.checks.filter((item) => item["result"] === "fail"),
+      [],
+    );
+    for (const code of [
+      "gh-login",
+      "github-origin",
+      "ticket-command",
+      "next-command",
+      "check-command",
+      "queue-interval",
+    ]) {
+      const found = check(output, code);
+      assert.equal(found["result"], "skip", code);
+      assert.equal(found["required"], false, code);
+      assert.match(
+        String(found["detail"]),
+        /^not used by the local develop workflow$/,
+      );
+      assert.equal(
+        found["fix"],
+        "To add the factory: npx cloving init --factory",
+      );
+    }
+    const texts = check(output, "private-texts");
+    assert.equal(texts["result"], "skip");
+    assert.equal(
+      texts["detail"],
+      "optional: masks texts you list in run transcripts; none set",
+    );
+    assert.match(String(texts["fix"]), /CLOVING_PRIVATE_TEXTS/);
+  }));
+
+await test("CLV-385 a local-only setup still fails a blank private text or an invalid queue interval", () =>
+  withDoctor(async (scene) => {
+    await installDevelop(scene, { local: true });
+    const blank = await scene.report({
+      ...unset,
+      CLOVING_PRIVATE_TEXTS: '[" "]',
+    });
+    assert.equal(check(blank, "private-texts")["result"], "fail");
+    const listed = await scene.report({
+      ...unset,
+      CLOVING_PRIVATE_TEXTS: '["keep"]',
+    });
+    assert.equal(check(listed, "private-texts")["result"], "ok");
+    const interval = await scene.report({
+      ...unset,
+      CLOVING_QUEUE_SECONDS: "9",
+    });
+    assert.equal(check(interval, "queue-interval")["result"], "fail");
+    const valid = await scene.report({ ...unset, CLOVING_QUEUE_SECONDS: "30" });
+    assert.equal(check(valid, "queue-interval")["result"], "ok");
+    const command = await scene.report({
+      ...unset,
+      CLOVING_TICKET_COMMAND: '["missing-program"]',
+    });
+    assert.equal(check(command, "ticket-command")["result"], "fail");
+  }));
+
+await test("CLV-385 the stock factory develop keeps its results and required marks", () =>
+  withDoctor(async (scene) => {
+    await installDevelop(scene, { local: false });
+    const output = await scene.report(unset);
+    for (const code of ["ticket-command", "check-command", "private-texts"])
+      assert.equal(check(output, code)["result"], "fail", code);
+    assert.equal(check(output, "queue-interval")["result"], "ok");
+    assert.equal(
+      check(output, "next-command")["detail"],
+      "The feed of the queue selects the tickets: develop (developFeed)",
+    );
+    assert.equal(check(output, "next-command")["required"], false);
+    assert.equal(check(output, "ticket-command")["required"], true);
+    assert.equal(check(output, "queue-interval")["required"], true);
+  }));
+
+await test("CLV-385 a local copy beside a workflow with GitHub keeps the factory results", () =>
+  withDoctor(async (scene) => {
+    await installDevelop(scene, { local: true });
+    const folder = join(scene.repository, ".cloving/workflows");
+    await copyTemplate({
+      root: templateRoot(),
+      name: "develop",
+      id: "factory",
+      folder,
+      takenNames: new Set(["develop"]),
+      timeZone: "UTC",
+    });
+    const output = await scene.report(unset);
+    assert.equal(check(output, "ticket-command")["result"], "fail");
+    assert.equal(check(output, "private-texts")["result"], "fail");
+    assert.notEqual(check(output, "gh-login")["result"], "skip");
+  }));
+
+await test("CLV-385 the human harnesses line is plain text and --json keeps its detail", () =>
+  withDoctor(async (scene) => {
+    await installDevelop(scene, { local: true });
+    const text = await humanDoctor(scene, unset);
+    const line = text.stdout.split("\n").find((item) => /harnesses/.test(item));
+    assert.ok(line);
+    assert.doesNotMatch(line, /\{/);
+    assert.match(line, /claude .* works/);
+    const json = check(await scene.report(unset), "harnesses");
+    const detail: unknown = JSON.parse(String(json["detail"]));
+    assert.ok(typeof detail === "object" && detail !== null);
+    assert.ok(Array.isArray(Reflect.get(detail, "entries")));
   }));

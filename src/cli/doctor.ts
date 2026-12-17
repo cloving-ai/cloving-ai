@@ -5,6 +5,7 @@ import {
   doctorExitCode,
   doctorFixes,
   feedTicketsObservation,
+  localOnlyWorkflows,
   requiredDoctorCodes,
   type DoctorCheck,
   type DoctorCode,
@@ -33,6 +34,8 @@ import {
 import { profileRunners, turnRunnerObservation } from "./doctor-runners.ts";
 import { threadPoolObservation } from "./doctor-thread-pool.ts";
 import {
+  humanHarnessesDetail,
+  skipUnusedLocalChecks,
   commandLoginObservation,
   commandObservation,
   demoToolObservation,
@@ -309,6 +312,11 @@ async function configuredObservations(
   observations["private-texts"] = privateTextsObservation(
     environment["CLOVING_PRIVATE_TEXTS"],
   );
+  if (localOnlyWorkflows(location.workflows))
+    skipUnusedLocalChecks(observations, {
+      environment,
+      workflows: location.workflows,
+    });
   return observations;
 }
 
@@ -368,7 +376,7 @@ export async function doctorCommand(
       : report.checks
           .map(
             (check) =>
-              `${check.result.padEnd(6)}${check.code}  ${check.detail}${check.result === "ok" ? "" : ". " + check.fix}${check.required ? " (required)" : ""}\n`,
+              `${check.result.padEnd(6)}${check.code}  ${humanHarnessesDetail(check)}${check.result === "ok" ? "" : ". " + check.fix}${check.required ? " (required)" : ""}\n`,
           )
           .join(""),
   );

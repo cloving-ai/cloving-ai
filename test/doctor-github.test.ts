@@ -7,7 +7,10 @@ import {
   githubReads,
   withDoctor,
   withDoctorWorkflow,
+  type DoctorScene,
 } from "./doctor-fixture.ts";
+import { copyTemplate } from "../tools/template-copy.ts";
+import { templateRoot } from "../tools/template-files.ts";
 
 await test("CLV-207 GitHub login, origin and bot activity are read only", () =>
   withDoctor(async (scene) => {
@@ -77,6 +80,7 @@ for (const origin of [
 ])
   await test(`CLV-207 Enterprise origin ${origin} scopes login and every GitHub read to its host`, () =>
     withDoctorWorkflow(async (scene) => {
+      await installFactoryDevelop(scene);
       execFileSync("git", [
         "-C",
         scene.repository,
@@ -197,3 +201,15 @@ await test("CLV-207 a configured GitHub repair command quotes shell metacharacte
       /'[^']*custom \$ gh' auth login/,
     );
   }));
+
+// CLV-385: this GitHub test needs a workflow that uses GitHub.
+async function installFactoryDevelop(scene: DoctorScene) {
+  await copyTemplate({
+    root: templateRoot(),
+    name: "develop",
+    id: "factory",
+    folder: join(scene.repository, ".cloving/workflows"),
+    takenNames: new Set(["custom"]),
+    timeZone: "UTC",
+  });
+}
