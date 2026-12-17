@@ -128,6 +128,22 @@ await test("CLV-327 the running card and the run detail show Steer with watch ac
   );
 });
 
+await test("CLV-401 the notes list shows the name of a note that has one, and the source for the other notes", () => {
+  const noted = floorModel([
+    runningRun([
+      { ...waiting, from: "planner" },
+      { ...waiting, noteId: "note-b" },
+    ]),
+  ]);
+  const meta = found(page(noted, { selected: "run=run-a" }), "p")
+    .filter((line) => String(line["children"]).endsWith(" · waiting"))
+    .map((line) => line["children"]);
+  assert.deepEqual(meta, [
+    "2026-11-08T10:00:00.000Z · planner (steer) · waiting",
+    "2026-11-08T10:00:00.000Z · steer · waiting",
+  ]);
+});
+
 await test("CLV-327 CLV-357 a running card on a board has Steer, opens the Steer form in the card, and shows no reply line before a note", () => {
   const calls: string[] = [];
   const model = floorModel([runningRun([])]);
@@ -154,11 +170,14 @@ await test("CLV-327 CLV-357 a running card on a board has Steer, opens the Steer
   assert.doesNotMatch(open, /class="steer-open"/);
 });
 
-await test("CLV-327 the Steer form has a note field and the check box Send to the turn in work now, sends with Send, and closes with Esc", () => {
+await test("CLV-327 the Steer form of a card has a note field and the check box Send to the turn in work now, sends with Send, and closes with Esc", () => {
   const calls: string[] = [];
   const model = floorModel([runningRun([])]);
   const closed = found(
-    page(model, { selected: "run=run-a", steering: controls(calls, null) }),
+    page(model, {
+      selected: "workflow=develop-issue",
+      steering: controls(calls, null),
+    }),
     "button",
   );
   call(
@@ -166,7 +185,7 @@ await test("CLV-327 the Steer form has a note field and the check box Send to th
     {},
   );
   const shown = page(model, {
-    selected: "run=run-a",
+    selected: "workflow=develop-issue",
     steering: controls(calls, "run-a"),
   });
   const [form] = found(shown, "form");
@@ -197,8 +216,12 @@ await test("CLV-327 the Steer form has a note field and the check box Send to th
     "close",
   ]);
   assert.deepEqual(buttons(props(form)["children"]), ["Send", "Cancel"]);
+});
+
+await test("CLV-327 the Steer form of a card turns Send off while the page sends the note", () => {
+  const model = floorModel([runningRun([])]);
   const busy = page(model, {
-    selected: "run=run-a",
+    selected: "workflow=develop-issue",
     steering: { ...controls([], "run-a"), busy: ["run-a"] },
   });
   const [busyForm] = found(busy, "form");
@@ -226,6 +249,26 @@ function answered(requests: ServiceRequest[]) {
   };
 }
 
+await test("CLV-401 the steer action refuses a valid note with a wrong token, a foreign origin, or a type that is not JSON, and sends no request", () => {
+  const requests: ServiceRequest[] = [];
+  return withWatchService(answered(requests), async (watch) => {
+    const headers = actionHeaders(watch, await pageToken(watch));
+    for (const patch of [
+      { "x-cloving-token": "b".repeat(64) },
+      { origin: "https://foreign.example" },
+      { "content-type": "text/plain" },
+    ]) {
+      const reply = await postCard(watch, {
+        path: "actions/steer",
+        headers: { ...headers, ...patch },
+        body: JSON.stringify({ runId: "run-a", note }),
+      });
+      assert.equal(reply.status, 403, JSON.stringify(patch));
+    }
+    assert.deepEqual(requests, []);
+  });
+});
+
 await test("CLV-327 the steer action of the page sends the note and now to steer-run like the CLI, and refuses a note that is not text", () => {
   const requests: ServiceRequest[] = [];
   return withWatchService(answered(requests), async (watch) => {
@@ -243,6 +286,10 @@ await test("CLV-327 the steer action of the page sends the note and now to steer
     );
     assert.equal((await sent({ runId: "run-a", note, now: true })).status, 200);
     assert.equal((await sent({ runId: "run-a", note })).status, 200);
+    const named = { runId: "run-a", note, commandId: "bad id" };
+    assert.equal((await sent(named)).status, 403);
+    assert.equal((await sent({ ...named, commandId: "c-1" })).status, 200);
+    assert.equal(requests.pop()?.parameters["commandId"], "c-1");
     assert.deepEqual(
       requests.map(({ parameters }) => [
         parameters["runId"],
@@ -258,7 +305,7 @@ await test("CLV-327 the steer action of the page sends the note and now to steer
   });
 });
 
-await test("CLV-327 the page script opens the Steer form, posts the note with the check box value, and shows the reply", () => {
+await test("CLV-327 the page script opens the Steer form of a card, posts the note with the check box value, shows the reply, and keeps the unsent note when Esc closes the form", () => {
   const model = { ...floorModel([runningRun([])]), cardForms: [] };
   const result = played(
     model,
@@ -267,10 +314,10 @@ const model = JSON.parse(process.env.WATCH_MODEL);
 const posts = [];
 const plain = globalThis.fetch;
 globalThis.fetch = (address, options) => {
-  if (options?.method === "POST") posts.push([address, options.body]);
+  if (options?.method === "POST") posts.push([address, { ...JSON.parse(options.body), commandId: "known" }]);
   return plain(address, options);
 };
-location.hash = "#run=run-a";
+location.hash = "#workflow=develop-issue";
 replies.push(model);
 await load();
 const button = (text) => app.all("button").find((node) => node.inner === text);
@@ -288,22 +335,33 @@ for (let turn = 0; turn < 5; turn++) await settled();
 const message = app.all("p").find((node) => node.getAttribute("class") === "steer-message")?.inner ?? null;
 button("Steer").dispatch("click");
 await settled();
+const unsent = app.all("textarea")[0];
+unsent.value = "Keep the tests.";
+unsent.dispatch("input");
+const ticked = app.all("input")[0];
+ticked.checked = true;
+ticked.dispatch("change");
 app.all("form")[0].dispatch("keydown", { key: "Escape", preventDefault: () => undefined });
 await settled();
-console.log(JSON.stringify({ posts, message, closed: app.all("form").length }));
+const closed = app.all("form").length;
+button("Steer").dispatch("click");
+await settled();
+const again = [app.all("textarea")[0].getAttribute("value"), app.all("input")[0].getAttribute("checked")];
+console.log(JSON.stringify({ posts, message, closed, again }));
 `,
   );
   assert.deepEqual(result["posts"], [
-    ["actions/steer", JSON.stringify({ runId: "run-a", note, now: true })],
+    ["actions/steer", { runId: "run-a", note, now: true, commandId: "known" }],
   ]);
   assert.equal(
     result["message"],
     "The note waits for the next turn (queued: no-session).",
   );
   assert.equal(result["closed"], 0);
+  assert.deepEqual(result["again"], ["Keep the tests.", "true"]);
 });
 
-await test("CLV-357 new run data that ends the run closes an open Steer form, and the form stays closed when the run shows again", () => {
+await test("CLV-357 new run data that ends the run closes an open Steer form of a card, and the form stays closed when the run shows again", () => {
   const running = { ...floorModel([runningRun([])]), cardForms: [] };
   const ended = {
     ...running,
@@ -314,7 +372,7 @@ await test("CLV-357 new run data that ends the run closes an open Steer form, an
     served,
     `
 const { ended, ...running } = JSON.parse(process.env.WATCH_MODEL);
-location.hash = "#run=run-a";
+location.hash = "#workflow=develop-issue";
 replies.push(running);
 await load();
 const button = (text) => app.all("button").find((node) => node.inner === text);

@@ -184,6 +184,7 @@ export const textFields = [
   "continueRequest",
   "note",
   "noteId",
+  "from",
   "title",
   "label",
 ] as const;

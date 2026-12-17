@@ -1,5 +1,5 @@
 export const watchClient = `
-const state = { model: null, receivedAt: 0, stale: false, copied: "", label: "", run: "", loading: false, again: false, columns: {}, cards: {}, hovered: null, focused: null, phonePairing: null, phoneBusy: false, phoneMessage: "", phone: null, phoneLoadedAt: 0, phoneAccepted: null, phoneSequence: 0, phoneApplied: 0, queueBusy: [], queueMessages: {}, queueCommands: {}, repositoryQueueBusy: false, repositoryQueueMessage: "", continueBusy: [], continueMessages: {}, continueOpen: null, continueNote: "", steerOpen: null, steerNote: "", steerNow: false, steerBusy: [], steerMessages: {}, renameOpen: null, renameDrafts: {}, renameBusy: [], renameMessages: {}, renameCommands: {}, themeChoice: null, loopBusy: [], loopMessages: {}, loopCommands: {}, runCommandBusy: [], runCommandMessages: {}, runCommandSent: {}, runCommandAsking: null };
+const state = { model: null, receivedAt: 0, stale: false, copied: "", label: "", run: "", loading: false, again: false, columns: {}, cards: {}, hovered: null, focused: null, phonePairing: null, phoneBusy: false, phoneMessage: "", phone: null, phoneLoadedAt: 0, phoneAccepted: null, phoneSequence: 0, phoneApplied: 0, queueBusy: [], queueMessages: {}, queueCommands: {}, repositoryQueueBusy: false, repositoryQueueMessage: "", continueBusy: [], continueMessages: {}, continueOpen: null, continueNote: "", steerOpen: null, steerDrafts: {}, steerBusy: [], steerMessages: {}, renameOpen: null, renameDrafts: {}, renameBusy: [], renameMessages: {}, renameCommands: {}, themeChoice: null, loopBusy: [], loopMessages: {}, loopCommands: {}, runCommandBusy: [], runCommandMessages: {}, runCommandSent: {}, runCommandAsking: null };
 function readPreference(key) {
   try { return JSON.parse(localStorage.getItem(key)); }
   catch { return null; }
@@ -107,14 +107,29 @@ function continueControls() {
 }
 function steerMessage(reply) {
   if (reply.error) return reply.error.code + ": " + reply.error.detail;
+  if (reply.replayed) return "The note is recorded.";
   if (reply.delivery === "now") return "The turn in work got the note.";
   if (reply.reason !== undefined) return "The note waits for the next turn (queued: " + reply.reason + ").";
   return "The note waits for the next turn (queued).";
 }
+const steerBlank = { note: "", now: false };
+function steerTarget() {
+  return watchLocation(location.hash).runId ?? state.steerOpen;
+}
+function steerDraft(runId) {
+  return state.steerDrafts[runId] ?? steerBlank;
+}
+function steerDropped(runId) {
+  const { [runId]: dropped, ...kept } = state.steerDrafts;
+  return kept;
+}
+function steerEdit(change) {
+  const runId = steerTarget();
+  state.steerDrafts = { ...state.steerDrafts, [runId]: { ...steerDraft(runId), ...change, commandId: crypto.randomUUID() } };
+}
 function steerOpen(runId) {
-  state.steerOpen = runId;
-  state.steerNote = "";
-  state.steerNow = false;
+  if (watchLocation(location.hash).runId === runId) transcriptTab = "transcript";
+  else state.steerOpen = runId;
   draw();
   document.querySelector(".steer-form textarea")?.focus();
 }
@@ -128,31 +143,39 @@ function steerEnded() {
   if (run !== undefined && !steerable(run.state)) state.steerOpen = null;
 }
 function steerNote(text) {
-  state.steerNote = text;
+  steerEdit({ note: text });
 }
 function steerNow(choice) {
-  state.steerNow = choice.now;
+  steerEdit({ now: choice.now });
 }
+const steerLate = "The watch tool does not answer. Send again to send the same note.";
 async function steerPost(runId) {
   if (state.steerBusy.includes(runId)) return;
-  const body = JSON.stringify({ runId, note: state.steerNote, now: state.steerNow });
+  const body = JSON.stringify({ runId, ...steerDraft(runId) });
   state.steerOpen = null;
   state.steerBusy = [...state.steerBusy, runId];
   draw();
   let message = refusedRequest;
   try {
     const response = await fetch("actions/steer", { method: "POST", headers: { "content-type": "application/json", "x-cloving-token": actionToken }, body });
-    if (response.ok) message = steerMessage(await response.json());
+    if (response.status === 503) message = steerLate;
+    if (response.ok) {
+      const reply = await response.json();
+      message = steerMessage(reply);
+      if (!reply.error) state.steerDrafts = steerDropped(runId);
+    }
   } catch {
-    message = refusedRequest;
+    message = steerLate;
   }
   state.steerBusy = state.steerBusy.filter((busy) => busy !== runId);
   state.steerMessages = { ...state.steerMessages, [runId]: message };
+  draw();
   await load();
 }
 function steerControls() {
   if (actionToken === null) return undefined;
-  return { open: state.steerOpen, note: state.steerNote, now: state.steerNow, busy: state.steerBusy, messages: state.steerMessages, onOpen: steerOpen, onClose: steerClose, onNote: steerNote, onNow: steerNow, onSend: steerPost };
+  const { note, now } = steerDraft(steerTarget());
+  return { open: state.steerOpen, note, now, busy: state.steerBusy, messages: state.steerMessages, onOpen: steerOpen, onClose: steerClose, onNote: steerNote, onNow: steerNow, onSend: steerPost };
 }
 function renameMessage(reply) {
   if (reply.error) return reply.error.code + ": " + reply.error.detail;
@@ -247,7 +270,7 @@ function copy(command) {
 function draw() {
   const { model, stale } = state;
   const selected = location.hash.slice(1);
-  const followed = innerHeight + scrollY >= document.body.scrollHeight - 80;
+  const followed = document.body.scrollHeight - innerHeight > 80 && innerHeight + scrollY >= document.body.scrollHeight - 80;
   const copying = { command: state.copied, label: state.label, onCopy: copy };
   const now = new Date().toISOString();
   const observationNow = model === null ? now : new Date(Date.parse(model.updatedAt) + performance.now() - state.receivedAt).toISOString();

@@ -7,6 +7,7 @@ import {
   terminalGroups,
   TerminalGroupView,
 } from "./watch-terminal-view.ts";
+import { SteerBox, type SteerControls } from "./watch-steer-view.ts";
 import { turnHeading } from "./watch-turn.ts";
 import {
   ExpandButton,
@@ -267,8 +268,9 @@ export function TerminalPage(props: {
   readonly location: WatchLocation;
   readonly now: string;
   readonly transcripts?: TranscriptControls | undefined;
+  readonly steering?: SteerControls | undefined;
 }): Shown {
-  const { model, location } = props;
+  const { model, location, steering } = props;
   const run = model.runs.find((item) => item.runId === location.runId);
   const turn = run?.turns.find((item) => item.operationId === location.turnId);
   return element("div", {
@@ -279,14 +281,19 @@ export function TerminalPage(props: {
             class: "meta",
             children: "This turn is not available.",
           })
-        : component(Transcript, {
-            run,
-            turn,
-            turnId: turn.operationId,
-            controls: props.transcripts,
-            now: props.now,
-            layout: "terminal",
-          }),
+        : [
+            component(Transcript, {
+              run,
+              turn,
+              turnId: turn.operationId,
+              controls: props.transcripts,
+              now: props.now,
+              layout: "terminal",
+            }),
+            steering === undefined
+              ? null
+              : component(SteerBox, { run, steering, loops: model.loops }),
+          ],
   });
 }
 

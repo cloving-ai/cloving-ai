@@ -14,11 +14,17 @@ export function noteReceipt(note: unknown): string {
   return `got by ${step.phase}/${step.operation}/${String(step.round)}`;
 }
 
+function noteSender(note: unknown): string {
+  const from = part(note, "from");
+  const source = show(part(note, "source"));
+  return from === undefined ? source : `${visible(from)} (${source})`;
+}
+
 export function noteLines(value: unknown): readonly string[] {
   if (!Array.isArray(value)) return [];
   return value.map(
     (note: unknown) =>
-      `Note at ${show(part(note, "recordedAt"))} from ${show(part(note, "source"))}, ${noteReceipt(note)}: ${visible(part(note, "text"))}`,
+      `Note at ${show(part(note, "recordedAt"))} from ${noteSender(note)}, ${noteReceipt(note)}: ${visible(part(note, "text"))}`,
   );
 }
 
@@ -34,8 +40,10 @@ function deliveryLine(result: Fields): string {
 }
 
 export function runNotedLines(result: Fields): readonly string[] {
+  const from = result["from"];
+  const sender = from === undefined ? "" : ` from ${visible(from)}`;
   return [
-    `Run ${show(result["runId"])} has the note ${show(result["noteId"])}.`,
+    `Run ${show(result["runId"])} has the note ${show(result["noteId"])}${sender}.`,
     deliveryLine(result),
     ...receiptLines(result),
   ];

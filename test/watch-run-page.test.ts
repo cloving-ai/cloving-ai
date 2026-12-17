@@ -100,7 +100,7 @@ await test("CLV-357 the pencil and the menu open the rename, the form sits in th
   assert.deepEqual(recorded.closed, [1]);
 });
 
-await test("CLV-357 Drop in the menu asks under the banner, and the steer form and the replies show under the banner, not in the bar", () => {
+await test("CLV-357 Drop in the menu asks under the banner with its reply, and the note box with its reply shows beside the transcript, not in the bar", () => {
   const calls: string[] = [];
   const tree = page(working, all(calls));
   click(
@@ -127,8 +127,10 @@ await test("CLV-357 Drop in the menu asks under the banner, and the steer form a
     after,
     /<p class="run-command-message" role="status">Paused\.<\/p>/,
   );
-  assert.match(after, /<div class="steer"><form class="steer-form"/);
-  assert.match(after, /<p class="steer-message" role="status">Sent\.<\/p>/);
+  const panel = after.slice(after.indexOf('id="run-panel-transcript"'));
+  assert.match(panel, /<section class="steer-box"/);
+  assert.match(panel, /<p class="steer-message" role="status">Sent\.<\/p>/);
+  assert.equal(after.split("steer-message").length, 2);
   assert.doesNotMatch(banner(asked), /steer-form|drop-question/);
 });
 
@@ -157,13 +159,14 @@ await test("CLV-357 the run page ⋯ uses the shared token menu shell, and a pic
   assert.doesNotMatch(floor, /run-more-open|run-more-menu|data-hold/);
 });
 
-await test("CLV-357 an ended run shows no Steer form, also when the form was open, and keeps the reply of the last note", () => {
+await test("CLV-357 an ended run shows no Steer button, turns its note box off, and keeps the reply of the last note", () => {
   const html = rendered(
     page(ended, {
       steering: steers([], { open: "run-9", messages: { "run-9": "Sent." } }),
     }),
   );
-  assert.doesNotMatch(html, /steer-form|steer-open/);
+  assert.doesNotMatch(html, /steer-open/);
+  assert.match(html, /<textarea name="note"[^>]* disabled/);
   assert.match(html, /<p class="steer-message" role="status">Sent\.<\/p>/);
 });
 

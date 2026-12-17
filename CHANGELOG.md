@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A steer note can now say who sent it. `cloving steer <run-id> --text "Change only src/cli.ts." --from planner`, and the optional `from` argument of `cloving_steer`, record a name of 1 to 64 characters with the note. `cloving status <run-id>`, the status JSON and the notes list of the watch page show the name, for example `from planner (steer)`. The agent does not get the name, and the prompt does not change. An invalid name gets `invalid-request` and records no note, and the same command ID with a different name gets `conflicting-command`. A note without a name stays as before. After a downgrade, an earlier Cloving version does not open a state folder that has a note with a name: it stops with `invalid-history` and `request-mismatch`.
+- The run detail of the watch page and the full-screen transcript now show the box **Send a note to this run** beside the transcript, so you can steer a run while you read it. The box sends the same request as `cloving steer`, with the check box **Send to the turn in work now**. For a run that ended or that a person dropped, the box is off and shows the reason. **Steer** in the action bar now puts the cursor in this box. The page keeps an unsent note for each run, and it keeps the text when the service refuses the note.
+
 ## 1.13.0 - 2026-12-12
 
 - Cloving now uses Workflow SDK 5.9.0 (`workflow` 5.9.0 and `@workflow/builders` 5.1.9), whose Local World is 5.6.2. That Local World starts new runs on the single-orchestrator run format, spec 9 or later, by default. The service now sets `WORKFLOW_SPEC_VERSION=8` in its process, so new runs keep the spec 8 format of 1.12.0: after a process stop, each step that was in work goes back to the workflow queue and runs again, with the same step events, and the ownership lease setting `CLOVING_OWNERSHIP_LEASE_SECONDS` still applies.

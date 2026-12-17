@@ -32,6 +32,7 @@ export type RuntimeInvocation =
       readonly runId: string;
       readonly text: string;
       readonly now: boolean;
+      readonly from?: string;
       readonly commandId: string | null;
       readonly json: boolean;
     }

@@ -25,13 +25,19 @@ const allowedNotes: Readonly<Record<Operation, (note: unknown) => boolean>> = {
   "steer-run": (note) => typeof note === "string",
 };
 
+function steerFields(body: Fields): Fields | null {
+  const { runId, note, commandId } = body;
+  const now = body["now"] ?? false;
+  if (typeof now !== "boolean") return null;
+  if (commandId === undefined) return { runId, note, now };
+  return isRecordKey(commandId) ? { runId, note, now, commandId } : null;
+}
+
 function bodyFields(operation: Operation, body: Fields): Fields | null {
   const { runId, note } = body;
-  const now = body["now"] ?? false;
   if (!isRecordKey(runId) || !allowedNotes[operation](note)) return null;
-  if (operation !== "steer-run")
-    return note === undefined ? { runId } : { runId, note };
-  return typeof now === "boolean" ? { runId, note, now } : null;
+  if (operation === "steer-run") return steerFields(body);
+  return note === undefined ? { runId } : { runId, note };
 }
 
 function runAction(operation: Operation): RunAction {
@@ -44,7 +50,7 @@ function runAction(operation: Operation): RunAction {
     if (fields === null) return null;
     const reply = await send(actions.runtimeDirectory, {
       operation,
-      parameters: { ...fields, commandId: randomUUID() },
+      parameters: { commandId: randomUUID(), ...fields },
     });
     return JSON.stringify(
       reply.kind === "result" ? reply.result : { error: reply.error },
