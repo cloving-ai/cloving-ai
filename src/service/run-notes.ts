@@ -8,6 +8,7 @@ export interface RunNote {
   readonly noteId: string;
   readonly text: string;
   readonly source: string;
+  readonly from?: string;
   readonly recordedAt: string;
 }
 
@@ -23,12 +24,16 @@ export async function runNotes(
     runId,
     type: "run.noted",
   });
-  return events.map((event) => ({
-    noteId: String(event.payload["noteId"]),
-    text: String(event.payload["note"]),
-    source: String(event.payload["source"]),
-    recordedAt: event.recordedAt,
-  }));
+  return events.map(({ payload, recordedAt }) => {
+    const from = payload["from"];
+    return {
+      noteId: String(payload["noteId"]),
+      text: String(payload["note"]),
+      source: String(payload["source"]),
+      ...(from === undefined ? {} : { from }),
+      recordedAt,
+    };
+  });
 }
 
 function noteReceipt(

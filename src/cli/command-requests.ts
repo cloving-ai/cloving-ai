@@ -89,6 +89,7 @@ export function steerRequest(request: {
   readonly runId: string;
   readonly text: string;
   readonly now: boolean;
+  readonly from?: string;
   readonly commandId: string;
 }): ServiceRequest {
   return {
@@ -98,6 +99,7 @@ export function steerRequest(request: {
       commandId: request.commandId,
       note: request.text,
       now: request.now,
+      ...(request.from === undefined ? {} : { from: request.from }),
     },
   };
 }

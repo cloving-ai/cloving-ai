@@ -20,11 +20,7 @@ import {
   RenameForm,
   type RenameControls,
 } from "./watch-rename-view.ts";
-import {
-  SteerForm,
-  steerable,
-  type SteerControls,
-} from "./watch-steer-view.ts";
+import { steerable, type SteerControls } from "./watch-steer-view.ts";
 import { priceText } from "./usage-render.ts";
 import { MenuShell, menuPicked } from "./watch-token-menu-view.ts";
 import { turnNow } from "./watch-turn.ts";
@@ -127,7 +123,7 @@ export function RunHeadActions(
   const { run, steering, controlling } = props;
   const live = steerable(run.state);
   const children = [
-    live && steering !== undefined && steering.open !== run.runId
+    live && steering !== undefined
       ? element("button", {
           type: "button",
           class: "steer-open",
@@ -181,39 +177,13 @@ export function CommandNotice(props: {
   });
 }
 
-export function SteerNotice(props: {
-  readonly run: Pick<WatchRun, "runId" | "state">;
-  readonly steering: SteerControls | undefined;
-}): Shown {
-  const { steering } = props;
-  const { runId } = props.run;
-  if (steering === undefined) return null;
-  const message = steering.messages[runId];
-  const open = steering.open === runId && steerable(props.run.state);
-  if (!open && message === undefined) return null;
-  return element("div", {
-    class: "steer",
-    children: [
-      open ? component(SteerForm, { runId, steering }) : null,
-      message === undefined
-        ? null
-        : element("p", {
-            class: "steer-message",
-            role: "status",
-            children: message,
-          }),
-    ],
-  });
-}
-
 export function RunNotices(
-  props: HeadControls & { readonly run: WatchRun },
+  props: Omit<HeadControls, "steering"> & { readonly run: WatchRun },
 ): Shown {
   const { run, renaming } = props;
   const renamed = renaming?.messages[run.runId];
   return [
     component(CommandNotice, { run, controlling: props.controlling }),
-    component(SteerNotice, { run, steering: props.steering }),
     renamed === undefined
       ? null
       : element("p", {
@@ -283,7 +253,6 @@ export const runHeadFunctions = [
   RunMore,
   RunHeadActions,
   CommandNotice,
-  SteerNotice,
   RunNotices,
   liveLine,
   workingDetail,

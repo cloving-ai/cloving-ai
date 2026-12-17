@@ -1,13 +1,19 @@
 import { Commands } from "./command-effects.ts";
 import { effectBudgetText } from "./command-waits.ts";
 import { component, element, type Shown } from "./watch-element.ts";
-import { turnTime, type WatchRun, type WatchTurn } from "./watch-render.ts";
+import {
+  turnTime,
+  type WatchModel,
+  type WatchRun,
+  type WatchTurn,
+} from "./watch-render.ts";
 import { RunTotals } from "./watch-run-parts.ts";
 import {
   Transcript,
   type RunTab,
   type TranscriptControls,
 } from "./watch-transcript-view.ts";
+import { SteerBox, type SteerControls } from "./watch-steer-view.ts";
 import { Events, PullRequest, Review, turnWaitText } from "./watch-turn.ts";
 import { attemptText, priceText } from "./usage-render.ts";
 import type { WorkerUsage } from "../worker-usage.ts";
@@ -170,12 +176,53 @@ export function RunPull(props: { readonly run: WatchRun }): Shown {
   ];
 }
 
-export function RunTurns(props: {
+interface TurnsProps {
   readonly run: WatchRun;
   readonly now: string;
   readonly transcripts: TranscriptControls | undefined;
   readonly turnId: string | null;
-}): Shown {
+  readonly steering?: SteerControls | undefined;
+  readonly loops?: WatchModel["loops"];
+}
+
+export function RunTranscripts(props: TurnsProps): Shown {
+  const { run } = props;
+  if (run.turns.length === 0)
+    return element("p", {
+      class: "meta",
+      children: "No agent turn for this run.",
+    });
+  return run.turns.map((item, index) => [
+    component(Transcript, {
+      key: `transcript-${item.key}`,
+      run,
+      turn: item,
+      turnId: props.turnId,
+      controls: props.transcripts,
+      now: props.now,
+    }),
+    component(Review, {
+      key: `review-${item.key}`,
+      run,
+      round: index + 1,
+    }),
+  ]);
+}
+
+export function SteeredTranscripts(props: TurnsProps): Shown {
+  const { run, steering, loops } = props;
+  const transcripts = component(RunTranscripts, props);
+  if (steering === undefined) return transcripts;
+  return element("div", {
+    class: "run-steering",
+    children: [
+      element("div", { class: "run-transcripts", children: transcripts }),
+      component(SteerBox, { run, steering, loops }),
+    ],
+  });
+}
+
+export function RunTurns(props: TurnsProps): Shown {
   const { run, now } = props;
   const names = runTabNames(run.events.length);
   const chosen = props.transcripts?.tab ?? "transcript";
@@ -190,29 +237,7 @@ export function RunTurns(props: {
     });
   return [
     component(RunTabs, { tab, controls: props.transcripts, names }),
-    panel(
-      "transcript",
-      run.turns.length === 0
-        ? element("p", {
-            class: "meta",
-            children: "No agent turn for this run.",
-          })
-        : run.turns.map((item, index) => [
-            component(Transcript, {
-              key: `transcript-${item.key}`,
-              run,
-              turn: item,
-              turnId: props.turnId,
-              controls: props.transcripts,
-              now,
-            }),
-            component(Review, {
-              key: `review-${item.key}`,
-              run,
-              round: index + 1,
-            }),
-          ]),
-    ),
+    panel("transcript", component(SteeredTranscripts, props)),
     panel("pull", component(RunPull, { run })),
     panel("events", [
       component(Commands, { effects: run.commandEffects ?? [] }),
@@ -231,5 +256,7 @@ export const runTabsFunctions = [
   chainText,
   RunDetails,
   RunPull,
+  RunTranscripts,
+  SteeredTranscripts,
   RunTurns,
 ];

@@ -122,6 +122,7 @@ export function Run(
     readonly controlling?: RunCommandControls | undefined;
     readonly renaming?: RenameControls | undefined;
     readonly transcripts?: TranscriptControls | undefined;
+    readonly loops?: WatchModel["loops"];
     readonly turnId?: string | null | undefined;
     readonly back?: BannerBackProps | undefined;
   },
@@ -139,7 +140,11 @@ export function Run(
       back: props.back ?? { workflowId: null },
       ...controls,
     }),
-    component(RunNotices, { run, ...controls }),
+    component(RunNotices, {
+      run,
+      controlling: props.controlling,
+      renaming: props.renaming,
+    }),
     component(RunDecisions, { run, copying, now, deciding: props.deciding }),
     loopText(run) === ""
       ? null
@@ -154,6 +159,8 @@ export function Run(
       now,
       transcripts: props.transcripts,
       turnId: props.turnId ?? null,
+      steering: props.steering,
+      loops: props.loops,
     }),
   ];
 }
@@ -224,6 +231,7 @@ export function Page(props: PageProps): Shown {
             controlling: props.controlling,
             renaming: props.renaming,
             transcripts: props.transcripts,
+            loops: model.loops,
             turnId: location.turnId,
             back: { ...back, words },
           }),

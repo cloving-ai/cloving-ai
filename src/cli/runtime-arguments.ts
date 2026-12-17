@@ -84,7 +84,7 @@ const shapes: ReadonlyMap<string, Shape> = new Map<string, Shape>([
     {
       subject: "required",
       required: ["text"],
-      allowed: () => ["text", "now", ...mutationOptions],
+      allowed: () => ["text", "now", "from", ...mutationOptions],
       build: steer,
     },
   ],
@@ -338,11 +338,13 @@ function steer(request: RuntimeRequest): Outcome {
   const commandId = key(valueOf(request, "command-id"));
   if (typeof runId !== "string" || commandId === invalid)
     return "invalid-option-value";
+  const from = valueOf(request, "from");
   return {
     kind: "steer",
     runId,
     text: valueOf(request, "text") ?? "",
     now: given(request, "now"),
+    ...(from === undefined ? {} : { from }),
     commandId,
     json: given(request, "json"),
   };

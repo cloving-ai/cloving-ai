@@ -83,6 +83,63 @@ await service.close();
     ]);
   }));
 
+await test("CLV-401 a note with from records the name on run.noted and in status, gives the turn the same text, and refuses an invalid name", () =>
+  withConsumer(workflows, async (consumer) => {
+    const result = await consumer.run(`${scene}
+const note = "Change only src/cli.ts.";
+const reply = await asked("steer-run", { runId, commandId: "s-1", note, now: true, from: " planner " });
+await asked("steer-run", { runId, commandId: "s-2", note, now: true });
+const replayed = await asked("steer-run", { runId, commandId: "s-1", note, from: "planner" });
+const conflicts = [];
+for (const from of ["reviewer", undefined]) conflicts.push(refusal(await asked("steer-run", { runId, commandId: "s-1", note, from })));
+const named = refusal(await asked("steer-run", { runId, commandId: "s-2", note, from: "planner" }));
+const invalid = [];
+for (const from of ["", "plan\\nner", "x".repeat(65), 7, null]) invalid.push(await asked("steer-run", { runId, commandId: "s-3", note, from }));
+const events = (await asked("events", { after: 0, limit: 1000, runId })).events;
+const noted = events.filter((event) => event.type === "run.noted");
+const { run } = await asked("status", { runId });
+print({
+  reply: [reply.kind, reply.from],
+  replayed: [replayed.kind, replayed.replayed, replayed.from],
+  conflicts,
+  named,
+  invalid: [...new Set(invalid.map(refusal).map(String))],
+  detail: invalid[0].error?.detail ?? invalid[0].detail,
+  payloads: noted.map(({ payload: { noteId, ...payload } }) => payload),
+  notes: run.notes.map(({ recordedAt, noteId, ...note }) => note),
+  steered: steered.map(({ runId, noteId, ...request }) => request),
+});
+rmSync("hold-effect");
+await finalState(runId);
+await service.close();
+`);
+    assert.equal(result.status, 0, result.stderr);
+    const note = "Change only src/cli.ts.";
+    assert.deepEqual(result.lines, [
+      {
+        reply: ["run-noted", "planner"],
+        replayed: ["run-noted", true, "planner"],
+        conflicts: [
+          ["error", "conflicting-command"],
+          ["error", "conflicting-command"],
+        ],
+        named: ["error", "conflicting-command"],
+        invalid: ["error,invalid-request"],
+        detail:
+          "The name in from has 1 to 64 characters of plain text on one line after the spaces at its start and end are removed.",
+        payloads: [
+          { note, source: "steer", from: "planner" },
+          { note, source: "steer" },
+        ],
+        notes: [
+          { text: note, source: "steer", from: "planner", receivedBy: null },
+          { text: note, source: "steer", receivedBy: null },
+        ],
+        steered: [{ text: note }, { text: note }],
+      },
+    ]);
+  }));
+
 await test("CLV-327 a steer note with now asks the worker to give the note to the turn in work and answers its delivery", () =>
   withConsumer(workflows, async (consumer) => {
     const result = await consumer.run(`

@@ -25,6 +25,17 @@ export const runPageStyle = `
 .run-details { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 12px 0; }
 .run-details dt { color: var(--color-muted); }
 .run-details dd { margin: 0; overflow-wrap: anywhere; }
+.steer-box { display: grid; gap: 8px; align-content: start; padding: 14px; background: var(--color-panel); border-radius: calc(var(--shape-radius) / 2); }
+.steer-box h3 { margin: 0; font-size: 14px; }
+.steer-box > p { margin: 0; font-size: 12px; color: var(--color-muted); }
+.steer-box :disabled { opacity: 0.5; cursor: not-allowed; }
+.steer-box .steer-refusal { color: var(--color-warn); }
+.run-steering { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+.run-steering > .steer-box { position: sticky; top: 9rem; margin: 12px 0; }
+@media (max-width: 900px) {
+  .run-steering { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .run-steering > .steer-box { position: static; }
+}
 @media (max-width: 720px) {
   .run-head-actions { grid-column: 1 / -1; flex-wrap: wrap; justify-content: flex-end; }
   .run-tabs { overflow-x: auto; }

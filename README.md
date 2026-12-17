@@ -577,7 +577,7 @@ The run detail has one tab bar, with the tabs **Transcript**, **Pull request**, 
 
 The head of each transcript names its turn with its state, its time and its cost, for example `Turn 2 · in work · 2 h 37 min · 4.10 USD`. The transcript shows the turn as the terminal of Claude Code shows it, in a dark terminal panel. The panel is dark in each theme. It has its own color tokens (see the themes below). The lines of an open turn take at most 500 pixels of height, with their own scroll bar. A short turn takes only the height of its lines. The expand button `⤢` at the right end of the head of the turn shows all its lines in the page, and the collapse button `⤡` returns to 500 pixels. The full-screen view has no limit and no expand button. An expanded turn does not scroll the page by itself. When the end of the turn is below the window, **Jump to the end** counts the new entries and scrolls the page to the end of the turn.
 
-The turn in work is expanded and follows the stream while the agent works. When no turn is in work, the last agent turn (the turn that started last) is expanded. The other turns open with **Show**. The **Link** of a turn opens `#run=<run-id>&turn=<operation-id>`: the run detail with that turn expanded in place of the last turn. **Full screen** opens `#run=<run-id>&turn=<operation-id>&view=terminal`: only the panel of that turn, at the full size of the window. A transcript that you show or hide keeps that state until you leave the run detail.
+The turn in work is expanded and follows the stream while the agent works. When no turn is in work, the last agent turn (the turn that started last) is expanded. The other turns open with **Show**. The **Link** of a turn opens `#run=<run-id>&turn=<operation-id>`: the run detail with that turn expanded in place of the last turn. **Full screen** opens `#run=<run-id>&turn=<operation-id>&view=terminal`: only the panel of that turn, at the full size of the window, and with watch actions on the note box beside it. A transcript that you show or hide keeps that state until you leave the run detail.
 
 The service reads the `turn.jsonl` file of the journal folder of the turn and makes one entry from each line. The worker also keeps the prompt of each attempt in the file `turn-prompts.jsonl` of the same folder, with mode 600 and the same retention as `turn.jsonl`. The file has one line for each attempt, with the number of the attempt and its prompt. The watch page does not read the journal. An entry has one of these kinds:
 
@@ -810,7 +810,7 @@ The server has seventeen tools:
 - `cloving_pause`, `cloving_resume` and `cloving_drop` send a run command with the `expectedRevision` of the run.
 - `cloving_continue` continues a failed or blocked run, as `cloving run continue` does. The arguments `from` and `bundle` are optional.
 - `cloving_dismiss` dismisses a failed or blocked run, as `cloving dismiss` does.
-- `cloving_steer` sends a note to an active run, as `cloving steer` does. The argument `now` is optional.
+- `cloving_steer` sends a note to an active run, as `cloving steer` does. The arguments `now` and `from` are optional.
 - `cloving_schedules`, `cloving_schedule_pause`, `cloving_schedule_resume` and `cloving_schedule_run` list, pause, resume and run the loops, as `cloving schedule`, `cloving schedule pause`, `cloving schedule resume` and `cloving schedule run` do. They take the `workflowId` of the schedule.
 
 Each of the eleven tools that admit a command requires a `commandId`. `cloving_schedule_pause` and `cloving_schedule_resume` need no command ID, because a second pause or resume changes nothing. The server never makes a command ID. After a lost reply (`outcome-unknown`), send the same request with the same `commandId` again. The service then gives the stored receipt, also when the first request came from the CLI. A tool gives the same JSON object as the CLI command with `--json`. A refusal of the service gives `isError: true`, and an argument that is not valid gives the JSON-RPC error `-32602`. A cancel of a tool call stops the wait for the reply, but it does not cancel a command that the service admitted.
@@ -1762,9 +1762,12 @@ A person reaches a run in work at a decision gate. Between gates, a turn can wor
 ```sh
 cloving steer <run-id> --text "Change only src/cli.ts."
 cloving steer <run-id> --text "Change only src/cli.ts." --now
+cloving steer <run-id> --text "Change only src/cli.ts." --from planner
 ```
 
-The service removes the spaces at the start and end of the note. Then the note must have 1 to 4000 characters. The service records the note on the run as the event `run.noted` with the source `steer`. The MCP tool `cloving_steer` takes `runId`, `text` and an optional `now`, and sends the same request. With `--command-id <id>`, a lost reply can be sent again. A note is not an answer to a decision.
+The service removes the spaces at the start and end of the note. Then the note must have 1 to 4000 characters. The service records the note on the run as the event `run.noted` with the source `steer`. The MCP tool `cloving_steer` takes `runId`, `text` and an optional `now` and `from`, and sends the same request. With `--command-id <id>`, a lost reply can be sent again. A note is not an answer to a decision.
+
+With `--from <name>`, the note records who sends it, for example the name of an agent. The service removes the spaces at the start and end of the name. Then the name must have 1 to 64 characters of plain text on one line. The event `run.noted` and the note in the status JSON have the name in `from`. The name is for people: the agent does not get it, and the prompt is the same with and without it. The service does not check that the name is true.
 
 The note reaches the run in one of two forms:
 
@@ -1792,11 +1795,16 @@ The service refuses these notes:
 - A note for a run that completed or failed gets `run-not-active`.
 - A note for a dropped run gets `run-cancelled`.
 - A note for an unknown run gets `unknown-run`.
-- A request with a known command ID and a different run or note gets `conflicting-command`. The same request gets the stored receipt again and does not stop the turn again.
+- A note with a `from` that is not a valid name gets `invalid-request`.
+- A request with a known command ID and a different run, note or `from` gets `conflicting-command`. The same request gets the stored receipt again and does not stop the turn again.
 
-`cloving status <run-id>`, the status JSON and the run detail of the watch page show each note with its time, its source and the turn that got it, for example `Note at 2026-11-08T10:00:00.000Z from steer, got by implement/claude-turn/1: Change only src/cli.ts.`.
+`cloving status <run-id>`, the status JSON and the run detail of the watch page show each note with its time, its source and the turn that got it, for example `Note at 2026-11-08T10:00:00.000Z from steer, got by implement/claude-turn/1: Change only src/cli.ts.`. A note with a name shows the name before its source, for example `from planner (steer)`.
 
-On the watch page, with watch actions on, the card of a run in work and the run detail have a **Steer** button. The button opens a form with a note field and the check box **Send to the turn in work now**. **Send** sends the same request as `cloving steer`, and Esc closes the form. The reply shows under the button. Until a turn gets the note, the card shows `1 note waiting`.
+On the watch page, with watch actions on, the run detail shows the box **Send a note to this run** beside the transcripts. The full-screen view of a turn shows the same box beside its transcript. In a narrow window, the box is under the transcript. The box has a note field, the check box **Send to the turn in work now** and the **Send** button. **Send** sends the same request as `cloving steer`, with no name: the note has the source `steer`. The reply shows in the box. The field keeps the text until the page gets the reply that the note is recorded. While the page sends a note, you cannot change the note or the check box. When you change neither the note nor the check box, **Send** after a lost reply sends the same command again, so the service records the note one time. **Steer** in the action bar opens the **Transcript** tab and puts the cursor in the box.
+
+When the run ended or a person dropped it, the box is off and shows the reason that the service gives, `run-not-active` or `run-cancelled`. For an ended run of a loop that has a next run time, the box also shows that time. When the shown run is not the last run of the loop, the box also shows a link to the last run. The watch page of a workspace with more than one repository has no watch actions, so it does not show the box.
+
+The card of a run in work on the board has a **Steer** button. The button opens a form with the same note field and check box. The form and the box in the run detail share one unsent note. Esc or **Cancel** closes the form and keeps that note. The reply shows under the button. Until a turn gets the note, the card shows `1 note waiting`.
 
 ### Name a run
 

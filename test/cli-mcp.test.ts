@@ -80,7 +80,7 @@ const listed = [
   ["cloving_dismiss", ["runId", "commandId"], ["runId", "commandId"]],
   [
     "cloving_steer",
-    ["runId", "text", "now", "commandId"],
+    ["runId", "text", "now", "from", "commandId"],
     ["runId", "text", "commandId"],
   ],
   [
