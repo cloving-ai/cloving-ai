@@ -7,7 +7,6 @@ import {
   githubReads,
   withDoctor,
   withDoctorWorkflow,
-  type DoctorScene,
 } from "./doctor-fixture.ts";
 import { copyTemplate } from "../tools/template-copy.ts";
 import { templateRoot } from "../tools/template-files.ts";
@@ -80,7 +79,14 @@ for (const origin of [
 ])
   await test(`CLV-207 Enterprise origin ${origin} scopes login and every GitHub read to its host`, () =>
     withDoctorWorkflow(async (scene) => {
-      await installFactoryDevelop(scene);
+      await copyTemplate({
+        root: templateRoot(),
+        name: "develop",
+        id: "factory",
+        folder: join(scene.repository, ".cloving/workflows"),
+        takenNames: new Set(["custom"]),
+        timeZone: "UTC",
+      });
       execFileSync("git", [
         "-C",
         scene.repository,
@@ -91,21 +97,18 @@ for (const origin of [
       ]);
       const configured = await scene.program(
         "enterprise-gh",
-        `
-import assert from "node:assert/strict";
+        `import assert from "node:assert/strict";
 import { appendFileSync } from "node:fs";
 const arguments_ = process.argv.slice(2);
 appendFileSync(${JSON.stringify(join(scene.root, "github-reads"))}, JSON.stringify(arguments_) + "\\n");
 const [command, subcommand] = arguments_;
 if (command === "pr") {
-  assert.equal(subcommand, "list");
-  assert.equal(arguments_[arguments_.indexOf("--repo") + 1], "github.example.test/example/project");
+  assert.equal(subcommand, "list"); assert.equal(arguments_[arguments_.indexOf("--repo") + 1], "github.example.test/example/project");
   console.log('[{"number":1}]');
 } else {
   assert.equal(arguments_[arguments_.indexOf("--hostname") + 1], "github.example.test");
-  if (command === "auth") {
-    assert.equal(subcommand, "status");
-  } else {
+  if (command === "auth") assert.equal(subcommand, "status");
+  else {
     assert.equal(command, "api");
     assert.equal(arguments_[arguments_.indexOf("--method") + 1], "GET");
     console.log(arguments_.at(-1).includes("pulls/1/comments") ? '[{"user":{"login":"greptile-apps[bot]"}}]' : '[]');
@@ -201,14 +204,3 @@ await test("CLV-207 a configured GitHub repair command quotes shell metacharacte
       /'[^']*custom \$ gh' auth login/,
     );
   }));
-
-async function installFactoryDevelop(scene: DoctorScene) {
-  await copyTemplate({
-    root: templateRoot(),
-    name: "develop",
-    id: "factory",
-    folder: join(scene.repository, ".cloving/workflows"),
-    takenNames: new Set(["custom"]),
-    timeZone: "UTC",
-  });
-}
