@@ -34,11 +34,29 @@ export async function readState(): Promise<LoopState> {
   );
 }
 
-export async function writeState(state: LoopState): Promise<void> {
+/** What this tick decided, added under the turn's notes. */
+export interface TickDecision {
+  readonly question: string | null;
+  readonly answer: string | null;
+  readonly ticket: string | null;
+}
+
+export async function writeState(
+  state: LoopState,
+  decided: TickDecision,
+): Promise<void> {
+  const notes = [state.notes]
+    .concat(
+      decided.answer === null || decided.question === null
+        ? []
+        : [`Question: ${decided.question}`, `Answer: ${decided.answer}`],
+      decided.ticket === null ? [] : [`Handoff to develop: #${decided.ticket}`],
+    )
+    .join("\n");
   const result = await runCommand({
     scope: { phase: "agent-loop", operation: "state-write", round: 1 },
     name: "agent-loop-state-write",
-    input: { handled: state.handled, notes: state.notes },
+    input: { handled: state.handled, notes: notes },
   });
   if (result.kind !== "completed")
     throw new Error(result.reason ?? result.kind);

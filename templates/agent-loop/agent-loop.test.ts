@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fakeStepBridge } from "cloving/workflows/testing";
 import { agentLoop } from "./agent-loop.ts";
+import { handOffAtOnce } from "./agent-loop/gate.ts";
 import {
   approvals,
   asked,
@@ -196,6 +197,150 @@ for (const [name, effects, reason] of [
   [
     "invalid turn JSON",
     tick({ inbox: [item("m1")], turn: completed({ summary: "no JSON" }) }),
+    "invalid-agent-loop-turn",
+  ],
+] as const)
+  await test(`${name} ends the tick blocked and writes no state`, async () => {
+    using bridge = fakeStepBridge({ effects });
+    const outcome = await agentLoop(input);
+    assert.deepEqual(outcome, {
+      kind: "blocked",
+      cycleId: input.cycleId,
+      evidenceId: "agent-loop",
+      reason,
+    });
+    assert.deepEqual(
+      payloads(bridge.requests, "run:agent-loop-state-write"),
+      [],
+    );
+    assert.deepEqual(handoffs(bridge.requests), []);
+  });
+
+await test("Hand off at once approves a named ticket without a decision", async () => {
+  using bridge = fakeStepBridge({});
+  assert.equal(
+    await handOffAtOnce({
+      cycleId: input.cycleId,
+      ticket: "627",
+      did: "Looked.",
+    }),
+    true,
+  );
+  assert.equal(
+    await handOffAtOnce({ cycleId: input.cycleId, ticket: "", did: "Looked." }),
+    false,
+  );
+  assert.deepEqual(methods(bridge.requests), []);
+});
+
+for (const decision of [
+  { decision: "approved", answer: " yes " },
+  { decision: "answered", answer: null },
+] as const)
+  await test(`a question ${decision.decision} with answer ${JSON.stringify(decision.answer)} is kept in the notes`, async () => {
+    using bridge = fakeStepBridge({
+      effects: tick({
+        inbox: [item("m1")],
+        turn: turn({ question: "Which branch?", notes: "Asked." }),
+      }),
+      decisions: [decision],
+    });
+    await agentLoop(input);
+    assert.deepEqual(
+      payloads(bridge.requests, "run:agent-loop-state-write").map(
+        (payload): unknown => JSON.parse(payload),
+      ),
+      [
+        {
+          handled: ["m1"],
+          notes: `Asked.\nQuestion: Which branch?\nAnswer: ${decision.answer?.trim() ?? ""}`,
+        },
+      ],
+    );
+  });
+
+for (const [name, effects, reason] of [
+  [
+    "an inbox command that stops without a reason",
+    {
+      ...tick(),
+      "command run:agent-loop-inbox": [
+        {
+          kind: "stopped",
+          operationId: "operation",
+          reason: null,
+        },
+      ],
+    },
+    "stopped",
+  ],
+  [
+    "an inbox command that completes without output",
+    {
+      ...tick(),
+      "command run:agent-loop-inbox": [{ ...completed(null), result: null }],
+    },
+    "invalid-agent-loop-inbox",
+  ],
+  [
+    "inbox output that is not JSON",
+    {
+      ...tick(),
+      "command run:agent-loop-inbox": [
+        { ...completed(null), result: "not json" },
+      ],
+    },
+    "invalid-agent-loop-inbox",
+  ],
+  [
+    "inbox output that is not a list",
+    { ...tick(), "command run:agent-loop-inbox": [completed({ id: "m1" })] },
+    "invalid-agent-loop-inbox",
+  ],
+  [
+    "an inbox item that is not an object",
+    { ...tick(), "command run:agent-loop-inbox": [completed(["m1"])] },
+    "invalid-agent-loop-inbox",
+  ],
+  [
+    "an inbox item with an empty id",
+    {
+      ...tick(),
+      "command run:agent-loop-inbox": [completed([{ id: " ", text: "x" }])],
+    },
+    "invalid-agent-loop-inbox",
+  ],
+  [
+    "a turn result that is not an object",
+    tick({ inbox: [item("m1")], turn: completed("text") }),
+    "invalid-agent-loop-turn",
+  ],
+  [
+    "a turn result without a summary",
+    tick({ inbox: [item("m1")], turn: completed({ summary: 1 }) }),
+    "invalid-agent-loop-turn",
+  ],
+  [
+    "a turn summary whose JSON is not an object",
+    tick({ inbox: [item("m1")], turn: completed({ summary: "[1]" }) }),
+    "invalid-agent-loop-turn",
+  ],
+  [
+    "a turn summary without notes",
+    tick({
+      inbox: [item("m1")],
+      turn: completed({ summary: '{"did":"Read."}' }),
+    }),
+    "invalid-agent-loop-turn",
+  ],
+  [
+    "a turn summary with a ticket that is not a number",
+    tick({ inbox: [item("m1")], turn: turn({ ticket: "#627" }) }),
+    "invalid-agent-loop-turn",
+  ],
+  [
+    "a turn summary with an empty question",
+    tick({ inbox: [item("m1")], turn: turn({ question: " " }) }),
     "invalid-agent-loop-turn",
   ],
 ] as const)
