@@ -42,10 +42,12 @@ tick is a normal workflow run, so `cloving status` and the watch page show it.
 4. When the turn asks a question, open a `waitForDecision` question. The answer
    goes into the saved notes with the question. A denial or an expiry starts no
    handoff in this tick.
-5. When the turn names a ticket, hand off one `develop` run with the input
-   `{ "ticket": "627" }`, the form that `idea-to-issue` uses. With the default
-   option, a person approves this first.
+5. When the turn names a ticket and, with the default option, a person approves
+   it, the tick keeps that ticket for the handoff.
 6. Write the new state with `agent-loop-state-write`.
+7. Hand off one `develop` run with the input `{ "ticket": "627" }`, the form
+   that `idea-to-issue` uses. The state is written first, so a failed write
+   starts no handoff, and a later tick does not hand off the same items again.
 
 A failed command or turn, or invalid JSON from a command or the turn, ends the
 tick `blocked` with the reason, for example `invalid-agent-loop-inbox`,
@@ -94,7 +96,8 @@ Prints one JSON object. On the first run, print `{}`.
 Gets the new state object on stdin, in the same shape, and saves it for the next
 `agent-loop-state-read`. `handled` has the earlier IDs and every item ID that
 the tick read. `notes` is the notes of the turn, with the question and the
-answer when the turn asked one.
+answer when the turn asked one, and `Handoff to develop: #627` when the tick
+hands off a ticket.
 
 ## The `act` point
 
@@ -107,6 +110,8 @@ answer when the turn asked one.
 ## Limits
 
 - One tick runs at most one agent turn and hands off at most one `develop` run.
+- When the handoff itself fails after the state write, the tick ends `blocked`
+  and the items stay in `handled`. Start that `develop` run by hand.
 - The turn runs in its own work tree named `agent-loop`, which later ticks reuse.
   The prompt tells it not to commit, push or write to GitHub. Real code work goes
   to `develop`.

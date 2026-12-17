@@ -26,10 +26,27 @@ function blocked(input: AgentLoopInput, error: unknown): CycleOutcome {
   };
 }
 
-function notesOf(turn: TurnResult, answer: string | null): string {
-  return answer === null || turn.question === null
-    ? turn.notes
-    : `${turn.notes}\nQuestion: ${turn.question}\nAnswer: ${answer}`;
+function notesOf(
+  turn: TurnResult,
+  decided: { readonly answer: string | null; readonly ticket: string | null },
+): string {
+  return [turn.notes]
+    .concat(
+      decided.answer === null || turn.question === null
+        ? []
+        : [`Question: ${turn.question}`, `Answer: ${decided.answer}`],
+      decided.ticket === null ? [] : [`Handoff to develop: #${decided.ticket}`],
+    )
+    .join("\n");
+}
+
+function reportOf(tick: {
+  readonly items: number;
+  readonly turn: TurnResult;
+  readonly ticket: string | null;
+}): string {
+  const handoff = tick.ticket === null ? "none" : `#${tick.ticket}`;
+  return `Inbox: ${String(tick.items)} new. Did: ${tick.turn.did} Handoff: ${handoff}.`;
 }
 
 async function answerOf(
@@ -40,19 +57,17 @@ async function answerOf(
   return await askQuestion({ cycleId: input.cycleId, question: turn.question });
 }
 
-async function handedOff(
+async function approvedTicket(
   input: AgentLoopInput,
   turn: TurnResult,
-): Promise<string> {
-  if (turn.ticket === null) return "none";
+): Promise<string | null> {
+  if (turn.ticket === null) return null;
   const approved = await approveHandoff({
     cycleId: input.cycleId,
     ticket: turn.ticket,
     did: turn.did,
   });
-  if (!approved) return "none";
-  await handOffTicket({ ticket: turn.ticket });
-  return `#${turn.ticket}`;
+  return approved ? turn.ticket : null;
 }
 
 export async function agentLoop(input: AgentLoopInput): Promise<CycleOutcome> {
@@ -65,17 +80,15 @@ export async function agentLoop(input: AgentLoopInput): Promise<CycleOutcome> {
     if (items.length === 0) return ended(input, "Inbox: no new items.");
     const turn = await runTurn({ items: items, state: state });
     const answer = await answerOf(input, turn);
-    const handed = answer === null ? "none" : await handedOff(input, turn);
+    const ticket = answer === null ? null : await approvedTicket(input, turn);
     await writeState({
       handled: Array.from(
         new Set(state.handled.concat(inbox.map((item) => item.id))),
       ),
-      notes: notesOf(turn, answer),
+      notes: notesOf(turn, { answer: answer, ticket: ticket }),
     });
-    return ended(
-      input,
-      `Inbox: ${String(items.length)} new. Did: ${turn.did} Handoff: ${handed}.`,
-    );
+    if (ticket !== null) await handOffTicket({ ticket: ticket });
+    return ended(input, reportOf({ items: items.length, turn, ticket }));
   } catch (error) {
     return blocked(input, error);
   }

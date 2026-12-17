@@ -79,12 +79,32 @@ await test("a ticket from the turn hands one develop run with the ticket input",
   const outcome = await agentLoop(input);
   assert.deepEqual(
     methods(bridge.requests),
-    work.concat(asked(), ["handoff", "run:agent-loop-state-write"]),
+    work.concat(asked(), ["run:agent-loop-state-write", "handoff"]),
   );
   assert.deepEqual(handoffs(bridge.requests), [
     { workflowId: "develop", input: { ticket: "627" } },
   ]);
   assert.match(String(Reflect.get(outcome, "report")), /Handoff: #627\./);
+  assert.deepEqual(
+    payloads(bridge.requests, "run:agent-loop-state-write").map(
+      (payload): unknown => JSON.parse(payload),
+    ),
+    [{ handled: ["m1"], notes: "Nothing open.\nHandoff to develop: #627" }],
+  );
+});
+
+await test("a failed state write ends the tick blocked before the develop handoff", async () => {
+  using bridge = fakeStepBridge({
+    effects: {
+      ...tick({ inbox: [item("m1")], turn: turn({ ticket: 627 }) }),
+      "command run:agent-loop-state-write": [failed("command-failed")],
+    },
+    decisions: approvals("approved"),
+  });
+  const outcome = await agentLoop(input);
+  assert.equal(outcome.kind, "blocked");
+  assert.equal(Reflect.get(outcome, "reason"), "command-failed");
+  assert.deepEqual(handoffs(bridge.requests), []);
 });
 
 for (const decision of ["denied", "expired"] as const)
@@ -100,8 +120,8 @@ for (const decision of ["denied", "expired"] as const)
       methods(bridge.requests),
       work.concat(
         asked(),
-        expected.map(() => "handoff"),
         ["run:agent-loop-state-write"],
+        expected.map(() => "handoff"),
       ),
     );
   });
