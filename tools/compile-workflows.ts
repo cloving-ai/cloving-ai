@@ -50,15 +50,7 @@ class WorkflowBuilder {
   declare createClientLibrary: () => Promise<void>;
 
   constructor(config: WorkflowConfig) {
-    const builder: unknown = Reflect.construct(
-      BaseBuilder,
-      [config],
-      new.target,
-    );
-    if (typeof builder !== "object" || builder === null) {
-      throw new Error("BaseBuilder did not return an object");
-    }
-    Object.assign(this, builder);
+    Object.assign(this, Reflect.construct(BaseBuilder, [config], new.target));
   }
 
   async build(): Promise<void> {
