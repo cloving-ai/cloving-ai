@@ -48,7 +48,6 @@ export async function agentLoop(input: AgentLoopInput): Promise<CycleOutcome> {
     const items = inbox.filter((item) => !state.handled.includes(item.id));
     if (items.length === 0) return ended(input, "Inbox: no new items.");
     const turn = await runTurn({ items: items, state: state });
-    // A tick with no question counts as answered, so the handoff can proceed.
     const answer =
       turn.question === null
         ? ""

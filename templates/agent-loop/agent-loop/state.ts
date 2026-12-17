@@ -34,7 +34,6 @@ export async function readState(): Promise<LoopState> {
   );
 }
 
-/** What this tick decided, added under the turn's notes. */
 export interface TickDecision {
   readonly question: string | null;
   readonly answer: string | null;
