@@ -1,6 +1,6 @@
 {
   "name": "cloving",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "description": "Local software factory: TypeScript workflows that run your coding agents and take an issue to a reviewed pull request. Start with npx cloving init.",
   "keywords": [
     "software-factory",
