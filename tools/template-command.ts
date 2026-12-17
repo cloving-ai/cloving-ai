@@ -9,7 +9,7 @@ import { record } from "../src/protocol.ts";
 import { isCandidateDeclaration } from "../src/workflow-candidate.ts";
 import { declaresQueue } from "../src/workflow-declaration.ts";
 import { projectConfiguration, projectRoot } from "./project-configuration.ts";
-import { applyLocalPreset } from "./local-preset.ts";
+import { applyLocalPreset, developWorkflowState } from "./local-preset.ts";
 import { copyTemplate, type ScriptSetting } from "./template-copy.ts";
 import {
   exportedFunctions,
@@ -174,24 +174,31 @@ async function applied(
     join(packageRoot, "dist", "workflows"),
     ...folders,
   ]);
-  await copyTemplate({
-    root,
-    name: "develop",
-    id: "develop",
-    folder,
-    takenNames,
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-  });
-  await applyLocalPreset({ folder, id: "develop" });
-  process.stdout.write(
-    localPresetText({
-      prefix: localCommandPrefix({
-        packagePath: realpathSync(import.meta.dirname),
-        version: packageMetadata.version,
-        runtimeDirectory: process.env["CLOVING_RUNTIME_DIR"],
-      }),
-      repository,
+  const existing = await developWorkflowState(repository);
+  if (existing !== "local") {
+    await copyTemplate({
+      root,
+      name: "develop",
+      id: "develop",
+      folder,
+      takenNames,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
+    await applyLocalPreset({ folder, id: "develop" });
+  }
+  const text = localPresetText({
+    prefix: localCommandPrefix({
+      packagePath: realpathSync(import.meta.dirname),
+      version: packageMetadata.version,
+      runtimeDirectory: process.env["CLOVING_RUNTIME_DIR"],
     }),
+    repository,
+  });
+  process.stdout.write(
+    existing === "local"
+      ? "The develop workflow already exists and was not changed.\n" +
+          text.slice(text.indexOf("\n") + 1)
+      : text,
   );
   return 0;
 }

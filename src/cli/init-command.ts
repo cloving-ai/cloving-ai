@@ -1,4 +1,5 @@
 import { basename, dirname } from "node:path";
+import { developWorkflowState } from "../../tools/local-preset.ts";
 import { createInterface } from "node:readline/promises";
 import {
   harnessStartRequest,
@@ -60,6 +61,7 @@ export async function initCommand(context: {
   }
   try {
     const path = context.path ?? (await promptedPath());
+    if (await refusesOtherDevelop(path, context.repository)) return 1;
     const entry = await setupHarness(
       { ...context, repository: context.repository },
       path,
@@ -134,6 +136,18 @@ async function offerSigning(context: {
     ...(question === undefined ? {} : { question }),
     write: (text) => process.stderr.write(text),
   });
+}
+
+async function refusesOtherDevelop(
+  path: "local" | "factory",
+  repository: string,
+): Promise<boolean> {
+  if (path !== "local") return false;
+  if ((await developWorkflowState(repository)) !== "other") return false;
+  process.stderr.write(
+    "workflow-exists: .cloving/workflows/develop.declaration.json\nFix: keep this workflow and change only the agent: cloving config set harness.name <name> --private. Or move the develop files in .cloving/workflows away, then run: npx cloving init --local\n",
+  );
+  return true;
 }
 
 function writeRefusal(
