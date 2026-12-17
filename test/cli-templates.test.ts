@@ -54,6 +54,7 @@ await test("CLV-223 templates list gives each template with its summary and poin
     const points = template?.["points"];
     assert.ok(Array.isArray(points));
     assert.deepEqual(JSON.parse(result.stdout), [
+      { name: "agent-loop", summary: summaryOf("agent-loop"), points: 1 },
       { name: "answer-review", summary: summaryOf("answer-review"), points: 1 },
       {
         name: "dependency-audit",
@@ -87,7 +88,7 @@ await test("CLV-223 templates list gives each template with its summary and poin
     const human = templates(root, ["list"]);
     assert.match(
       human.stdout,
-      /^answer-review: .+ \(1 decision points\)\ndependency-audit: .+ \(0 decision points\)\ndependency-ticket: .+ \(0 decision points\)\ndevelop: .+ \(9 decision points\)\ndocs-drift: .+ \(0 decision points\)\ngoal-to-tickets: .+ \(2 decision points\)\nidea-to-issue: .+ \(3 decision points\)\npatrol: .+ \(1 decision points\)\nrelease: .+ \(2 decision points\)\nrescue-pr: .+ \(2 decision points\)\nreview-checks: .+ \(0 decision points\)\nreview-day: .+ \(2 decision points\)\ntriage-issue: .+ \(1 decision points\)\n$/,
+      /^agent-loop: .+ \(1 decision points\)\nanswer-review: .+ \(1 decision points\)\ndependency-audit: .+ \(0 decision points\)\ndependency-ticket: .+ \(0 decision points\)\ndevelop: .+ \(9 decision points\)\ndocs-drift: .+ \(0 decision points\)\ngoal-to-tickets: .+ \(2 decision points\)\nidea-to-issue: .+ \(3 decision points\)\npatrol: .+ \(1 decision points\)\nrelease: .+ \(2 decision points\)\nrescue-pr: .+ \(2 decision points\)\nreview-checks: .+ \(0 decision points\)\nreview-day: .+ \(2 decision points\)\ntriage-issue: .+ \(1 decision points\)\n$/,
     );
   }));
 

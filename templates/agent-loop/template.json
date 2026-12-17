@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "name": "agent-loop",
+  "summary": "Every 30 minutes, read the messages for the loop from an inbox command. When there are new ones, run one agent turn, ask a person when the turn asks a question, hand a ticket that the turn names to develop, and save state for the next tick.",
+  "points": [
+    {
+      "id": "act",
+      "question": "What happens when the turn names a ticket for develop?",
+      "options": [
+        {
+          "id": "ask",
+          "label": "Ask a person first",
+          "summary": "One decision shows the ticket and what the turn did. Only an approval starts the develop run. Nothing is handed off before the decision.",
+          "change": "Keep askPerson as approveHandoff from agent-loop/gate.ts in agent-loop.ts. Keep selection.act as ask in agent-loop/scenarios.ts.",
+          "requires": {},
+          "needs": []
+        },
+        {
+          "id": "now",
+          "label": "Hand off at once",
+          "summary": "Hand the ticket to develop without a decision.",
+          "change": "In agent-loop.ts replace askPerson as approveHandoff with handOffAtOnce as approveHandoff in the agent-loop/gate.ts import. Set selection.act to now in agent-loop/scenarios.ts.",
+          "requires": {},
+          "needs": []
+        }
+      ]
+    }
+  ]
+}

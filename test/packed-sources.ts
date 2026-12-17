@@ -1,3 +1,4 @@
+import { packedAgentLoopSources } from "./agent-loop-template-fixture.ts";
 import { packedAnswerSources } from "./answer-review-options-fixture.ts";
 import {
   packedAuditSources,
@@ -15,7 +16,8 @@ import {
 } from "./rescue-template-options-fixture.ts";
 import { packedTriageSources } from "./triage-template-fixture.ts";
 
-export const packedSources: readonly string[] = packedAnswerSources.concat(
+export const packedSources: readonly string[] = packedAgentLoopSources.concat(
+  packedAnswerSources,
   packedAuditSources,
   packedTicketSources,
   packedTemplateSources,

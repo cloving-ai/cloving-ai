@@ -1,0 +1,23 @@
+{
+  "workflow": {
+    "workflowId": "agent-loop",
+    "effectLimit": 5,
+    "capabilities": ["command", "claude"],
+    "commands": [
+      "agent-loop-inbox",
+      "agent-loop-state-read",
+      "agent-loop-state-write"
+    ],
+    "schedule": { "everySeconds": 1800, "input": {} },
+    "handoffs": ["develop"],
+    "input": { "maximumBytes": 65536, "fields": {} }
+  },
+  "methods": {
+    "command": [
+      "run:agent-loop-inbox",
+      "run:agent-loop-state-read",
+      "run:agent-loop-state-write"
+    ],
+    "claude": ["run-turn"]
+  }
+}
