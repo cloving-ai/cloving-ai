@@ -270,7 +270,7 @@ function copy(command) {
 function draw() {
   const { model, stale } = state;
   const selected = location.hash.slice(1);
-  const followed = innerHeight + scrollY >= document.body.scrollHeight - 80;
+  const followed = document.body.scrollHeight - innerHeight > 80 && innerHeight + scrollY >= document.body.scrollHeight - 80;
   const copying = { command: state.copied, label: state.label, onCopy: copy };
   const now = new Date().toISOString();
   const observationNow = model === null ? now : new Date(Date.parse(model.updatedAt) + performance.now() - state.receivedAt).toISOString();
