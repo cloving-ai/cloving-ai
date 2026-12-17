@@ -117,7 +117,7 @@ async function effectInput(
 ): Promise<
   Pick<StatusInput, "budget" | "effects" | "effectEvidence"> & {
     readonly commandOperations: readonly OperationView[];
-    readonly workerTurn?: OperationView;
+    readonly workerTurn: OperationView | undefined;
   }
 > {
   const { effects } = context.authority;
