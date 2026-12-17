@@ -1,6 +1,7 @@
 import { access, constants, stat } from "node:fs/promises";
 import { basename, delimiter, dirname, isAbsolute, resolve } from "node:path";
 import { parseCommands } from "../command-settings.ts";
+import type { HarnessDiscovery } from "./harness-probes.ts";
 import type {
   DoctorCheck,
   DoctorCode,
@@ -266,10 +267,6 @@ type LocalObservations = Partial<
 
 const factoryFix = "To add the factory: npx cloving init --factory";
 
-function unusedByLocal(result: string | undefined): boolean {
-  return result === "fail" || result === "ok";
-}
-
 function unsetFailure(
   observation: DoctorObservation | undefined,
   value: string | undefined,
@@ -296,7 +293,8 @@ export function skipUnusedLocalChecks(
     fix: factoryFix,
   } as const;
   for (const code of ["gh-login", "github-origin"] as const)
-    if (unusedByLocal(observations[code]?.result)) observations[code] = unused;
+    if (["fail", "ok"].includes(observations[code]?.result ?? ""))
+      observations[code] = unused;
   for (const [code, variable] of [
     ["ticket-command", "CLOVING_TICKET_COMMAND"],
     ["next-command", "CLOVING_NEXT_COMMAND"],
@@ -317,38 +315,34 @@ export function skipUnusedLocalChecks(
     };
 }
 
-/** Human output shows the harnesses check as text; the --json detail stays as it is. */
+function isHarnessDiscovery(value: unknown): value is HarnessDiscovery {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    Array.isArray((value as Partial<HarnessDiscovery>).entries)
+  );
+}
+
 export function humanHarnessesDetail(check: DoctorCheck): string {
   if (check.code !== "harnesses") return check.detail;
-  let discovery: unknown;
+  let parsed: unknown;
   try {
-    discovery = JSON.parse(check.detail);
+    parsed = JSON.parse(check.detail);
   } catch {
     return check.detail;
   }
-  if (typeof discovery !== "object" || discovery === null) return check.detail;
-  const entries: unknown = Reflect.get(discovery, "entries");
-  const shellReason: unknown = Reflect.get(discovery, "shellReason");
-  if (!Array.isArray(entries)) return check.detail;
-  const lines = entries.map((entry: unknown) => {
-    const field = (name: string): unknown =>
-      typeof entry === "object" && entry !== null
-        ? Reflect.get(entry, name)
-        : undefined;
-    const version = field("version");
-    const reason = field("reason");
-    const state =
-      field("working") === true
-        ? "works"
-        : `not working${typeof reason === "string" ? ` (${reason})` : ""}`;
+  if (!isHarnessDiscovery(parsed)) return check.detail;
+  const { entries, shellReason } = parsed;
+  const lines = entries.map((entry) => {
+    const state = entry.working
+      ? "works"
+      : `not working${typeof entry.reason === "string" ? ` (${entry.reason})` : ""}`;
     return [
-      field("name"),
-      field("path"),
-      ...(typeof version === "string" ? [version] : []),
+      entry.name,
+      entry.path,
+      ...(typeof entry.version === "string" ? [entry.version] : []),
       state,
-    ]
-      .map(String)
-      .join(" ");
+    ].join(" ");
   });
   if (lines.length === 0) lines.push("no harness found");
   if (typeof shellReason === "string") lines.push(`shell: ${shellReason}`);

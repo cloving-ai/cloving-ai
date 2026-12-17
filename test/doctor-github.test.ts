@@ -202,7 +202,6 @@ await test("CLV-207 a configured GitHub repair command quotes shell metacharacte
     );
   }));
 
-// CLV-385: this GitHub test needs a workflow that uses GitHub.
 async function installFactoryDevelop(scene: DoctorScene) {
   await copyTemplate({
     root: templateRoot(),

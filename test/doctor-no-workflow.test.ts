@@ -122,8 +122,10 @@ async function humanDoctor(scene: DoctorScene, environment: NodeJS.ProcessEnv) {
   ).then(
     (output) => ({ ...output, status: 0 }),
     (error: unknown) => ({
-      stdout: String(Reflect.get(Object(error), "stdout")),
-      status: Number(Reflect.get(Object(error), "code")),
+      stdout:
+        error instanceof Error && "stdout" in error ? String(error.stdout) : "",
+      status:
+        error instanceof Error && "code" in error ? Number(error.code) : 1,
     }),
   );
   return result;

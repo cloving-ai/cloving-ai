@@ -155,10 +155,6 @@ export function feedTicketsObservation(
   };
 }
 
-/**
- * A setup is local-only when at least one workflow is installed and every
- * installed workflow declares no GitHub capability, no queue and no ticket input.
- */
 export function localOnlyWorkflows(
   workflows: readonly DoctorWorkflow[],
 ): boolean {
