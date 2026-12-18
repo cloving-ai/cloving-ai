@@ -82,6 +82,39 @@ for (const [decision, opening, command] of [
     ]);
   });
 
+await test("CLV-388 only the partial-work question accepts a denied decision", () => {
+  const partial = { ...question, gateId: "partial:run-1:1" };
+  const partialWait = { ...wait, gateId: "partial:run-1:1" };
+  const stopped = commands([
+    admit,
+    started,
+    partial,
+    partialWait,
+    { ...approve, gateId: "partial:run-1:1", decision: "denied" },
+  ]);
+  assert.deepEqual(reasons(stopped).at(-1), "accepted");
+  assert.equal(
+    stopped.state.gates["run-1 partial:run-1:1"]?.outcome?.decision,
+    "denied",
+  );
+  const otherQuestion = commands([
+    admit,
+    started,
+    question,
+    wait,
+    { ...approve, decision: "denied" },
+  ]);
+  assert.deepEqual(reasons(otherQuestion).at(-1), "decision-not-allowed");
+  const partialApproval = commands([
+    admit,
+    started,
+    partial,
+    partialWait,
+    { ...approve, gateId: "partial:run-1:1" },
+  ]);
+  assert.deepEqual(reasons(partialApproval).at(-1), "decision-not-allowed");
+});
+
 await test("CLV-008 an expired gate records the outcome expired, never an approval, and admits one continuation", () => {
   const timed = { ...approval, expiresAt: deadline };
   const early = runAt([

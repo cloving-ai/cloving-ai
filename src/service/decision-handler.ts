@@ -1,4 +1,9 @@
-import { delivers, gateKey, type GateState } from "../authority/gates.ts";
+import {
+  delivers,
+  gateKey,
+  partialWorkQuestion,
+  type GateState,
+} from "../authority/gates.ts";
 import type { RunState } from "../authority/reducer.ts";
 import type { StoredState } from "../broker/actor/authority.ts";
 import { isDeviceActor } from "../authority/commands.ts";
@@ -29,6 +34,12 @@ const commands: Readonly<Record<string, readonly string[]>> = {
   question: ["answer"],
   approval: ["approve", "deny"],
 };
+
+function commandsFor(gate: GateState): readonly string[] {
+  return partialWorkQuestion(gate)
+    ? ["answer", "deny"]
+    : (commands[gate.kind] ?? []);
+}
 
 function decisionId(gate: GateState): string {
   return `${gate.runId}/${gate.gateId}`;
@@ -120,7 +131,7 @@ async function described(
     runId: gate.runId,
     gateId: gate.gateId,
     prompt: (await queries.document(gate.prompt ?? "")) ?? "",
-    allowed: commands[gate.kind] ?? [],
+    allowed: commandsFor(gate),
     revision: gate.revision,
     generation: gate.generation,
     subjectDigest: gate.subject,
@@ -179,9 +190,7 @@ function target(
         : "unknown-decision",
       { detail: `No pending decision matches ${reference}.` },
     );
-  const allowing = open.filter((gate) =>
-    commands[gate.kind]?.includes(command),
-  );
+  const allowing = open.filter((gate) => commandsFor(gate).includes(command));
   const [gate] = allowing;
   if (gate === undefined)
     return refusedTarget("decision-not-allowed", {

@@ -79,7 +79,7 @@ The creator of Cloving uses a private factory of 12 connected workflows. It take
 
 - A decision point is a step that waits for a person: `waitForDecision`, `reviewByPerson` or `mergeByPerson`. The run waits for your answer, also across restarts of the service.
 - An approval belongs to one exact commit or draft. A changed commit or draft opens a new approval.
-- `cloving questions` lists the open decisions with the complete commands to answer them: `cloving approve`, `cloving deny --text "FEEDBACK"` and `cloving answer`. The watch page shows the same commands. An MCP client can answer through the Cloving tools.
+- `cloving questions` lists the open decisions with the complete commands to answer them: `cloving approve`, `cloving deny --text "FEEDBACK"`, `cloving deny` to stop a partial-work question, and `cloving answer`. The watch page shows the same commands. An MCP client can answer through the Cloving tools.
 - The defaults of `develop` are hands off: the queue selects the ticket, Greptile accepts the work at 5/5 and Cloving merges after the checks. Select the person options at the points where you want to decide.
 - Read the diff before you approve.
 
@@ -153,6 +153,7 @@ Open `http://127.0.0.1:3663/` to watch the run. The run stops at your review of 
 
 - `cloving approve ...` completes the run. Merge the branch yourself.
 - `cloving deny ... --text "FEEDBACK"` sends your feedback to the agent for another round.
+- `cloving deny ...` with no feedback text stops a partial-work question. The run ends blocked, keeps the last commit and opens no pull request.
 
 When you trust a step, change it to a hands-off option. Ask the setup agent again with `cloving init --factory`, or edit the copy yourself. Then run `cloving workflows test develop` and `cloving reload`. After the first local run completes, the same command adds review, a plan, and regular maintenance.
 
@@ -445,7 +446,7 @@ The diamond lamp of a station shows the most urgent state of its runs: stopped (
 
 When the repository has exactly one queue, the header also shows a repository queue control: **Drain queue** when the queue state is `running`, and **Resume queue** for each other state. This control sends the command with no workflow ID, the same as `cloving queue drain` and `cloving queue resume` without `--workflow`. Thus a drain from the header waits for a repository gap, and a drained queue is a safe point for a restart. With more than one queue, or with a queue that is off, the header has no queue control.
 
-The **Needs you** panel under the floor lists each pending decision, each paused run, and each failed or blocked run with no continuation, with the count of items. A decision has a blue mark. A paused, failed or blocked run has a red mark. Each item shows the run title, one sentence that tells you what to do, the workflow and the wait time. A paused run also shows the reason of the pause, for example `Why it paused: operator-pause: The operator paused the run.`, and its run detail shows the same reason at the top. The item that waited longest is first. With watch actions on, an approval has **Approve** and **Deny** buttons. **Answer** opens the link `#run=<run-id>&decision=<decision-id>`. The page scrolls to the decision and puts the focus in its text field. **Open run** opens the run with its stop reason. With no item, the panel shows "Nothing needs you."
+The **Needs you** panel under the floor lists each pending decision, each paused run, and each failed or blocked run with no continuation, with the count of items. A decision has a blue mark. A paused, failed or blocked run has a red mark. Each item shows the run title, one sentence that tells you what to do, the workflow and the wait time. A paused run also shows the reason of the pause, for example `Why it paused: operator-pause: The operator paused the run.`, and its run detail shows the same reason at the top. The item that waited longest is first. With watch actions on, an approval has **Approve** and **Deny** buttons, and a partial-work question has a **Deny** button. **Answer** opens the link `#run=<run-id>&decision=<decision-id>`. The page scrolls to the decision and puts the focus in its text field. **Open run** opens the run with its stop reason. With no item, the panel shows "Nothing needs you."
 
 The run detail has a banner with the state of the run. The banner stays at the top of the window when you scroll the run. The first item of the banner is a back link. From the floor, the link shows `← Floor` and opens the floor. When the theme gives a word for the floor title, the link shows that word. From a board, the link shows `← <workflowId>` and opens that board. In a workspace, the link keeps the repository of the board.
 
@@ -454,7 +455,7 @@ The banner also shows the label and the title of the run, with a pencil that edi
 The run detail shows a pending decision at the top, above the phases, under the heading `Your decision`. The heading names the kind of the decision and the wait time, for example `Your decision · approval · waiting 12m`. The full text of the request shows open, as text only, with the same masks as the rest of the page. With watch actions on, the decision has these controls:
 
 - An approval has **Approve** and **Deny** buttons. **Deny** sends no feedback text.
-- A question has a text field and **Send the answer**. An answer has 1 to 4000 characters after trimming. The page refuses a blank answer and sends no request.
+- A question has a text field and **Send the answer**. An answer has 1 to 4000 characters after trimming. The page refuses a blank answer and sends no request. A partial-work question also has a **Deny** button that sends no feedback text and stops the work.
 
 The CLI commands with their copy buttons stay below the controls. A control sends the same `decision` request as `cloving_approve`, `cloving_deny` and `cloving_answer`, with the `reference`, `expectedRevision`, `generation` and `subjectDigest` of the decision. Each click has its own random command ID. When the reply is lost or is `outcome-unknown`, the next click of the same control sends the same command ID again. So the receipt of a page control is the receipt of the MCP tool call with the same command ID.
 
@@ -955,6 +956,7 @@ cloving watch                                  # the live page, also started by 
 cloving questions
 cloving approve DECISION_REF --expected-revision N --generation N --subject-digest DIGEST
 cloving deny DECISION_REF --text "FEEDBACK" --expected-revision N --generation N --subject-digest DIGEST
+cloving deny DECISION_REF --expected-revision N --generation N --subject-digest DIGEST   # stops a partial-work question
 ```
 
 The rule: read the diff before you approve.

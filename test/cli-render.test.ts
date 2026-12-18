@@ -215,7 +215,7 @@ await test("CLV-345 each decision line of questions from the exec cache starts w
     ).slice(2),
     [
       `  ${client} approve Q1 ${tail}`,
-      `  ${client} deny Q1 --text "<feedback>" ${tail}`,
+      `  ${client} deny Q1 ${tail}`,
       `  ${client} answer Q1 --text <answer> ${tail}`,
     ],
   );

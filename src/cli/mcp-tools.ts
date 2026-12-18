@@ -100,7 +100,7 @@ function read(
 const decisionDescriptions: Readonly<Record<DecisionCommand, string>> = {
   answer: "Answer an open question.",
   approve: "Approve an open approval.",
-  deny: "Deny an open approval. A feedback text is optional.",
+  deny: "Deny an open approval or stop a partial-work question. A feedback text is optional.",
 };
 const runCommandDescriptions: Readonly<Record<RunCommand, string>> = {
   pause: "Pause a run.",

@@ -28,10 +28,11 @@ export function decisionCommands(
   const fields = record(decision) ?? {};
   const decisionId = text(fields["decisionId"]);
   const binding = `--expected-revision ${String(fields["revision"])} --generation ${String(fields["generation"])} --subject-digest ${text(fields["subjectDigest"])}`;
+  const type = text(fields["type"]);
   const openedAt = fields["openedAt"];
   return {
     decisionId,
-    type: text(fields["type"]),
+    type,
     prompt: text(fields["prompt"]),
     openedAt: typeof openedAt === "string" ? openedAt : null,
     reference: decisionId,
@@ -40,7 +41,7 @@ export function decisionCommands(
     subjectDigest: text(fields["subjectDigest"]),
     replies: repliesOf(fields["allowed"]),
     approve: `${client} approve ${decisionId} ${binding}`,
-    deny: `${client} deny ${decisionId} --text "<feedback>" ${binding}`,
+    deny: `${client} deny ${decisionId}${type === "question" ? "" : ' --text "<feedback>"'} ${binding}`,
     answer: `${client} answer ${decisionId} --text "<answer>" ${binding}`,
   };
 }

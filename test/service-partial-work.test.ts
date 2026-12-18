@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  call,
+  decide,
+  digestOf,
+  field,
+  fields,
+  items,
+  waitingGate,
+  withHarness,
+} from "./service-fixture.ts";
+
+await test("CLV-388 the partial-work question lists deny and records a bare deny as a stop", () =>
+  withHarness(async (harness) => {
+    const service = await harness.start();
+    const waiting = await waitingGate(harness, {
+      service,
+      commandId: "c-1",
+      kind: "question",
+      gateId: "partial:run-1:1",
+    });
+    const listed = await call(harness, {
+      operation: "questions",
+      parameters: {},
+    });
+    const [decision] = items(field(listed, "decisions"));
+    assert.deepEqual(
+      [
+        fields(decision)["gateId"],
+        fields(decision)["type"],
+        fields(decision)["allowed"],
+      ],
+      ["partial:run-1:1", "question", ["answer", "deny"]],
+    );
+    const result = await decide(harness, {
+      command: "deny",
+      reference: "Q1",
+      subjectDigest: digestOf("question of c-1?"),
+    });
+    assert.deepEqual(field(result, "kind"), "decision-recorded");
+    assert.deepEqual(
+      [
+        field(result, "decisionId"),
+        field(result, "decision"),
+        field(result, "continuation"),
+      ],
+      [waiting.decisionId, "denied", "admitted"],
+    );
+    await service.close();
+  }));

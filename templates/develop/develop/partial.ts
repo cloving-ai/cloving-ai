@@ -19,7 +19,7 @@ export async function reviewPartial(
       "Some work remains:",
       input.remaining.map((item) => `- ${item}`).join("\n"),
       "",
-      "Describe the next fix to continue, or submit an empty answer to stop.",
+      "Describe the next fix to continue, or run cloving deny <decision-ref> --expected-revision <revision> --generation <generation> --subject-digest <subject-digest> to stop. cloving questions shows the values for this question.",
     ].join("\n"),
   });
   if (decision.decision !== "answered" || decision.answer?.trim() === "")
