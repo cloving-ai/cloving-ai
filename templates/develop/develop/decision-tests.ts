@@ -352,6 +352,7 @@ decisionTests.push({
       summary: "Done.",
       status: { kind: "complete" as const },
       commit,
+      commits: [`${commit} Done.`],
       clean: true,
     };
     assert.deepEqual(

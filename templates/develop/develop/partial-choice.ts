@@ -1,4 +1,4 @@
-import type { CycleOutcome } from "cloving/workflows";
+import type { CycleOutcome, PullRequest } from "cloving/workflows";
 import type { DevelopTask, DevelopReport, DevelopFeedback } from "./report.ts";
 import { reviewPartial } from "./partial.ts";
 
@@ -6,18 +6,30 @@ type PartialChoice = {
   readonly input: DevelopTask;
   readonly round: number;
   readonly report: DevelopReport;
+  readonly pull?: PullRequest | undefined;
 };
 
 function blockedPartial(request: PartialChoice): CycleOutcome {
-  const { input, round, report } = request;
-  const next =
-    report.commit === null
-      ? "no commit was made; Fix: run again with the remaining work."
-      : `last commit ${report.commit}; Fix: open a pull request from that commit, or run again with the remaining work.`;
+  const { input, round, report, pull } = request;
+  const opened =
+    pull === undefined
+      ? "no pull request was opened for this run"
+      : `pull request ${pull.url} is open`;
+  if (report.commit === null || report.commits.length === 0)
+    return {
+      kind: "blocked",
+      cycleId: input.cycleId,
+      reason: `partial-work: ${opened}; no commit was made; Fix: run again with the remaining work.`,
+      evidenceId: `partial:${input.cycleId}:${String(round)}`,
+    };
+  const fix =
+    pull === undefined
+      ? "open a pull request from that commit"
+      : `push that commit to the pull request ${pull.url}`;
   return {
     kind: "blocked",
     cycleId: input.cycleId,
-    reason: `partial-work: no pull request was opened for this run; ${next}`,
+    reason: `partial-work: ${opened}; last commit ${report.commit}; Fix: ${fix}, or run again with the remaining work.`,
     evidenceId: `partial:${input.cycleId}:${String(round)}`,
   };
 }
@@ -25,7 +37,7 @@ function blockedPartial(request: PartialChoice): CycleOutcome {
 export async function partialChoice(
   request: PartialChoice,
 ): Promise<CycleOutcome | DevelopFeedback | null> {
-  const { input, round, report } = request;
+  const { input, round, report, pull } = request;
   if (report.status.kind !== "partial") return null;
   const answer = await reviewPartial({
     cycleId: input.cycleId,
@@ -37,5 +49,6 @@ export async function partialChoice(
     reason: "partial-work",
     output: answer,
     remaining: report.status.remaining,
+    ...(pull === undefined ? {} : { pull }),
   };
 }

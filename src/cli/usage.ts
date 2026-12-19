@@ -133,7 +133,7 @@ Approves one pending approval.
 `,
   deny: `Usage: cloving deny <decision-ref> [--text <feedback>] ${binding} [--command-id <id>] [--json]
 
-Denies one pending approval, or stops a partial-work question. An approval denial lets the workflow continue with the denial. A denied partial-work question ends the run blocked, keeps the last commit and opens no pull request.
+Denies one pending approval, or stops a partial-work question. An approval denial lets the workflow continue with the denial. A denied partial-work question ends the run blocked, keeps the last commit and leaves any pull request as it is.
 A feedback text has at most 8000 bytes. The ticket workflow sends it to the next round.
 `,
   pause: `Usage: cloving pause <run-id> --expected-revision <n> [--command-id <id>] [--json]

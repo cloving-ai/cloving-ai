@@ -177,7 +177,7 @@
           "id": "person",
           "label": "A person decides",
           "summary": "Ask what to do with partial work. Use the answer as feedback for a bounded continuation, or stop and leave it for the person.",
-          "change": "For a pull-request workflow, in develop/round.ts import partialChoice from develop/partial-choice.ts. Immediately after the line that returns a blocked outcome of developReport, call partialChoice({ input, round, report }) and return any non-null result. develop/local.ts already does this. The helper calls waitForDecision({ gateId: partialGateId, kind: \"question\", prompt: partialQuestion }); an explicit answer feeds the next bounded turn and cloving deny stops, keeping the commit and opening no pull request.",
+          "change": "For a pull-request workflow, in develop/round.ts import partialChoice from develop/partial-choice.ts. Immediately after the line that returns a blocked outcome of developReport, call partialChoice({ input, round, report, pull: state.feedback?.pull }) and return any non-null result. develop/local.ts already does this. The helper calls waitForDecision({ gateId: partialGateId, kind: \"question\", prompt: partialQuestion }); an explicit answer feeds the next bounded turn and cloving deny stops, keeping the commit. The stopped outcome names the pull request from the feedback when an earlier round opened one, and says no pull request was opened otherwise.",
           "requires": {},
           "needs": []
         }

@@ -20,9 +20,9 @@ export async function developRound(
   if ("kind" in pull) return pull;
   const result = await deliverPull({ round, pull });
   if ("kind" in result) return result;
-  return result.merged
-    ? await finishPull({ input, round, report, pull })
-    : await recover({ state, report, pull, result });
+  if (result.merged) return await finishPull({ input, round, report, pull });
+  const recovered = await recover({ state, report, pull, result });
+  return "kind" in recovered ? recovered : { ...recovered, pull };
 }
 
 export async function deliverPull(request: {

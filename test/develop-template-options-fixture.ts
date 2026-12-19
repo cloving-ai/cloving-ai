@@ -272,7 +272,7 @@ function deliveryFiles(
     edit(files, {
       file: "develop/round.ts",
       from: 'if ("kind" in report) return report;',
-      to: 'if ("kind" in report) return report;\n    const partial = await partialChoice({ input, round, report });\n    if (partial !== null) return partial;',
+      to: 'if ("kind" in report) return report;\n    const partial = await partialChoice({ input, round, report, pull: state.feedback?.pull });\n    if (partial !== null) return partial;',
     });
   }
 }
