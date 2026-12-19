@@ -219,7 +219,10 @@ export const optionTests = [
         questions.every(
           (request) =>
             request[0] === "waitForDecision" &&
-            request[1].prompt.includes("- Add recovery."),
+            request[1].prompt.includes("- Add recovery.") &&
+            request[1].prompt.includes(
+              "cloving deny <decision-ref> --expected-revision <revision> --generation <generation> --subject-digest <subject-digest> to stop",
+            ),
         ),
       );
       const updates = bridge.requests.filter(
