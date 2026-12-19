@@ -131,7 +131,13 @@ await test("CLV-221 a partial local report requires an explicit bounded continua
     assert.deepEqual(
       result.outcome,
       round === 1 && answer !== null
-        ? { reason: "partial-work", output: answer, remaining: ["Recovery."] }
+        ? {
+            reason: "partial-work",
+            output: answer,
+            remaining: ["Recovery."],
+            limit: 4,
+            conflicts: 0,
+          }
         : {
             kind: "blocked",
             cycleId: "run-1",

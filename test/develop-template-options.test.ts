@@ -270,6 +270,69 @@ await test("CLV-388 a denied partial question after a pull request opened names 
   );
 });
 
+await test("CLV-388 a partial continuation keeps the previous round limit and conflict count", async () => {
+  const result = await runScenario({
+    workflow: fileURLToPath(
+      new URL(
+        "../templates/develop/develop/partial-choice.ts",
+        import.meta.url,
+      ),
+    ),
+    exportName: "partialChoice",
+    input: {
+      input: {
+        cycleId: "run-1",
+        repository: "main-checkout",
+        ticket: "# Fix the counter\n\nGitHub issue: acme/demo#42 (open)",
+        issue: { owner: "acme", repository: "demo", number: 42 },
+      },
+      round: 3,
+      report: {
+        summary: "Remaining:\n- Recovery.\nTicket status: partial",
+        status: { kind: "partial", remaining: ["Recovery."] },
+        commit,
+        commits: [`${commit} Implement the counter.`],
+        clean: true,
+      },
+      limit: 5,
+      conflicts: 2,
+    },
+    decisions: [{ decision: "answered", answer: "Finish recovery." }],
+  });
+  assert.deepEqual(result.outcome, {
+    reason: "partial-work",
+    output: "Finish recovery.",
+    remaining: ["Recovery."],
+    limit: 5,
+    conflicts: 2,
+  });
+});
+
+await test("CLV-388 a denied partial question after a pull request opened asks for new commits when no new commit was made", async () => {
+  const selected = { ...automatic, partial: "person" };
+  const nextCommit = "b".repeat(40);
+  assert.deepEqual(configurationErrors(await developManifest(), selected), []);
+  await withFiles(
+    await configuredDevelopFiles(template, selected),
+    async (directory) => {
+      const result = await runScenario({
+        workflow: join(directory, "repo/.cloving/workflows/develop.ts"),
+        exportName: "develop",
+        input,
+        effects: pullFeedbackEffects(nextCommit),
+        decisions: [{ decision: "denied", answer: null }],
+      });
+      assert.deepEqual(result.outcome, {
+        kind: "blocked",
+        cycleId: input.cycleId,
+        reason: `partial-work: pull request #7 is open; last commit ${commit}; Fix: push new commits to pull request #7, or run again with the remaining work.`,
+        evidenceId: "partial:run-1:2",
+      });
+      assert.ok(isBlockedReason(result.outcome.reason));
+    },
+  );
+});
+
 for (const selected of completeConfigurations)
   await test(`CLV-221 complete configuration ${Object.values(selected).join("/")} passes its template tests`, async () => {
     assert.deepEqual(

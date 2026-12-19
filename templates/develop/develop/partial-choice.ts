@@ -7,6 +7,8 @@ type PartialChoice = {
   readonly round: number;
   readonly report: DevelopReport;
   readonly pull?: PullRequest | undefined;
+  readonly limit?: number | undefined;
+  readonly conflicts?: number | undefined;
 };
 
 function blockedPartial(request: PartialChoice): CycleOutcome {
@@ -25,16 +27,20 @@ function blockedPartial(request: PartialChoice): CycleOutcome {
       reason: `partial-work: ${opened}; no commit was made; Fix: run again with the remaining work.`,
       evidenceId: `partial:${input.cycleId}:${String(round)}`,
     };
-  const fix =
-    pull === undefined
-      ? "open a pull request from that commit"
-      : `push that commit to pull request #${String(pull.number)}`;
+  const fix = pushFix(pull, commit);
   return {
     kind: "blocked",
     cycleId: input.cycleId,
     reason: `partial-work: ${opened}; last commit ${commit}; Fix: ${fix}, or run again with the remaining work.`,
     evidenceId: `partial:${input.cycleId}:${String(round)}`,
   };
+}
+
+function pushFix(pull: PullRequest | undefined, commit: string): string {
+  if (pull === undefined) return "open a pull request from that commit";
+  if (pull.commit === commit)
+    return `push new commits to pull request #${String(pull.number)}`;
+  return `push that commit to pull request #${String(pull.number)}`;
 }
 
 export async function partialChoice(
@@ -53,11 +59,15 @@ export async function partialChoice(
       reason: "partial-work",
       output: answer,
       remaining: report.status.remaining,
+      limit: request.limit ?? 4,
+      conflicts: request.conflicts ?? 0,
     };
   return {
     reason: "partial-work",
     output: answer,
     remaining: report.status.remaining,
+    limit: request.limit ?? 4,
+    conflicts: request.conflicts ?? 0,
     pull,
   };
 }
