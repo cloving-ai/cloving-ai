@@ -45,10 +45,16 @@ export async function partialChoice(
     remaining: report.status.remaining,
   });
   if (answer === null) return blockedPartial(request);
+  if (pull === undefined)
+    return {
+      reason: "partial-work",
+      output: answer,
+      remaining: report.status.remaining,
+    };
   return {
     reason: "partial-work",
     output: answer,
     remaining: report.status.remaining,
-    ...(pull === undefined ? {} : { pull }),
+    pull,
   };
 }

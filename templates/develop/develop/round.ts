@@ -20,9 +20,24 @@ export async function developRound(
   if ("kind" in pull) return pull;
   const result = await deliverPull({ round, pull });
   if ("kind" in result) return result;
-  if (result.merged) return await finishPull({ input, round, report, pull });
-  const recovered = await recover({ state, report, pull, result });
-  return "kind" in recovered ? recovered : { ...recovered, pull };
+  return result.merged
+    ? await finishPull({ input, round, report, pull })
+    : recoveredFeedback(await recover({ state, report, pull, result }), pull);
+}
+
+function recoveredFeedback(
+  recovered: CycleOutcome | DevelopFeedback,
+  pull: PullRequest,
+): CycleOutcome | DevelopFeedback {
+  if ("kind" in recovered) return recovered;
+  return {
+    reason: recovered.reason,
+    output: recovered.output,
+    remaining: recovered.remaining,
+    limit: recovered.limit ?? 4,
+    conflicts: recovered.conflicts ?? 0,
+    pull,
+  };
 }
 
 export async function deliverPull(request: {
