@@ -15,7 +15,10 @@ function blockedPartial(request: PartialChoice): CycleOutcome {
     pull === undefined
       ? "no pull request was opened for this run"
       : `pull request #${String(pull.number)} is open`;
-  if (report.commit === null || report.commits.length === 0)
+  const commit = report.commit;
+  if (commit !== null && !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(commit))
+    throw new Error("invalid-report-commit");
+  if (commit === null || report.commits.length === 0)
     return {
       kind: "blocked",
       cycleId: input.cycleId,
@@ -29,7 +32,7 @@ function blockedPartial(request: PartialChoice): CycleOutcome {
   return {
     kind: "blocked",
     cycleId: input.cycleId,
-    reason: `partial-work: ${opened}; last commit ${report.commit}; Fix: ${fix}, or run again with the remaining work.`,
+    reason: `partial-work: ${opened}; last commit ${commit}; Fix: ${fix}, or run again with the remaining work.`,
     evidenceId: `partial:${input.cycleId}:${String(round)}`,
   };
 }

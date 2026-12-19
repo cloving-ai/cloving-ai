@@ -144,6 +144,28 @@ await test("CLV-221 a partial local report requires an explicit bounded continua
   }
 });
 
+await test("CLV-388 a partial stop refuses a malformed last commit", async () => {
+  await assert.rejects(
+    runScenario({
+      workflow,
+      exportName: "localRound",
+      input: state,
+      effects: {
+        "claude run-turn": [
+          completed({
+            summary: "Remaining:\n- Recovery.\nTicket status: partial",
+            commit: "short",
+            commits: ["short Add recovery."],
+            uncommitted: [],
+          }),
+        ],
+      },
+      decisions: [{ decision: "denied", answer: null }],
+    }),
+    /invalid-report-commit/,
+  );
+});
+
 await test("CLV-388 a denied partial-work question stops the local round and keeps the last commit", async () => {
   const result = await runScenario({
     workflow,

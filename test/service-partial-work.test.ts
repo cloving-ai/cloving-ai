@@ -49,3 +49,27 @@ await test("CLV-388 the partial-work question lists deny and records a bare deny
     );
     await service.close();
   }));
+
+await test("CLV-388 feedback text on a partial-work deny is ignored", () =>
+  withHarness(async (harness) => {
+    const service = await harness.start();
+    const waiting = await waitingGate(harness, {
+      service,
+      commandId: "c-1",
+      kind: "question",
+      gateId: "partial:run-1:1",
+    });
+    const result = await decide(harness, {
+      command: "deny",
+      reference: "Q1",
+      subjectDigest: digestOf("question of c-1?"),
+      text: "Stop here.",
+    });
+    assert.equal(field(result, "decision"), "denied");
+    const status = await call(harness, {
+      operation: "status",
+      parameters: { runId: waiting.runId },
+    });
+    assert.deepEqual(field(field(status, "run"), "feedback"), []);
+    await service.close();
+  }));

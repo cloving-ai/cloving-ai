@@ -272,13 +272,14 @@ function decisionFields(
   };
 }
 
+type Located =
+  | Target
+  | { readonly kind: "known"; readonly runId: string; readonly gateId: string };
+
 async function located(
   context: ServiceContext,
   request: DecisionRequest,
-): Promise<
-  | Target
-  | { readonly kind: "known"; readonly runId: string; readonly gateId: string }
-> {
+): Promise<Located> {
   const { commandId, text } = request;
   const limit = textLimit(context, request.command);
   if (text !== null && Buffer.byteLength(text) > limit.bytes)
@@ -298,6 +299,14 @@ async function located(
   return { kind: "known", runId: existing.runId, gateId };
 }
 
+function textOf(request: DecisionRequest, found: Located): string | null {
+  if (request.command !== "deny" || found.kind === "refused")
+    return request.text;
+  if (found.kind === "gate")
+    return partialWorkQuestion(found.gate) ? null : request.text;
+  return found.gateId.startsWith("partial:") ? null : request.text;
+}
+
 export async function decision(
   context: ServiceContext,
   parameters: Fields,
@@ -308,7 +317,8 @@ export async function decision(
   const found = await located(context, request);
   if (found.kind === "refused") return found.reply;
   const { runId, gateId } = found.kind === "gate" ? found.gate : found;
-  const { commandId, text } = request;
+  const { commandId } = request;
+  const text = textOf(request, found);
   const receipt = await context.gateway.execute({
     principal: "operator",
     command: {
