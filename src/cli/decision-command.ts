@@ -21,6 +21,7 @@ export function decisionCommand(
   const head = `  ${client} ${name} ${show(reference)}`;
   const tail = binding(decision);
   if (name === "answer") return `${head} --text <answer> ${tail}`;
-  if (name === "deny") return `${head} --text "<feedback>" ${tail}`;
+  if (name === "deny")
+    return `${head}${part(decision, "type") === "question" ? "" : ' --text "<feedback>"'} ${tail}`;
   return `${head} ${tail}`;
 }

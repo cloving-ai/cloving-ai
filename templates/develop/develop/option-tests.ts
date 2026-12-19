@@ -118,6 +118,24 @@ export function callName(request: ScenarioRequest): string {
   return request[0];
 }
 
+function assertPartialQuestions(
+  questions: readonly ScenarioRequest[],
+  expected: number,
+): void {
+  assert.equal(questions.length, expected);
+  if (expected === 0) return;
+  assert.ok(
+    questions.every(
+      (request) =>
+        request[0] === "waitForDecision" &&
+        request[1].prompt.includes("- Add recovery.") &&
+        request[1].prompt.includes(
+          "cloving deny <decision-ref> --expected-revision <revision> --generation <generation> --subject-digest <subject-digest> to stop",
+        ),
+    ),
+  );
+}
+
 export const optionTests = [
   {
     name: "CLV-221 the selected complete configuration reviews and delivers its commit",
@@ -214,14 +232,7 @@ export const optionTests = [
         (request) =>
           request[0] === "waitForDecision" && request[1].kind === "question",
       );
-      assert.equal(questions.length, Number(selection.partial === "person"));
-      assert.ok(
-        questions.every(
-          (request) =>
-            request[0] === "waitForDecision" &&
-            request[1].prompt.includes("- Add recovery."),
-        ),
-      );
+      assertPartialQuestions(questions, selection.partial === "person" ? 1 : 0);
       const updates = bridge.requests.filter(
         (request) =>
           request[0] === "effect" && request[1].method === "partial-issue",

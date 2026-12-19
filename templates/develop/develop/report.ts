@@ -2,6 +2,7 @@ import {
   ticketStatus,
   type CycleOutcome,
   type ProtectedResult,
+  type PullRequest,
   type TicketStatus,
 } from "cloving/workflows";
 import {
@@ -66,6 +67,7 @@ export interface DevelopReport {
   readonly summary: string;
   readonly status: TicketStatus;
   readonly commit: string | null;
+  readonly commits: readonly string[];
   readonly clean: boolean;
 }
 
@@ -126,6 +128,7 @@ export function reportOf(result: ProtectedResult): DevelopReport {
   return {
     summary: value.summary,
     commit: snapshot.commit,
+    commits: snapshot.commits,
     clean: snapshot.clean,
     status: ticketStatus(
       value.summary,
@@ -140,6 +143,12 @@ function commitSnapshot(value: object) {
       "commit" in value && typeof value.commit === "string"
         ? value.commit
         : null,
+    commits:
+      "commits" in value && Array.isArray(value.commits)
+        ? value.commits.filter(
+            (entry): entry is string => typeof entry === "string",
+          )
+        : [],
     clean:
       "uncommitted" in value &&
       Array.isArray(value.uncommitted) &&
@@ -173,6 +182,7 @@ export interface DevelopFeedback {
   readonly remaining: readonly string[];
   readonly limit?: number;
   readonly conflicts?: number;
+  readonly pull?: PullRequest;
 }
 
 export const waitReasons = [

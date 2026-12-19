@@ -93,9 +93,14 @@ pull request in each round.
 
 `develop/partial.ts` implements the person's partial-work question.
 `develop/partial-choice.ts` connects its answer to a development report and the
-next round, or returns a blocked outcome without opening a review or merging. `reviewPartial`
+next round, or returns a blocked outcome without opening a review or merging.
+A pull-request round passes the open pull request from the previous round's
+feedback, and the helper reads the commits made since the run started, so a
+blocked outcome names that pull request and reports `no commit was made` only
+when the run has made no commit since it started. `reviewPartial`
 opens a question with an identity scoped to the run and round. It returns
-nonempty feedback from an explicit answer, or stops. It opens no question
+nonempty feedback from an explicit answer, or stops when the question is denied
+with `cloving deny`. It opens no question
 after the initial turn and three fix turns. The separate `develop/queue-partial.ts`
 helper, `queuePartial`, forwards the issue,
 merged pull request and remaining items to the protected `partial-issue`

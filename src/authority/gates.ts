@@ -40,6 +40,20 @@ export function allowedDecisions(kind: GateKind): readonly string[] | null {
   return allowed[kind];
 }
 
+const partialWorkPrefix = "partial:";
+
+export function partialWorkQuestion(
+  gate: Pick<GateState, "kind" | "gateId">,
+): boolean {
+  return gate.kind === "question" && gate.gateId.startsWith(partialWorkPrefix);
+}
+
+function allows(gate: GateState, decision: string): boolean {
+  if (partialWorkQuestion(gate))
+    return ["answered", "denied"].includes(decision);
+  return allowed[gate.kind]?.includes(decision) ?? false;
+}
+
 export function reusable(
   existing: GateState | undefined,
   next: GateState,
@@ -94,8 +108,7 @@ export function decisionRefusal(
   if (payload["generation"] !== String(gate.generation))
     return "stale-generation";
   if (payload["subject"] !== gate.subject) return "subject-mismatch";
-  if (!allowed[gate.kind]?.includes(payload["decision"] ?? ""))
-    return "decision-not-allowed";
+  if (!allows(gate, payload["decision"] ?? "")) return "decision-not-allowed";
   if (gate.expiresAt !== null && notBefore(recordedAt, gate.expiresAt))
     return "decision-expired";
   return undefined;

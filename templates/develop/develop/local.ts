@@ -14,7 +14,13 @@ export async function localRound(
   const { input, round } = state;
   const report = await developReport(state);
   if ("kind" in report) return report;
-  const partial = await partialChoice({ input, round, report });
+  const partial = await partialChoice({
+    input,
+    round,
+    report,
+    limit: state.feedback?.limit,
+    conflicts: state.feedback?.conflicts,
+  });
   if (partial !== null) return partial;
   if (
     !report.clean ||

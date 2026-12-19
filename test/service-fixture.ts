@@ -307,16 +307,18 @@ export async function waitingGate(
     readonly commandId: string;
     readonly kind: "question" | "approval";
     readonly expiresAt?: string;
+    readonly gateId?: string;
   },
 ): Promise<Waiting> {
   const { service, commandId, kind } = opening;
+  const gateId = opening.gateId ?? "design-1";
   const runId = await startedRun(harness, { service, commandId });
   const prompt = `${kind} of ${commandId}?`;
   await service.worker.openGate({
     runId,
     commandId: `${commandId}-open`,
     expectedRevision: 2,
-    gateId: "design-1",
+    gateId,
     kind,
     prompt,
     subject: digestOf(prompt),
@@ -327,9 +329,9 @@ export async function waitingGate(
   await service.worker.registerWait({
     runId,
     commandId: `${commandId}-wait`,
-    gateId: "design-1",
+    gateId,
   });
-  return { runId, decisionId: `${runId}/design-1` };
+  return { runId, decisionId: `${runId}/${gateId}` };
 }
 
 export function decide(

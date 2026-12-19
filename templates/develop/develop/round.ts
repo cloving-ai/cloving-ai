@@ -22,7 +22,22 @@ export async function developRound(
   if ("kind" in result) return result;
   return result.merged
     ? await finishPull({ input, round, report, pull })
-    : await recover({ state, report, pull, result });
+    : recoveredFeedback(await recover({ state, report, pull, result }), pull);
+}
+
+function recoveredFeedback(
+  recovered: CycleOutcome | DevelopFeedback,
+  pull: PullRequest,
+): CycleOutcome | DevelopFeedback {
+  if ("kind" in recovered) return recovered;
+  return {
+    reason: recovered.reason,
+    output: recovered.output,
+    remaining: recovered.remaining,
+    limit: recovered.limit ?? 4,
+    conflicts: recovered.conflicts ?? 0,
+    pull,
+  };
 }
 
 export async function deliverPull(request: {

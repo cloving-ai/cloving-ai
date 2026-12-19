@@ -143,7 +143,10 @@ await test("CLV-221 a person chooses the next fix for partial work", async () =>
   assert.equal(request[1].gateId, "partial:run-1:1");
   assert.equal(request[1].kind, "question");
   assert.match(request[1].prompt, /- Add recovery\.\n- Verify restart\./);
-  assert.match(request[1].prompt, /empty answer to stop/);
+  assert.match(
+    request[1].prompt,
+    /cloving deny <decision-ref> --expected-revision <revision> --generation <generation> --subject-digest <subject-digest> to stop/,
+  );
 });
 
 await test("CLV-221 queued partial work records the merged pull request and remaining items", async () => {

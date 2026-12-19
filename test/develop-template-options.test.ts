@@ -18,12 +18,14 @@ import { withFiles } from "./quality/files-fixture.ts";
 import {
   completed,
   commit,
+  effects,
   input,
   verificationEffects,
 } from "./develop-template-flow-fixture.ts";
 import { workflowTestLoader } from "../tools/workflow-test-loader.ts";
 import { testMilliseconds } from "./test-timing.ts";
 import type { ProtectedResult } from "../src/step-bridge.ts";
+import { isBlockedReason } from "../src/workflow-contracts.ts";
 
 const template = fileURLToPath(
   new URL("../templates/develop", import.meta.url),
@@ -169,6 +171,164 @@ await test("CLV-221 the all-review configuration approves the immutable local co
       assert.ok(gate && gate[0] === "waitForDecision");
       assert.equal(gate[1].kind, "approval");
       assert.ok(gate[1].prompt.includes(commit));
+    },
+  );
+});
+
+function pullFeedbackEffects(nextCommit: string) {
+  return {
+    ...effects(),
+    "github open-pr": [
+      completed({
+        number: 7,
+        url: "https://github.com/acme/demo/pull/7",
+        commit,
+      }),
+    ],
+    "claude run-turn": [
+      completed({
+        summary: "Implemented.\nTicket status: complete",
+        commit,
+        commits: [`${commit} Implement the counter.`],
+        uncommitted: [],
+      }),
+      completed({
+        summary: "Remaining:\n- Recovery.\nTicket status: partial",
+        commit,
+        commits: [`${commit} Implement the counter.`],
+        uncommitted: [],
+      }),
+      completed({
+        summary: "Remaining:\n- Verification.\nTicket status: partial",
+        commit: nextCommit,
+        commits: [
+          `${commit} Implement the counter.`,
+          `${nextCommit} Add recovery.`,
+        ],
+        uncommitted: [],
+      }),
+    ],
+    "github wait-review": [
+      completed({
+        number: 7,
+        commit,
+        score: 4,
+        summary: "Needs work.",
+        findings: [{ path: "src/recovery.ts", line: 1, body: "Retry." }],
+      }),
+    ],
+  };
+}
+
+await test("CLV-388 a denied partial question after a pull request opened names the open pull request", async () => {
+  const selected = { ...automatic, partial: "person" };
+  const nextCommit = "b".repeat(40);
+  assert.deepEqual(configurationErrors(await developManifest(), selected), []);
+  await withFiles(
+    await configuredDevelopFiles(template, selected),
+    async (directory) => {
+      const result = await runScenario({
+        workflow: join(directory, "repo/.cloving/workflows/develop.ts"),
+        exportName: "develop",
+        input,
+        effects: pullFeedbackEffects(nextCommit),
+        decisions: [
+          { decision: "answered", answer: "Finish recovery." },
+          { decision: "denied", answer: null },
+        ],
+      });
+      assert.deepEqual(result.outcome, {
+        kind: "blocked",
+        cycleId: input.cycleId,
+        reason: `partial-work: pull request #7 is open; last commit ${nextCommit}; Fix: push that commit to pull request #7, or run again with the remaining work.`,
+        evidenceId: "partial:run-1:3",
+      });
+      assert.ok(isBlockedReason(result.outcome.reason));
+      assert.equal(
+        result.requests.filter(
+          (request) =>
+            request[0] === "effect" && request[1].method === "open-pr",
+        ).length,
+        1,
+      );
+      assert.deepEqual(
+        result.requests.flatMap((request) =>
+          request[0] === "waitForDecision" && request[1].kind === "question"
+            ? [request[1].gateId]
+            : [],
+        ),
+        ["partial:run-1:2", "partial:run-1:3"],
+      );
+      assert.equal(
+        result.requests.filter(
+          (request) =>
+            request[0] === "effect" && request[1].method === "run-turn",
+        ).length,
+        3,
+      );
+    },
+  );
+});
+
+await test("CLV-388 a partial continuation keeps the previous round limit and conflict count", async () => {
+  const result = await runScenario({
+    workflow: fileURLToPath(
+      new URL(
+        "../templates/develop/develop/partial-choice.ts",
+        import.meta.url,
+      ),
+    ),
+    exportName: "partialChoice",
+    input: {
+      input: {
+        cycleId: "run-1",
+        repository: "main-checkout",
+        ticket: "# Fix the counter\n\nGitHub issue: acme/demo#42 (open)",
+        issue: { owner: "acme", repository: "demo", number: 42 },
+      },
+      round: 3,
+      report: {
+        summary: "Remaining:\n- Recovery.\nTicket status: partial",
+        status: { kind: "partial", remaining: ["Recovery."] },
+        commit,
+        commits: [`${commit} Implement the counter.`],
+        clean: true,
+      },
+      limit: 5,
+      conflicts: 2,
+    },
+    decisions: [{ decision: "answered", answer: "Finish recovery." }],
+  });
+  assert.deepEqual(result.outcome, {
+    reason: "partial-work",
+    output: "Finish recovery.",
+    remaining: ["Recovery."],
+    limit: 5,
+    conflicts: 2,
+  });
+});
+
+await test("CLV-388 a denied partial question after a pull request opened asks for new commits when no new commit was made", async () => {
+  const selected = { ...automatic, partial: "person" };
+  const nextCommit = "b".repeat(40);
+  assert.deepEqual(configurationErrors(await developManifest(), selected), []);
+  await withFiles(
+    await configuredDevelopFiles(template, selected),
+    async (directory) => {
+      const result = await runScenario({
+        workflow: join(directory, "repo/.cloving/workflows/develop.ts"),
+        exportName: "develop",
+        input,
+        effects: pullFeedbackEffects(nextCommit),
+        decisions: [{ decision: "denied", answer: null }],
+      });
+      assert.deepEqual(result.outcome, {
+        kind: "blocked",
+        cycleId: input.cycleId,
+        reason: `partial-work: pull request #7 is open; last commit ${commit}; Fix: push new commits to pull request #7, or run again with the remaining work.`,
+        evidenceId: "partial:run-1:2",
+      });
+      assert.ok(isBlockedReason(result.outcome.reason));
     },
   );
 });
