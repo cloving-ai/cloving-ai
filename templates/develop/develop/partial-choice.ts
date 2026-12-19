@@ -14,7 +14,7 @@ function blockedPartial(request: PartialChoice): CycleOutcome {
   const opened =
     pull === undefined
       ? "no pull request was opened for this run"
-      : `pull request ${pull.url} is open`;
+      : `pull request #${String(pull.number)} is open`;
   if (report.commit === null || report.commits.length === 0)
     return {
       kind: "blocked",
@@ -25,7 +25,7 @@ function blockedPartial(request: PartialChoice): CycleOutcome {
   const fix =
     pull === undefined
       ? "open a pull request from that commit"
-      : `push that commit to the pull request ${pull.url}`;
+      : `push that commit to pull request #${String(pull.number)}`;
   return {
     kind: "blocked",
     cycleId: input.cycleId,

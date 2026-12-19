@@ -173,11 +173,11 @@ await test("CLV-388 a denied partial-work question stops the local round and kee
   );
 });
 
-await test("CLV-388 a partial turn that made no commit names no commit even when HEAD exists", async () => {
+await test("CLV-388 a first partial turn with a starting HEAD and no commits names no commit", async () => {
   const result = await runScenario({
     workflow,
     exportName: "localRound",
-    input: { ...state, round: 2 },
+    input: state,
     effects: {
       "claude run-turn": [
         completed({
@@ -195,7 +195,7 @@ await test("CLV-388 a partial turn that made no commit names no commit even when
     cycleId: "run-1",
     reason:
       "partial-work: no pull request was opened for this run; no commit was made; Fix: run again with the remaining work.",
-    evidenceId: "partial:run-1:2",
+    evidenceId: "partial:run-1:1",
   });
 });
 

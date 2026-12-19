@@ -25,6 +25,7 @@ import {
 import { workflowTestLoader } from "../tools/workflow-test-loader.ts";
 import { testMilliseconds } from "./test-timing.ts";
 import type { ProtectedResult } from "../src/step-bridge.ts";
+import { isBlockedReason } from "../src/workflow-contracts.ts";
 
 const template = fileURLToPath(
   new URL("../templates/develop", import.meta.url),
@@ -177,6 +178,13 @@ await test("CLV-221 the all-review configuration approves the immutable local co
 function pullFeedbackEffects(nextCommit: string) {
   return {
     ...effects(),
+    "github open-pr": [
+      completed({
+        number: 7,
+        url: "https://github.com/acme/demo/pull/7",
+        commit,
+      }),
+    ],
     "claude run-turn": [
       completed({
         summary: "Implemented.\nTicket status: complete",
@@ -232,9 +240,10 @@ await test("CLV-388 a denied partial question after a pull request opened names 
       assert.deepEqual(result.outcome, {
         kind: "blocked",
         cycleId: input.cycleId,
-        reason: `partial-work: pull request pull/7 is open; last commit ${nextCommit}; Fix: push that commit to the pull request pull/7, or run again with the remaining work.`,
+        reason: `partial-work: pull request #7 is open; last commit ${nextCommit}; Fix: push that commit to pull request #7, or run again with the remaining work.`,
         evidenceId: "partial:run-1:3",
       });
+      assert.ok(isBlockedReason(result.outcome.reason));
       assert.equal(
         result.requests.filter(
           (request) =>
