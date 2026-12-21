@@ -27,20 +27,16 @@ function blockedPartial(request: PartialChoice): CycleOutcome {
       reason: `partial-work: ${opened}; no commit was made; Fix: run again with the remaining work.`,
       evidenceId: `partial:${input.cycleId}:${String(round)}`,
     };
-  const fix = pushFix(pull, commit);
+  const fix =
+    pull === undefined
+      ? "open a pull request from that commit"
+      : `push ${pull.commit === commit ? "new commits" : "that commit"} to pull request #${String(pull.number)}`;
   return {
     kind: "blocked",
     cycleId: input.cycleId,
     reason: `partial-work: ${opened}; last commit ${commit}; Fix: ${fix}, or run again with the remaining work.`,
     evidenceId: `partial:${input.cycleId}:${String(round)}`,
   };
-}
-
-function pushFix(pull: PullRequest | undefined, commit: string): string {
-  if (pull === undefined) return "open a pull request from that commit";
-  if (pull.commit === commit)
-    return `push new commits to pull request #${String(pull.number)}`;
-  return `push that commit to pull request #${String(pull.number)}`;
 }
 
 export async function partialChoice(

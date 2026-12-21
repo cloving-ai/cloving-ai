@@ -1411,6 +1411,7 @@
     "test/develop-template-options-fixture.ts": "test",
     "test/develop-template-options.test.ts": "test",
     "test/develop-template-panel.test.ts": "test",
+    "test/develop-template-partial-choice.test.ts": "test",
     "test/develop-template-status.test.ts": "test",
     "test/develop-template-turn-fixture.ts": "test",
     "test/develop-template-turn.test.ts": "test",
