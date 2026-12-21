@@ -109,6 +109,26 @@ await test("CLV-287 a question and an untyped decision each say what the person 
   );
 });
 
+await test("CLV-388 a partial-work question tells the person to answer or deny it", () => {
+  const model = floorModel(
+    [floorRun("ask", { workflowId: "idea", state: "waiting_gate" })],
+    {
+      decisions: [
+        {
+          ...decisionFor("ask", { type: "question", minutes: 8 }),
+          allowed: ["answer", "deny"],
+        },
+      ],
+    },
+  );
+  assert.deepEqual(
+    [...panel(page(model)).matchAll(/<p class="need-text">([^<]*)</g)].map(
+      (match) => match[1],
+    ),
+    ["Read the question, then answer or deny it."],
+  );
+});
+
 await test("CLV-287 a decision with no open time shows no wait and comes last", () => {
   const model = floorModel([draftRun(5), mergeRun(3)], {
     decisions: [{ ...decisionFor("draft", { minutes: 5 }), openedAt: "" }],

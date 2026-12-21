@@ -272,14 +272,10 @@ function decisionFields(
   };
 }
 
-type Located =
-  | Target
-  | { readonly kind: "known"; readonly runId: string; readonly gateId: string };
-
 async function located(
   context: ServiceContext,
   request: DecisionRequest,
-): Promise<Located> {
+): Promise<Target> {
   const { commandId, text } = request;
   const limit = textLimit(context, request.command);
   if (text !== null && Buffer.byteLength(text) > limit.bytes)
@@ -288,23 +284,26 @@ async function located(
       detail: `${limit.name} has at most ${String(limit.bytes)} bytes.`,
     });
   const existing = await context.authority.queries.receipt(commandId);
-  if (existing === undefined)
-    return target(await context.authority.state(), request);
+  const state = await context.authority.state();
+  if (existing === undefined) return target(state, request);
   const { gateId } = existing.command;
   if (existing.command.kind !== "decide-gate" || gateId === undefined)
     return refusedTarget("conflicting-command", {
       commandId,
       detail: "The command ID is known with a different request.",
     });
-  return { kind: "known", runId: existing.runId, gateId };
+  const gate = state.gates[gateKey(existing.runId, gateId)];
+  if (gate === undefined)
+    return refusedTarget("authority-unavailable", {
+      commandId,
+      runId: existing.runId,
+    });
+  return { kind: "gate", gate };
 }
 
-function textOf(request: DecisionRequest, found: Located): string | null {
-  if (request.command !== "deny" || found.kind === "refused")
-    return request.text;
-  if (found.kind === "gate")
-    return partialWorkQuestion(found.gate) ? null : request.text;
-  return found.gateId.startsWith("partial:") ? null : request.text;
+function textOf(request: DecisionRequest, found: Target): string | null {
+  if (request.command !== "deny" || found.kind !== "gate") return request.text;
+  return partialWorkQuestion(found.gate) ? null : request.text;
 }
 
 export async function decision(
@@ -316,7 +315,7 @@ export async function decision(
     return invalidRequest("The decision request is not valid.");
   const found = await located(context, request);
   if (found.kind === "refused") return found.reply;
-  const { runId, gateId } = found.kind === "gate" ? found.gate : found;
+  const { runId, gateId } = found.gate;
   const { commandId } = request;
   const text = textOf(request, found);
   const receipt = await context.gateway.execute({

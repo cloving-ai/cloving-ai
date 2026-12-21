@@ -68,7 +68,7 @@ function turnPrompt(input: DevelopTurnInput): string {
     "The branch will become a public pull request. Keep local paths out of tracked files and commit messages.",
     "Report the changes and check results. Finish with Ticket status: complete or Ticket status: partial. For partial work, precede the status with Remaining: and one unfinished item per '- ' line.",
     "List as remaining only work that the task asks for. A check that the repository keeps fail-closed on purpose is not remaining work. A step that the task gives to the operator is not remaining work.",
-    "Do not list review, CI, the pull request, or the handoff as remaining work.",
+    "Cloving opens the pull request, waits for review and CI, and hands off the result after this turn. Do not list review, CI, the pull request, or the handoff as remaining work.",
   ]
     .concat(lessonsPrompt(input.lessons), ["", "Task:", task])
     .join("\n");

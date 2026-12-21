@@ -73,3 +73,35 @@ await test("CLV-388 feedback text on a partial-work deny is ignored", () =>
     assert.deepEqual(field(field(status, "run"), "feedback"), []);
     await service.close();
   }));
+
+await test("CLV-388 a deny with feedback on a partial approval keeps its text and replays", () =>
+  withHarness(async (harness) => {
+    const service = await harness.start();
+    const waiting = await waitingGate(harness, {
+      service,
+      commandId: "c-1",
+      kind: "approval",
+      gateId: "partial:run-1:1",
+    });
+    const request = {
+      command: "deny",
+      reference: waiting.decisionId,
+      subjectDigest: digestOf("approval of c-1?"),
+      text: "Stop here.",
+    };
+    const first = await decide(harness, request);
+    assert.equal(field(first, "decision"), "denied");
+    const status = await call(harness, {
+      operation: "status",
+      parameters: { runId: waiting.runId },
+    });
+    assert.deepEqual(field(field(status, "run"), "feedback"), [
+      { decisionId: waiting.decisionId, text: "Stop here." },
+    ]);
+    const replay = await decide(harness, request);
+    assert.deepEqual(
+      [field(replay, "kind"), field(replay, "replayed")],
+      ["decision-recorded", true],
+    );
+    await service.close();
+  }));

@@ -153,7 +153,7 @@ Open `http://127.0.0.1:3663/` to watch the run. The run stops at your review of 
 
 - `cloving approve ...` completes the run. Merge the branch yourself.
 - `cloving deny ... --text "FEEDBACK"` sends your feedback to the agent for another round.
-- `cloving deny ...` stops a partial-work question, with or without feedback text; any feedback text is ignored. The run ends blocked, keeps the last commit and leaves any pull request as it is.
+- `cloving deny ...` stops a partial-work question; any feedback text is ignored. The run ends blocked, keeps the last commit and leaves any pull request as it is.
 
 When you trust a step, change it to a hands-off option. Ask the setup agent again with `cloving init --factory`, or edit the copy yourself. Then run `cloving workflows test develop` and `cloving reload`. After the first local run completes, the same command adds review, a plan, and regular maintenance.
 
