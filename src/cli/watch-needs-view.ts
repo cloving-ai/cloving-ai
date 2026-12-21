@@ -37,10 +37,15 @@ export interface ContinueControls {
   readonly onDismiss: (runId: string) => void;
 }
 
-export function decisionText(type: string): string {
+export function decisionText(
+  type: string,
+  replies: readonly string[] = [],
+): string {
   const texts: Readonly<Record<string, string>> = {
     approval: "Examine the work, then approve or deny it.",
-    question: "Read the question, then answer it.",
+    question: replies.includes("deny")
+      ? "Read the question, then answer or deny it."
+      : "Read the question, then answer it.",
   };
   return texts[type] ?? "Examine the request, then give your decision.";
 }
@@ -55,7 +60,7 @@ export function decisionNeed(
     runId: run.runId,
     title: run.title ?? run.runId,
     ...(run.label == null ? {} : { label: run.label }),
-    text: decisionText(decision.type),
+    text: decisionText(decision.type, decision.replies),
     workflowId: run.workflowId,
     since: decision.openedAt,
     decision,

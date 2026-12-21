@@ -170,25 +170,19 @@ export const optionTests = [
     name: "CLV-221 the selected partial policy records work or asks for a bounded continuation",
     run: async () => {
       const scenario = scenarioEffects();
-      const partial = completed({
-        summary: "Remaining:\n- Add recovery.\nTicket status: partial",
-        commit,
-        uncommitted: [],
-      });
+      const summary = "Remaining:\n- Add recovery.\nTicket status: partial";
+      const partial = completed({ summary, commit, uncommitted: [] });
       scenario["claude run-turn"] =
         selection.partial === "queue"
           ? [partial].concat(demoTurns)
           : [partial, ...scenario["claude run-turn"]];
+      const answer = {
+        decision: "answered" as const,
+        answer: "Preserve the result and add recovery.",
+      };
       const decisions =
         selection.partial === "person"
-          ? [
-              {
-                decision: "answered" as const,
-                answer: "Preserve the result and add recovery.",
-              },
-              approved,
-              approved,
-            ]
+          ? [answer, approved, approved]
           : [approved, approved];
       using bridge = fakeStepBridge({ effects: scenario, decisions });
       assert.equal((await develop(requestInput())).kind, "handoff_requested");
@@ -214,12 +208,15 @@ export const optionTests = [
         (request) =>
           request[0] === "waitForDecision" && request[1].kind === "question",
       );
-      assert.equal(questions.length, Number(selection.partial === "person"));
+      assert.equal(questions.length, selection.partial === "person" ? 1 : 0);
       assert.ok(
         questions.every(
           (request) =>
             request[0] === "waitForDecision" &&
-            request[1].prompt.includes("- Add recovery."),
+            request[1].prompt.includes("- Add recovery.") &&
+            request[1].prompt.includes(
+              "cloving deny <decision-ref> --expected-revision <revision> --generation <generation> --subject-digest <subject-digest> to stop",
+            ),
         ),
       );
       const updates = bridge.requests.filter(

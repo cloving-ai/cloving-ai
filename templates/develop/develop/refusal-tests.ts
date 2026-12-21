@@ -163,7 +163,13 @@ refusalTests.push({
       reportOf(
         completed({ summary: "Report was truncated.", ticketStatus: status }),
       ),
-      { summary: "Report was truncated.", status, commit: null, clean: false },
+      {
+        summary: "Report was truncated.",
+        status,
+        commit: null,
+        commits: [],
+        clean: false,
+      },
     );
     assert.throws(() => reportOf({ ...completed({}), result: null }), {
       message: "invalid-development-report",

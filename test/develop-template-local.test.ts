@@ -131,16 +131,128 @@ await test("CLV-221 a partial local report requires an explicit bounded continua
     assert.deepEqual(
       result.outcome,
       round === 1 && answer !== null
-        ? { reason: "partial-work", output: answer, remaining: ["Recovery."] }
+        ? {
+            reason: "partial-work",
+            output: answer,
+            remaining: ["Recovery."],
+            limit: 4,
+            conflicts: 0,
+          }
         : {
             kind: "blocked",
             cycleId: "run-1",
-            reason: "partial-work",
+            reason:
+              "partial-work: no pull request was opened for this run; no commit was made; Fix: run again with the remaining work.",
             evidenceId: `partial:run-1:${String(round)}`,
           },
     );
     assert.equal(result.requests.length, round === 4 ? 1 : 2);
   }
+});
+
+await test("CLV-388 a partial stop refuses a malformed last commit", async () => {
+  await assert.rejects(
+    runScenario({
+      workflow,
+      exportName: "localRound",
+      input: state,
+      effects: {
+        "claude run-turn": [
+          completed({
+            summary: "Remaining:\n- Recovery.\nTicket status: partial",
+            commit: "short",
+            commits: ["short Add recovery."],
+            uncommitted: [],
+          }),
+        ],
+      },
+      decisions: [{ decision: "denied", answer: null }],
+    }),
+    /invalid-report-commit/,
+  );
+});
+
+await test("CLV-388 a denied partial-work question stops the local round and keeps the last commit", async () => {
+  const result = await runScenario({
+    workflow,
+    exportName: "localRound",
+    input: { ...state, round: 2 },
+    effects: {
+      "claude run-turn": [
+        completed({
+          summary: "Remaining:\n- Recovery.\nTicket status: partial",
+          commit,
+          commits: [`${commit} Add recovery.`],
+          uncommitted: [],
+        }),
+      ],
+    },
+    decisions: [{ decision: "denied", answer: null }],
+  });
+  assert.deepEqual(result.outcome, {
+    kind: "blocked",
+    cycleId: "run-1",
+    reason: `partial-work: no pull request was opened for this run; last commit ${commit}; Fix: open a pull request from that commit, or run again with the remaining work.`,
+    evidenceId: "partial:run-1:2",
+  });
+  assert.deepEqual(
+    result.requests.map((request) => request[0]),
+    ["effect", "waitForDecision"],
+  );
+});
+
+await test("CLV-388 a first partial turn with a starting HEAD and no commits names no commit", async () => {
+  const result = await runScenario({
+    workflow,
+    exportName: "localRound",
+    input: state,
+    effects: {
+      "claude run-turn": [
+        completed({
+          summary: "Remaining:\n- Recovery.\nTicket status: partial",
+          commit,
+          commits: [],
+          uncommitted: [],
+        }),
+      ],
+    },
+    decisions: [{ decision: "denied", answer: null }],
+  });
+  assert.deepEqual(result.outcome, {
+    kind: "blocked",
+    cycleId: "run-1",
+    reason:
+      "partial-work: no pull request was opened for this run; no commit was made; Fix: run again with the remaining work.",
+    evidenceId: "partial:run-1:1",
+  });
+});
+
+await test("CLV-388 a partial run at the third-question limit blocks with no pull request, its last commit and a fix", async () => {
+  const result = await runScenario({
+    workflow,
+    exportName: "localRound",
+    input: { ...state, round: 4 },
+    effects: {
+      "claude run-turn": [
+        completed({
+          summary: "Remaining:\n- Recovery.\nTicket status: partial",
+          commit,
+          commits: [`${commit} Add recovery.`],
+          uncommitted: [],
+        }),
+      ],
+    },
+  });
+  assert.deepEqual(result.outcome, {
+    kind: "blocked",
+    cycleId: "run-1",
+    reason: `partial-work: no pull request was opened for this run; last commit ${commit}; Fix: open a pull request from that commit, or run again with the remaining work.`,
+    evidenceId: "partial:run-1:4",
+  });
+  assert.deepEqual(
+    result.requests.map((request) => request[0]),
+    ["effect"],
+  );
 });
 
 await test("CLV-221 the input adapters require their declared input form", async () => {

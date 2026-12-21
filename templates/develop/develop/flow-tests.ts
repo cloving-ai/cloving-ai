@@ -388,6 +388,8 @@ flowTests.push({
       "List as remaining only work that the task asks for.",
       "A check that the repository keeps fail-closed on purpose is not remaining work.",
       "A step that the task gives to the operator is not remaining work.",
+      "Cloving opens the pull request, waits for review and CI, and hands off the result after this turn.",
+      "Do not list review, CI, the pull request, or the handoff as remaining work.",
     ])
       assert.ok(payloads[0]?.includes(sentence), sentence);
     assert.ok(

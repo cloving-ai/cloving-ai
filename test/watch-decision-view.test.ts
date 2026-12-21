@@ -259,6 +259,17 @@ await test("CLV-336 a question decision allows only an answer, and a reply that 
   assert.deepEqual([broken.replies, broken.expectedRevision], [[], 0]);
 });
 
+await test("CLV-388 a question that allows a deny reply offers it without a feedback text", () => {
+  const partial = {
+    ...modelDecision,
+    type: "question",
+    allowed: ["answer", "deny"],
+  };
+  const shown = decisionCommands(partial, "cloving");
+  assert.deepEqual(shown.replies, ["deny", "answer"]);
+  assert.equal(shown.deny, `cloving deny run-1/review-1 ${modelBinding}`);
+});
+
 await test("CLV-336 a question of analyze-chats is private in the model and keeps only its preview text", () => {
   const model = (workflowId: string) =>
     boardModel([boardRun("run-1", { state: "waiting_gate", workflowId })], {

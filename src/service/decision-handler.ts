@@ -1,4 +1,9 @@
-import { delivers, gateKey, type GateState } from "../authority/gates.ts";
+import {
+  delivers,
+  gateKey,
+  partialWorkQuestion,
+  type GateState,
+} from "../authority/gates.ts";
 import type { RunState } from "../authority/reducer.ts";
 import type { StoredState } from "../broker/actor/authority.ts";
 import { isDeviceActor } from "../authority/commands.ts";
@@ -29,6 +34,12 @@ const commands: Readonly<Record<string, readonly string[]>> = {
   question: ["answer"],
   approval: ["approve", "deny"],
 };
+
+function commandsFor(gate: GateState): readonly string[] {
+  return partialWorkQuestion(gate)
+    ? ["answer", "deny"]
+    : (commands[gate.kind] ?? []);
+}
 
 function decisionId(gate: GateState): string {
   return `${gate.runId}/${gate.gateId}`;
@@ -120,7 +131,7 @@ async function described(
     runId: gate.runId,
     gateId: gate.gateId,
     prompt: (await queries.document(gate.prompt ?? "")) ?? "",
-    allowed: commands[gate.kind] ?? [],
+    allowed: commandsFor(gate),
     revision: gate.revision,
     generation: gate.generation,
     subjectDigest: gate.subject,
@@ -179,9 +190,7 @@ function target(
         : "unknown-decision",
       { detail: `No pending decision matches ${reference}.` },
     );
-  const allowing = open.filter((gate) =>
-    commands[gate.kind]?.includes(command),
-  );
+  const allowing = open.filter((gate) => commandsFor(gate).includes(command));
   const [gate] = allowing;
   if (gate === undefined)
     return refusedTarget("decision-not-allowed", {
@@ -266,10 +275,7 @@ function decisionFields(
 async function located(
   context: ServiceContext,
   request: DecisionRequest,
-): Promise<
-  | Target
-  | { readonly kind: "known"; readonly runId: string; readonly gateId: string }
-> {
+): Promise<Target> {
   const { commandId, text } = request;
   const limit = textLimit(context, request.command);
   if (text !== null && Buffer.byteLength(text) > limit.bytes)
@@ -278,15 +284,26 @@ async function located(
       detail: `${limit.name} has at most ${String(limit.bytes)} bytes.`,
     });
   const existing = await context.authority.queries.receipt(commandId);
-  if (existing === undefined)
-    return target(await context.authority.state(), request);
+  const state = await context.authority.state();
+  if (existing === undefined) return target(state, request);
   const { gateId } = existing.command;
   if (existing.command.kind !== "decide-gate" || gateId === undefined)
     return refusedTarget("conflicting-command", {
       commandId,
       detail: "The command ID is known with a different request.",
     });
-  return { kind: "known", runId: existing.runId, gateId };
+  const gate = state.gates[gateKey(existing.runId, gateId)];
+  if (gate === undefined)
+    return refusedTarget("authority-unavailable", {
+      commandId,
+      runId: existing.runId,
+    });
+  return { kind: "gate", gate };
+}
+
+function textOf(request: DecisionRequest, found: Target): string | null {
+  if (request.command !== "deny" || found.kind !== "gate") return request.text;
+  return partialWorkQuestion(found.gate) ? null : request.text;
 }
 
 export async function decision(
@@ -298,8 +315,9 @@ export async function decision(
     return invalidRequest("The decision request is not valid.");
   const found = await located(context, request);
   if (found.kind === "refused") return found.reply;
-  const { runId, gateId } = found.kind === "gate" ? found.gate : found;
-  const { commandId, text } = request;
+  const { runId, gateId } = found.gate;
+  const { commandId } = request;
+  const text = textOf(request, found);
   const receipt = await context.gateway.execute({
     principal: "operator",
     command: {

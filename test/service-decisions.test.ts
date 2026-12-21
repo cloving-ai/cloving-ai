@@ -230,6 +230,7 @@ await test("CLV-008 a decision with a wrong reference, type, revision, generatio
       [{ reference: "Q9" }, "unknown-decision"],
       [{ reference: "run-absent/design-1" }, "unknown-decision"],
       [{ command: "approve", text: undefined }, "decision-not-allowed"],
+      [{ command: "deny", text: undefined }, "decision-not-allowed"],
       [{ expectedRevision: 2 }, "stale-revision"],
       [{ generation: 2 }, "stale-generation"],
       [{ subjectDigest: digestOf("other") }, "subject-mismatch"],
