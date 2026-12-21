@@ -98,8 +98,10 @@ A pull-request round passes the open pull request from the previous round's
 feedback, and the helper reads the commits made since the run started, so a
 blocked outcome names that pull request and reports `no commit was made` only
 when the run has made no commit since it started. `reviewPartial`
-opens a question with an identity scoped to the run and round. It returns
-nonempty feedback from an explicit answer, or stops when the question is denied
+opens a question with an identity scoped to the run and round and a gate ID that
+starts with `partial:`; the authority accepts `denied` on a question whose gate
+ID has that prefix. It returns nonempty feedback from an explicit answer, or
+stops when the question is denied
 with `cloving deny`. It opens no question
 after the initial turn and three fix turns. The separate `develop/queue-partial.ts`
 helper, `queuePartial`, forwards the issue,
