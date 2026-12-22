@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -47,18 +47,27 @@ await test("CLV-329 the transcript read gives the stream of the turn and the att
     );
     await writeFile(
       join(folder, "started.json"),
-      JSON.stringify({ attempt: 3, resumedAfter: "daemon-restart" }),
+      JSON.stringify({
+        attempt: 3,
+        resumedAfter: "daemon-restart",
+        startedAt: "2026-10-10T11:00:00.000Z",
+      }),
     );
     await writeFile(join(folder, "attempt-4.json"), "{");
+    const changedAt = (
+      await stat(join(folder, "turn.jsonl"))
+    ).mtime.toISOString();
     assert.deepEqual(await transcriptFiles(directory)(operationId, 0), {
       text: '{"type":"x"}\n\n{"type":"y"}\n',
       size: 27,
+      changedAt,
       attempts: [
         { attempt: 1, resumed: false },
         { attempt: 2, resumed: true },
         { attempt: 3, resumed: true },
       ],
       prompts: [],
+      startedAt: "2026-10-10T11:00:00.000Z",
     });
   }));
 
@@ -68,8 +77,10 @@ await test("CLV-329 the transcript read gives an empty stream before the turn wr
     assert.deepEqual(await transcriptFiles(directory)(operationId, 0), {
       text: "",
       size: 0,
+      changedAt: null,
       attempts: [],
       prompts: [],
+      startedAt: null,
     });
   }));
 
@@ -100,18 +111,25 @@ await test("CLV-329 the transcript read gives the stream after a byte offset and
   withJournal(async (directory, folder) => {
     await mkdir(folder, { recursive: true });
     await writeFile(join(folder, "turn.jsonl"), "één\ntwee\n");
+    const changedAt = (
+      await stat(join(folder, "turn.jsonl"))
+    ).mtime.toISOString();
     const read = transcriptFiles(directory);
     assert.deepEqual(await read(operationId, 6), {
       text: "twee\n",
       size: 11,
+      changedAt,
       attempts: [],
       prompts: [],
+      startedAt: null,
     });
     assert.deepEqual(await read(operationId, 11), {
       text: "",
       size: 11,
+      changedAt,
       attempts: [],
       prompts: [],
+      startedAt: null,
     });
   }));
 

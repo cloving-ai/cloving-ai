@@ -110,11 +110,12 @@ export function transcriptFiles(
     });
     if (names === undefined) return undefined;
     const started = await stored(folder, "started.json");
-    const records = await Promise.all(
-      names
+    const records = await Promise.all([
+      ...names
         .filter((name) => attemptName.test(name))
         .map((name) => stored(folder, name)),
-    );
+      Promise.resolve(started),
+    ]);
     const stream = names.includes("turn.jsonl")
       ? await streamFrom(join(folder, "turn.jsonl"), from)
       : { text: "", size: 0, changedAt: null };

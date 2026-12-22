@@ -21,6 +21,7 @@ import type {
   WatchRun,
   WatchTurn,
 } from "./watch-render.ts";
+import { visible } from "./terminal-text.ts";
 import { boardsOf, currentStepOf, roundOf, stagesFor } from "./watch-board.ts";
 import { completedOf, shownName } from "./watch-floor.ts";
 import { todayStart } from "./watch-today.ts";
@@ -327,7 +328,7 @@ function runOf(inputs: WatchInputs, value: unknown): WatchRun {
     round: roundOf(list(record(value)["events"])),
     state: text(status["state"]),
     code: text(record(status["reason"])["code"]),
-    detail: text(record(status["reason"])["detail"]),
+    detail: visible(text(record(status["reason"])["detail"])),
     decisions: inputs.decisions
       .filter((decision) => record(decision)["runId"] === runId)
       .map((decision) =>

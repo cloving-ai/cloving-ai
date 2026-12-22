@@ -123,6 +123,40 @@ await test("CLV-329 a turn without a journal folder has an empty transcript whil
     assert.equal(field(ended, "code"), "transcript-not-kept");
   }));
 
+await test("CLV-380 status reports the worker's unanswered tool call as its wait", () =>
+  withHarness(async (harness) => {
+    const scene = await openTurn(harness);
+    const toolCall = JSON.stringify({
+      type: "assistant",
+      message: {
+        content: [
+          {
+            type: "tool_use",
+            id: "call-1",
+            name: "Bash",
+            input: { command: "npm ci --ignore-scripts" },
+          },
+        ],
+      },
+    });
+    await journal(scene, `${toolCall}\n`);
+    const reply = await call(scene.harness, {
+      operation: "status",
+      parameters: { runId: scene.runId },
+    });
+    const wait = field(field(reply, "run"), "waitingOn");
+    assert.equal(field(wait, "code"), "dependency-install");
+    assert.equal(
+      field(wait, "what"),
+      "a dependency install (npm ci --ignore-scripts)",
+    );
+    assert.match(
+      String(field(wait, "lastEvent")),
+      /Bash: npm ci --ignore-scripts/,
+    );
+    assert.equal(typeof field(wait, "lastEventAt"), "string");
+  }));
+
 await test("CLV-329 the transcript operation refuses an unknown turn, invalid parameters and a service without a journal read", () =>
   withHarness(async (harness) => {
     const scene = await openTurn(harness);

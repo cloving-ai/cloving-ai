@@ -1,6 +1,5 @@
 import { operationPhase } from "../operation-identity.ts";
 import type { TranscriptEntry } from "../turn-transcript.ts";
-import { isFinal } from "./operations.ts";
 import {
   assessed,
   type Assessment,
@@ -125,15 +124,19 @@ const argumentLimit = 120;
 
 export function inFlightTool(
   entries: readonly TranscriptEntry[],
+  attempt: number | null = entries.at(-1)?.attempt ?? null,
 ): InFlightTool | null {
+  const current = entries.filter(
+    (entry) => attempt === null || entry.attempt === attempt,
+  );
   const answered = new Set(
-    entries.flatMap((entry) =>
+    current.flatMap((entry) =>
       entry.kind === "tool-result" && entry.callId !== null
         ? [entry.callId]
         : [],
     ),
   );
-  const call = entries.findLast(
+  const call = current.findLast(
     (entry) =>
       entry.kind === "tool-call" &&
       entry.removed !== true &&
@@ -167,10 +170,13 @@ export function waitingOn(input: StatusInput): WaitingOn | null {
 }
 
 export function waitingSentence(wait: WaitingOn): string {
-  const lead =
-    wait.workerActive === true
-      ? `The worker is active with ${wait.what}.`
-      : `Waiting on ${wait.what}.`;
+  let lead = `Waiting on ${wait.what}.`;
+  if (wait.workerActive === true) {
+    lead =
+      wait.code === "worker-turn"
+        ? "The worker turn is in progress."
+        : `The worker is active with ${wait.what}.`;
+  }
   const event =
     wait.lastEvent === null
       ? ""
@@ -213,9 +219,9 @@ function commandWait(input: StatusInput): WaitingOn | null {
 }
 
 function effectWait(input: StatusInput): WaitingOn | null {
-  const effect = input.effects.findLast(
-    (item) => item.status === "waiting" || namedEffect(item),
-  );
+  const effect =
+    input.effects.findLast((item) => item.status === "waiting") ??
+    input.effects.findLast(namedEffect);
   if (effect === undefined) return null;
   const phase = operationPhase(effect.operationId) ?? "";
   const lease = leaseEffect(effect, phase);
@@ -245,7 +251,7 @@ function effectLastEvent(effect: EffectSummary, phase: string): string {
 }
 
 function namedEffect(effect: EffectSummary): boolean {
-  if (isFinal(effect)) return false;
+  if (effect.status !== "running") return false;
   const phase = operationPhase(effect.operationId);
   return phase !== null && Object.hasOwn(effectNames, phase);
 }

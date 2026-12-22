@@ -352,10 +352,11 @@ function entry(fields: {
   readonly kind: "tool-call" | "tool-result";
   readonly callId: string;
   readonly summary: string;
+  readonly attempt?: number;
 }): TranscriptEntry {
   return {
     position: 1,
-    attempt: 1,
+    attempt: fields.attempt ?? 1,
     kind: fields.kind,
     text: fields.kind === "tool-result" ? "ok" : "",
     tool: "Bash",

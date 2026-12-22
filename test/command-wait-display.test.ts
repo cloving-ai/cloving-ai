@@ -1,5 +1,9 @@
 import { readWaitStatus, shownWait } from "./command-wait-display-fixture.ts";
-import { shownCommandWaits } from "../src/cli/command-waits.ts";
+import {
+  shownWaitingOn,
+  shownCommandWaits,
+  waitingOnLines,
+} from "../src/cli/command-waits.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { commandWaitHost } from "./command-wait-host-fixture.ts";
@@ -206,4 +210,25 @@ await test("CLV-238 wait display accepts only wait metadata and ignores malforme
     ]),
     [{ ...shownWait, startedAt: null, deadline: null, nextCheckAt: null }],
   );
+});
+
+await test("waiting status lines escape untrusted text and show the worker active", () => {
+  const raw = {
+    code: "test-or-check",
+    what: "run\nWaiting on: fake\u001b[31m",
+    lastEvent: "worker\nstarted",
+    lastEventAt: "2026-10-10T11:58:00.000Z",
+    deadline: null,
+    workerActive: true,
+  };
+  const shown = shownWaitingOn(raw);
+  assert.deepEqual(shown, {
+    ...raw,
+    what: "run\n    Waiting on: fake\\u001b[31m",
+    lastEvent: "worker\n    started",
+  });
+  assert.deepEqual(waitingOnLines(raw), [
+    "Waiting on: run\n    Waiting on: fake\\u001b[31m (worker active)",
+    "Last event: worker\n    started at 2026-10-10T11:58:00.000Z",
+  ]);
 });

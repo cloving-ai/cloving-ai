@@ -1,5 +1,6 @@
 import {
   shownCommandWaits,
+  shownReasonDetail,
   commandWaitText,
   waitingOnLines,
 } from "./command-waits.ts";
@@ -255,7 +256,7 @@ export function runStatus(
     ...outcomeLines(part(run, "outcome")),
     ...ciLines(run),
     `Condition: ${show(part(run, "condition"))}`,
-    `Reason: ${show(part(reason, "code"))}: ${show(part(reason, "detail"))}`,
+    `Reason: ${show(part(reason, "code"))}: ${shownReasonDetail(reason)}`,
     ...waitingOnLines(part(run, "waitingOn")),
     ...signingLines(run, client),
     `Input: ${inputText(part(run, "input"))}`,

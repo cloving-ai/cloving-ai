@@ -1,8 +1,7 @@
 import { element, type Shown } from "./watch-element.ts";
 import type { CommandWaitView } from "../authority/command-wait-view.ts";
 import { record } from "../protocol.ts";
-import { part } from "./run-command-render.ts";
-import { show } from "./terminal-text.ts";
+import { visible } from "./terminal-text.ts";
 
 function waitTime(value: unknown): string | null {
   return typeof value === "string" ? value : null;
@@ -47,16 +46,21 @@ export interface ShownWait {
   readonly workerActive: boolean;
 }
 
+function waitingTime(value: unknown): string | null {
+  const text = waitTime(value);
+  return text === null ? null : visible(text);
+}
+
 export function shownWaitingOn(value: unknown): ShownWait | undefined {
   const fields = record(value);
   if (typeof fields?.["what"] !== "string") return undefined;
   const code = fields["code"];
   return {
     code: typeof code === "string" ? code : "in-progress",
-    what: fields["what"],
-    lastEvent: waitTime(fields["lastEvent"]),
-    lastEventAt: waitTime(fields["lastEventAt"]),
-    deadline: waitTime(fields["deadline"]),
+    what: visible(fields["what"]),
+    lastEvent: waitingTime(fields["lastEvent"]),
+    lastEventAt: waitingTime(fields["lastEventAt"]),
+    deadline: waitingTime(fields["deadline"]),
     workerActive: fields["workerActive"] === true,
   };
 }
@@ -103,20 +107,21 @@ export function activeCommandWait(waits: readonly CommandWaitView[]): boolean {
   return waits.some((wait) => wait.state === "waiting");
 }
 
+export function shownReasonDetail(reason: unknown): string {
+  const detail = record(reason)?.["detail"];
+  return visible(typeof detail === "string" ? detail : "");
+}
+
 export function waitingOnLines(value: unknown): readonly string[] {
-  const wait = record(value);
+  const wait = shownWaitingOn(value);
   if (wait === undefined) return [];
-  const event = part(wait, "lastEvent");
-  const eventAt = part(wait, "lastEventAt");
-  const deadline = part(wait, "deadline");
-  const active = part(wait, "workerActive") === true ? " (worker active)" : "";
   return [
-    `Waiting on: ${show(part(wait, "what"))}${active}`,
-    ...(event === undefined
+    `Waiting on: ${waitingOnHeadline(wait)}`,
+    ...(wait.lastEvent === null
       ? []
       : [
-          `Last event: ${show(event)}${eventAt === undefined ? "" : ` at ${show(eventAt)}`}`,
+          `Last event: ${wait.lastEvent}${wait.lastEventAt === null ? "" : ` at ${wait.lastEventAt}`}`,
         ]),
-    ...(deadline === undefined ? [] : [`Wait deadline: ${show(deadline)}`]),
+    ...(wait.deadline === null ? [] : [`Wait deadline: ${wait.deadline}`]),
   ];
 }

@@ -80,7 +80,7 @@ export async function turnActivity(
 ): Promise<Omit<WorkerActivity, "active"> | undefined> {
   const parsed = await parsedTurn(reads, turn);
   if (parsed === undefined) return undefined;
-  const call = inFlightTool(parsed.entries);
+  const call = inFlightTool(parsed.entries, parsed.attempt);
   return {
     tool: call?.tool ?? null,
     argument: call?.argument ?? null,
