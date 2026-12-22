@@ -116,7 +116,7 @@ async function compile(settings: ProjectSettings) {
         "workflows",
         "artifacts",
       ],
-      { cwd: project, env: process.env, stdio: "ignore", timeout: 30000 },
+      { cwd: project, env: process.env, stdio: "ignore", timeout: 120000 },
     );
     child.once("error", reject);
     child.once("close", (code) => {
