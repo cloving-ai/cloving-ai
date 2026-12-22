@@ -74,16 +74,26 @@ export async function attemptPrompt(
   return prompts.findLast((prompt) => prompt.attempt === attempt)?.prompt;
 }
 
+function startedAtOf(value: unknown): string | null {
+  if (typeof value !== "object" || value === null) return null;
+  const startedAt: unknown = Reflect.get(value, "startedAt");
+  return typeof startedAt === "string" ? startedAt : null;
+}
+
 async function streamFrom(
   file: string,
   from: number,
-): Promise<Pick<TranscriptFiles, "text" | "size">> {
+): Promise<Pick<TranscriptFiles, "text" | "size" | "changedAt">> {
   const handle = await open(file, "r");
   try {
-    const { size } = await handle.stat();
+    const { size, mtime } = await handle.stat();
     const buffer = Buffer.alloc(Math.max(0, size - from));
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, from);
-    return { text: buffer.subarray(0, bytesRead).toString("utf8"), size };
+    return {
+      text: buffer.subarray(0, bytesRead).toString("utf8"),
+      size,
+      changedAt: mtime.toISOString(),
+    };
   } finally {
     await handle.close();
   }
@@ -99,18 +109,20 @@ export function transcriptFiles(
       throw error;
     });
     if (names === undefined) return undefined;
+    const started = await stored(folder, "started.json");
     const records = await Promise.all(
-      [...names.filter((name) => attemptName.test(name)), "started.json"].map(
-        (name) => stored(folder, name),
-      ),
+      names
+        .filter((name) => attemptName.test(name))
+        .map((name) => stored(folder, name)),
     );
     const stream = names.includes("turn.jsonl")
       ? await streamFrom(join(folder, "turn.jsonl"), from)
-      : { text: "", size: 0 };
+      : { text: "", size: 0, changedAt: null };
     return {
       ...stream,
       attempts: merged(records.flatMap(attemptOf)),
       prompts: await promptsOf(folder),
+      startedAt: startedAtOf(started),
     };
   };
 }

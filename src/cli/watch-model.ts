@@ -1,7 +1,7 @@
 import { notesOf } from "./watch-notes-view.ts";
 import { shownLoopMarks, type ShownSchedules } from "./schedule-render.ts";
 import { loopRows } from "./watch-loops.ts";
-import { shownCommandWaits } from "./command-waits.ts";
+import { shownCommandWaits, shownWaitingOn } from "./command-waits.ts";
 import { runDecision } from "./watch-decision.ts";
 import type { WorkflowStages } from "../workflow-declaration.ts";
 import {
@@ -285,6 +285,11 @@ function revisionOf(status: Readonly<Record<string, unknown>>) {
     : {};
 }
 
+function waitingOf(value: unknown) {
+  const waiting = shownWaitingOn(value);
+  return waiting === undefined ? {} : { waitingOn: waiting };
+}
+
 function runOf(inputs: WatchInputs, value: unknown): WatchRun {
   const status = record(record(value)["status"]);
   const runId = text(status["runId"]);
@@ -306,6 +311,7 @@ function runOf(inputs: WatchInputs, value: unknown): WatchRun {
     ...runLinksOf(status),
     ...notesOf(status["notes"]),
     commandWaits: shownCommandWaits(status["commandWaits"]),
+    ...waitingOf(status["waitingOn"]),
     ticketId,
     ...(issue === null ? {} : { issueIdentity: issue }),
     title: stamp(status["title"]),

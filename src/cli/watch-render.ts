@@ -12,6 +12,7 @@ import type { WorkflowRefusal } from "../workflow-refusals.ts";
 import type { Fields } from "../protocol.ts";
 import type { DailyNumbers } from "../report-days.ts";
 import type { WaitingTurn } from "../turn-launch.ts";
+import type { ShownWait } from "./command-waits.ts";
 
 export interface WatchItem {
   readonly kind: string;
@@ -200,6 +201,7 @@ export interface WatchRun {
   readonly scheduled?: { readonly slot: number };
   readonly manualFromLoop?: true;
   readonly commandWaits?: readonly CommandWaitView[];
+  readonly waitingOn?: ShownWait;
   readonly awaitedRunId?: string | null;
   readonly commandEffects?: readonly CommandEffect[];
   readonly ciReruns?: readonly CiRerunNotice[];

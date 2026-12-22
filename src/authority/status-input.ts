@@ -28,8 +28,17 @@ export interface BudgetSummary {
   readonly spent: number;
 }
 
+export interface WorkerActivity {
+  readonly tool: string | null;
+  readonly argument: string | null;
+  readonly startedAt: string | null;
+  readonly changedAt: string | null;
+  readonly active: boolean;
+}
+
 export interface StatusInput {
   readonly commandWaits: readonly CommandWaitView[];
+  readonly workerActivity?: WorkerActivity | null | undefined;
   readonly run: RunState;
   readonly details: RunDetails | undefined;
   readonly gates: readonly GateState[];

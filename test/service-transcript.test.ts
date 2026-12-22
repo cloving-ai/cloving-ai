@@ -154,6 +154,7 @@ await test("CLV-329 the transcript operation reads only the bytes after the comp
   withHarness(async (harness) => {
     const offsets: number[] = [];
     const scene = await openTurn(harness, offsets);
+    offsets.length = 0;
     const head = `${said("One.")}\n`;
     const operationId = await journal(scene, `${head}{"type":"assis`);
     assert.deepEqual(texts(await transcript(scene, { operationId })), ["One."]);

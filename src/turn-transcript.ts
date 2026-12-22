@@ -43,6 +43,8 @@ export interface TranscriptFiles {
   readonly size: number;
   readonly attempts: readonly TranscriptAttempt[];
   readonly prompts: readonly TranscriptPrompt[];
+  readonly startedAt?: string | null;
+  readonly changedAt?: string | null;
 }
 
 export interface ParsedTranscript {
@@ -51,6 +53,8 @@ export interface ParsedTranscript {
   readonly bytes: number;
   readonly attempt: number;
   readonly entries: readonly TranscriptEntry[];
+  readonly startedAt: string | null;
+  readonly changedAt: string | null;
 }
 
 interface TranscriptPartial extends PartialText {
@@ -68,7 +72,7 @@ interface Appending {
 
 export interface TranscriptSource extends Pick<
   TranscriptFiles,
-  "text" | "attempts" | "prompts"
+  "text" | "attempts" | "prompts" | "startedAt" | "changedAt"
 > {
   readonly open: boolean;
   readonly privateTexts: readonly string[];
@@ -86,6 +90,8 @@ export const emptyTranscript: ParsedTranscript = {
   bytes: 0,
   attempt: 1,
   entries: [],
+  startedAt: null,
+  changedAt: null,
 };
 
 const encoder = new TextEncoder();
@@ -214,17 +220,34 @@ export function transcriptAppended(
         : lineDrafts(line),
     );
   }
-  const bytes = parsed.bytes + encoder.encode(consumedText(source)).length;
-  return parsedState(state, bytes);
+  return parsedState(state, {
+    bytes: parsed.bytes + encoder.encode(consumedText(source)).length,
+    ...activityOf(source),
+  });
 }
 
-function parsedState(state: Appending, bytes: number): ParsedTranscript {
+function activityOf(
+  source: TranscriptSource,
+): Pick<ParsedTranscript, "startedAt" | "changedAt"> {
+  return {
+    startedAt: source.startedAt ?? null,
+    changedAt: source.changedAt ?? null,
+  };
+}
+
+function parsedState(
+  state: Appending,
+  measured: { readonly bytes: number } & Pick<
+    ParsedTranscript,
+    "startedAt" | "changedAt"
+  >,
+): ParsedTranscript {
   const partials = [...state.partials].map(([key, partial]) => ({
     ...partial,
     key,
   }));
   return {
-    bytes,
+    ...measured,
     attempt: state.attempt,
     entries: state.entries,
     ...(state.replacements.size === 0
