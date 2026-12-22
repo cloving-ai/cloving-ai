@@ -69,6 +69,11 @@ export interface FetchRequestInput {
   readonly maxAttempts: number;
 }
 
+export interface FetchOutcome {
+  readonly response: Response;
+  readonly text: string;
+}
+
 export function configurationError(
   reason: string,
   detail: string,
@@ -89,7 +94,7 @@ export function validTracker(tracker: string | undefined): tracker is string {
 }
 
 export function validAgent(agent: string | undefined): agent is string {
-  return agent !== undefined && agent.trim() !== "" && !/[\r\n]/.test(agent);
+  return agent !== undefined && /^\S(?:\S| \S)*$/.test(agent);
 }
 
 export function normalizeBaseUrl(url: string | undefined): string {
@@ -103,6 +108,14 @@ export function normalizeBaseUrl(url: string | undefined): string {
     throw configurationError(
       "invalid_url",
       "UseBeads url must use http or https.",
+    );
+  if (
+    parsed.protocol === "http:" &&
+    !/^(?:localhost|127\.0\.0\.1|\[::1\])$/.test(parsed.hostname)
+  )
+    throw configurationError(
+      "insecure_url",
+      "UseBeads url must use https unless it targets localhost.",
     );
   return parsed.href.replace(/\/+$/, "");
 }
@@ -290,31 +303,30 @@ export function responseError(input: {
 
 export async function fetchResponse(
   input: FetchRequestInput,
-): Promise<Response> {
+): Promise<FetchOutcome> {
   let attempt = 0;
   for (;;) {
     attempt += 1;
     const signal = AbortSignal.timeout(input.timeoutMs);
-    let response: Response;
     try {
-      response = await fetch(input.url, {
+      const response = await fetch(input.url, {
         method: input.method,
         headers: input.headers,
         signal,
         ...(input.body === undefined ? {} : { body: input.body }),
       });
+      if (response.status === 429 && attempt < input.maxAttempts) {
+        const waitMs = retryAfterMs(response);
+        await response.text();
+        await delay(jitteredDelay(waitMs));
+        continue;
+      }
+      return { response, text: await response.text() };
     } catch {
       const timedOut = signal.aborted;
       if (timedOut && attempt < input.maxAttempts) continue;
       if (timedOut) throw timeoutError(input.timeoutMs);
       throw networkError();
     }
-    if (response.status === 429 && attempt < input.maxAttempts) {
-      const waitMs = retryAfterMs(response);
-      await response.text();
-      await delay(jitteredDelay(waitMs));
-      continue;
-    }
-    return response;
   }
 }

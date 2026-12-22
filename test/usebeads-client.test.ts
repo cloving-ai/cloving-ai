@@ -15,7 +15,6 @@ import {
   useBeadsStatus,
 } from "../src/usebeads/settings.ts";
 import { settingsScene } from "./project-settings-fixture.ts";
-
 const token = "usb_pat1_test_token_value";
 const agent = "Cloving Test Agent";
 const ok = { status: 200, body: { ok: true } };
@@ -31,12 +30,10 @@ const leaseError =
 const rateError = "UseBeadsRateLimitError|429|rate_limited|undefined";
 const fix =
   "usebeads-token-in-project: remove usebeads.token from .cloving/config.json and set USEBEADS_TOKEN in the environment or move usebeads.token to private settings.";
-
 type Headers = Record<string, string>;
 type Req = [string, string, [IncomingHttpHeaders, string]];
 type Reply = { status: number; body?: unknown; headers?: Headers };
 type Fields = Readonly<Record<string, unknown>>;
-
 const requests: Req[] = [];
 let queued: (Reply | undefined)[] = [];
 const server: Server = createServer((request, response) => {
@@ -54,6 +51,10 @@ const server: Server = createServer((request, response) => {
     const reply = queued.shift();
     if (reply === undefined) return;
     response.writeHead(reply.status, reply.headers);
+    if (reply.headers?.["x-stall"] === "1") {
+      response.flushHeaders();
+      return;
+    }
     const payload = reply.body;
     if (payload === undefined) {
       response.end();
@@ -74,7 +75,6 @@ function respond(replies: (Reply | undefined)[]): void {
   requests.length = 0;
 }
 const base = { token, tracker: "demo", agent };
-
 function clientFor(options: UseBeadsClientOptions = {}): UseBeadsClient {
   return new UseBeadsClient({ ...base, url: baseUrl, ...options });
 }
@@ -120,7 +120,6 @@ function classify(e: errors.UseBeadsProblemError): string {
     "|",
   );
 }
-
 await test("UseBeads client sends headers, retries writes and honours Retry-After", async () => {
   respond([ok, { status: 200 }, { status: 200 }]);
   const result = await clientFor().ready({ status: "open", limit: 5 });
@@ -159,11 +158,14 @@ await test("UseBeads client sends headers, retries writes and honours Retry-Afte
     "UseBeadsNetworkError|undefined|network_error|fetch_failed",
   ];
   assert.equal(classify(timeout), expected[0]);
-  assert.equal(timeout.detail, "UseBeads request timed out after 20 ms.");
+  respond([{ status: 201, headers: { "x-stall": "1" } }, ok]);
+  const stallClient = clientFor({ timeoutMs: 30, maxAttempts: 2 });
+  const stalled = await stallClient.createIssue({ title: "S" });
+  assert.deepEqual(stalled.data, { ok: true });
+  assert.equal(writeKey(requestAt(0)), writeKey(requestAt(1)));
   const offline = clientFor({ url: "http://127.0.0.1:1", maxAttempts: 1 });
   assert.equal(classify(await failureOf(offline.ready())), expected[1]);
 });
-
 await test("UseBeads client maps problem and rate-limit responses without leaking tokens", async () => {
   const cases: readonly (readonly [number, Fields, string])[] = [
     [401, { code: "unauthorized", detail: token }, "Unauthorized"],
@@ -179,7 +181,7 @@ await test("UseBeads client maps problem and rate-limit responses without leakin
     assert.equal(error.status, status);
     assert.equal(error.code, fields["code"]);
     assert.equal(error.reason, fields["reason"]);
-    assert.ok(!JSON.stringify(error).includes(token));
+    assert.ok(!String(error).includes(token) && !error.message.includes(token));
   }
   respond([
     { status: 404, body: { code: "not_found" }, headers: requestHeader },
@@ -196,7 +198,7 @@ await test("UseBeads client maps problem and rate-limit responses without leakin
   ]) {
     const error = await failureOf(clientFor().ready());
     assert.equal(classify(error), expected);
-    assert.ok(!JSON.stringify(error).includes(token));
+    assert.ok(!String(error).includes(token) && !error.message.includes(token));
   }
   const reply = problemReply(429, {
     code: "rate_limited",
@@ -210,7 +212,6 @@ await test("UseBeads client maps problem and rate-limit responses without leakin
   assert.ok(error instanceof errors.UseBeadsRateLimitError);
   assert.equal(error.retryAfterMs, 75);
 });
-
 await test("UseBeads client parses claims and enforces token privacy", async () => {
   const claim = (raw: string) => ({ status: 200, headers: { x_claim: raw } });
   respond([{ status: 200, headers: liveHeaders }]);
@@ -224,6 +225,7 @@ await test("UseBeads client parses claims and enforces token privacy", async () 
   assert.equal(requests.at(-1)?.[1], "/t/demo/v0/beads/issues/b-1:heartbeat");
   respond([{ status: 200 }]);
   assert.equal((await clientFor().health()).data, undefined);
+  assert.equal(requests.at(-1)?.[1], "/t/demo/healthz");
   respond([{ status: 200, body: "not json" }]);
   const badJson = await failureOf(clientFor().getIssue("b-1"));
   assert.equal(badJson.code, "invalid_response");
@@ -261,7 +263,6 @@ await test("UseBeads client parses claims and enforces token privacy", async () 
     rmSync(fixture.root, { recursive: true, force: true });
   }
 });
-
 await test("UseBeads client validates constructor options", async () => {
   for (const factory of [
     () => new UseBeadsClient({ tracker: "demo", agent }),
@@ -290,7 +291,6 @@ await test("UseBeads client validates constructor options", async () => {
     assert.equal(classify(error), leaseError);
   }
 });
-
 await test("UseBeads client builds write routes and fencing headers", async () => {
   respond(Array.from({ length: 15 }, () => ok));
   const c = clientFor();

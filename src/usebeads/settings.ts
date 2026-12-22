@@ -4,6 +4,7 @@ import { projectSettings } from "../cli/project-settings.ts";
 import type { SettingValue } from "../project-settings.ts";
 import { record } from "../protocol.ts";
 import { redactedToken, redactToken } from "./errors.ts";
+import { validTracker } from "./http.ts";
 
 export interface UseBeadsSettingsInput {
   readonly environment: Readonly<NodeJS.ProcessEnv>;
@@ -53,9 +54,11 @@ function discoveredTracker(repository: string): string | undefined {
     throw new Error("invalid-usebeads-json: .beads/usebeads.json");
   }
   const fields = record(value);
-  const tracker = fields === undefined ? undefined : fields["tracker"];
+  if (fields === undefined)
+    throw new Error("invalid-usebeads-json: .beads/usebeads.json");
+  const tracker = fields["tracker"];
   if (tracker === undefined) return undefined;
-  if (typeof tracker !== "string" || tracker.trim() === "")
+  if (typeof tracker !== "string" || !validTracker(tracker))
     throw new Error("invalid-usebeads-tracker: .beads/usebeads.json");
   return tracker;
 }

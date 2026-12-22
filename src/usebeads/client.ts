@@ -326,7 +326,7 @@ export class UseBeadsClient {
     const headers = this.requestHeaders(input, idempotencyKey);
     const body =
       input.body === undefined ? undefined : JSON.stringify(input.body);
-    const response = await fetchResponse({
+    const { response, text } = await fetchResponse({
       url,
       method: input.method,
       headers,
@@ -334,7 +334,6 @@ export class UseBeadsClient {
       timeoutMs: this.timeoutMs,
       maxAttempts: this.maxAttempts,
     });
-    const text = await response.text();
     if (!response.ok)
       throw responseError({ response, text, token: this.token });
     return successResult({ response, text });

@@ -498,11 +498,11 @@
         },
         "workerActor": {
           "type": "string",
-          "pattern": "\\S"
+          "pattern": "^\\S(?:\\S| \\S)*$"
         },
         "readyLabel": {
           "type": "string",
-          "pattern": "\\S"
+          "pattern": "^\\S+$"
         }
       },
       "additionalProperties": false
