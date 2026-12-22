@@ -11,7 +11,13 @@ import type {
   Resolver,
   WorkflowRegistration,
 } from "../service/registry.ts";
-import { ticketCommandText, ticketText } from "./ticket-source.ts";
+import {
+  mergedSkipTickets,
+  ticketCommandText,
+  ticketLimits,
+  ticketText,
+} from "./ticket-source.ts";
+import { useBeadsTicketChoice } from "./usebeads-ticket-source.ts";
 import { declaredInput } from "./declared-input.ts";
 import { declaredManifest } from "../execution-pin.ts";
 import { record } from "../protocol.ts";
@@ -59,18 +65,38 @@ export interface TicketRegistration extends Omit<
   readonly capabilities?: readonly string[];
 }
 
+type UseBeadsChoice = ReturnType<typeof useBeadsTicketChoice>;
+
+function resolved(ticketId: string, ticket: string): Resolution {
+  return { kind: "resolved", input: { ticketId, ticket } };
+}
+
 async function ticket(
   source: TicketSource,
-  request: ResolutionRequest,
+  call: {
+    readonly request: ResolutionRequest;
+    readonly useBeads: UseBeadsChoice;
+  },
 ): Promise<Resolution> {
+  const { request, useBeads } = call;
   const { command } = source;
   const ticketId = String(request.submission["ticket"]);
-  if (ticketId === "next") return nextTicket(source, request);
+  if (ticketId === "next") return nextTicket(source, call);
   if (!ticketIdentifier.test(ticketId))
     return rejected(
       "invalid-ticket-id",
       "A ticket ID has letters, digits and the characters . _ : - only.",
     );
+  if (useBeads.kind === "failed")
+    return rejected("ticket-not-available", useBeads.detail);
+  const native =
+    useBeads.kind === "configured"
+      ? await useBeads.source.read({ ticketId, signal: request.signal })
+      : undefined;
+  if (native !== undefined)
+    return native.kind === "failed"
+      ? rejected("ticket-not-available", native.detail)
+      : resolved(ticketId, native.text);
   if (command === undefined)
     return rejected(
       "ticket-source-not-configured",
@@ -79,19 +105,35 @@ async function ticket(
   const read = await ticketText(command, { ticketId, signal: request.signal });
   if (read.kind === "failed")
     return rejected("ticket-not-available", read.detail);
-  return {
-    kind: "resolved",
-    input: {
-      ticketId,
-      ticket: read.text,
-    },
-  };
+  return resolved(ticketId, read.text);
 }
 
 async function nextTicket(
   source: TicketSource,
-  request: ResolutionRequest,
+  call: {
+    readonly request: ResolutionRequest;
+    readonly useBeads: UseBeadsChoice;
+  },
 ): Promise<Resolution> {
+  const { request, useBeads } = call;
+  const skipTickets = mergedSkipTickets(
+    request.activeTickets,
+    source.skipTickets,
+  );
+  if (useBeads.kind === "failed")
+    return rejected("ticket-not-available", useBeads.detail);
+  if (useBeads.kind === "configured") {
+    const selected = await useBeads.source.next({
+      signal: request.signal,
+      skipTickets,
+    });
+    return selected.kind === "failed"
+      ? rejected(selected.code ?? "ticket-not-available", selected.detail)
+      : ticket(source, {
+          request: { ...request, submission: { ticket: selected.text } },
+          useBeads,
+        });
+  }
   if (source.nextCommand === undefined)
     return rejected(
       "next-source-not-configured",
@@ -99,14 +141,7 @@ async function nextTicket(
     );
   const selected = await ticketCommandText(source.nextCommand, {
     signal: request.signal,
-    skipTickets: [
-      ...new Set([
-        ...(request.activeTickets ?? []).flatMap((input) =>
-          typeof input["ticketId"] === "string" ? [input["ticketId"]] : [],
-        ),
-        ...(source.skipTickets ?? []),
-      ]),
-    ].sort(),
+    skipTickets,
   });
   if (selected.kind === "failed")
     return rejected("next-ticket-not-available", selected.detail);
@@ -120,7 +155,10 @@ async function nextTicket(
       "invalid-ticket-id",
       "The next-ticket command must print one valid ticket ID other than next.",
     );
-  return ticket(source, { ...request, submission: { ticket: selected.text } });
+  return ticket(source, {
+    request: { ...request, submission: { ticket: selected.text } },
+    useBeads,
+  });
 }
 
 function ticketResolver(source: TicketSource): Resolver {
@@ -148,11 +186,18 @@ async function issueTicket(
   request: ResolutionRequest,
 ): Promise<Resolution> {
   const { source, waits } = context;
+  const useBeads = useBeadsTicketChoice({
+    repository: source.repository,
+    limits: ticketLimits,
+  });
   const skipTickets =
-    request.submission["ticket"] === "next"
+    request.submission["ticket"] === "next" && useBeads.kind === "unconfigured"
       ? await waits.refresh(request.signal)
       : [];
-  const resolution = await ticket({ ...source, skipTickets }, request);
+  const resolution = await ticket(
+    { ...source, skipTickets },
+    { request, useBeads },
+  );
   if (resolution.kind === "rejected") return resolution;
   const input = record(resolution.input) ?? {};
   const identity = issueIdentity(input["ticket"]);
@@ -169,11 +214,14 @@ async function issueTicket(
       "ticket-active",
       "An active run already works on this ticket.",
     );
-  const dependencies = await waits.check({
-    ticketId: String(input["ticketId"]),
-    ticket: String(input["ticket"]),
-    signal: request.signal,
-  });
+  const dependencies =
+    useBeads.kind === "configured"
+      ? []
+      : await waits.check({
+          ticketId: String(input["ticketId"]),
+          ticket: String(input["ticket"]),
+          signal: request.signal,
+        });
   if (dependencies.length > 0)
     return rejected(
       "ticket-dependency-open",

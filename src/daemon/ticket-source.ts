@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { readyList, type ReadyList } from "../queue-state.ts";
+import { useBeadsTicketChoice } from "./usebeads-ticket-source.ts";
 
 export const ticketLimits = {
   textBytes: 48_000,
@@ -96,10 +97,23 @@ export function ticketCommandText(
   });
 }
 
-export function readyTickets(
-  command: readonly string[],
+export async function readyTickets(
+  command: readonly string[] | undefined,
   signal: AbortSignal,
 ): Promise<ReadyList> {
+  const choice = useBeadsTicketChoice({
+    repository: process.cwd(),
+    environment: process.env,
+    limits: ticketLimits,
+  });
+  if (choice.kind === "configured") return choice.source.ready(signal);
+  if (choice.kind === "failed")
+    return { kind: "failed", detail: choice.detail };
+  if (command === undefined)
+    return {
+      kind: "failed",
+      detail: "The ready-ticket command is not configured.",
+    };
   return commandOutput(command, {
     name: "ready-ticket command",
     signal: AbortSignal.any([
@@ -120,11 +134,34 @@ export async function readyRefreshes(
     readonly listed: (ready: ReadyList) => void;
   },
 ): Promise<void> {
-  if (command === undefined) return;
+  const choice =
+    command === undefined
+      ? useBeadsTicketChoice({
+          repository: process.cwd(),
+          limits: ticketLimits,
+        })
+      : undefined;
+  if (choice?.kind === "unconfigured") return;
+  if (choice?.kind === "failed") {
+    run.listed({ kind: "failed", detail: choice.detail });
+    return;
+  }
   while (!run.signal.aborted) {
     run.listed(await readyTickets(command, run.signal));
     await delay(run.intervalMilliseconds, undefined, {
       signal: run.signal,
     }).catch(() => undefined);
   }
+}
+
+export function mergedSkipTickets(
+  activeTickets: readonly Readonly<Record<string, unknown>>[] | undefined,
+  skipped: readonly string[] | undefined,
+): readonly string[] {
+  const ids = new Set(skipped ?? []);
+  for (const entry of activeTickets ?? []) {
+    const id = entry["ticketId"];
+    if (typeof id === "string") ids.add(id);
+  }
+  return [...ids].sort();
 }
