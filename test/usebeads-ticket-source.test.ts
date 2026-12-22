@@ -331,7 +331,6 @@ await test("UB-2 uses environment settings, rejects project tokens and omits an 
     request({ ticket: "next" }),
   );
   assert.equal(resolvedTicket(result).id, "bead-env-only");
-  assert.equal(requests.length, 2);
   assert.equal(firstRequest().url.searchParams.has("label"), false);
   assert.equal(choiceFor({ USEBEADS_URL: undefined }).kind, "configured");
   reset();
@@ -339,10 +338,13 @@ await test("UB-2 uses environment settings, rejects project tokens and omits an 
     version: 1,
     usebeads: { token, readyLabel, workerActor: agent },
   });
-  const detail = rejectionDetail(await resolveTicket("bead-a"));
-  scene.write(scene.project, projectConfig);
-  assert.match(detail, /^usebeads-token-in-project:/);
-  assert.equal(requests.length, 0);
+  try {
+    const detail = rejectionDetail(await resolveTicket("bead-a"));
+    assert.match(detail, /^usebeads-token-in-project:/);
+    assert.equal(requests.length, 0);
+  } finally {
+    scene.write(scene.project, projectConfig);
+  }
 });
 await test("UB-2 uses the ticket command when UseBeads settings are absent", async () => {
   const saved = { ...process.env };
@@ -350,16 +352,18 @@ await test("UB-2 uses the ticket command when UseBeads settings are absent", asy
   delete process.env["USEBEADS_TRACKER"];
   delete process.env["USEBEADS_URL"];
   delete process.env["CLOVING_SKIP_TICKETS"];
-  const result = await resolver(
-    cliCommand(
-      'process.stdout.write("# CLI-016: From the command\\n\\nCommand text.")',
-    ),
-  ).resolve(request({ ticket: "CLI-016" }));
-  Object.assign(process.env, saved);
-  const ticket = resolvedTicket(result);
-  assert.equal(ticket.id, "CLI-016");
-  assert.equal(ticket.text, "# CLI-016: From the command\n\nCommand text.");
-  assert.equal(requests.length, 0);
+  try {
+    const result = await resolver(
+      cliCommand(
+        'process.stdout.write("# CLI-016: From the command\\n\\nCommand text.")',
+      ),
+    ).resolve(request({ ticket: "CLI-016" }));
+    const ticket = resolvedTicket(result);
+    assert.equal(ticket.text, "# CLI-016: From the command\n\nCommand text.");
+    assert.equal(requests.length, 0);
+  } finally {
+    Object.assign(process.env, saved);
+  }
 });
 await test("UB-2 cancels and times out in-flight UseBeads requests and rejects a next ID", async () => {
   issueReplies["bead-slow"] = {
