@@ -6,6 +6,7 @@ import {
 import type { TurnProfiles } from "./turn-profile.ts";
 import type { TokenPrices } from "./token-prices.ts";
 import { queueFileLayers, queuesDigest } from "./queue-settings.ts";
+import { record } from "./protocol.ts";
 import { encodedSettingValue, type SettingValue } from "./setting-value.ts";
 import { harnessDefaults, nativeHarness } from "./harness-defaults.ts";
 
@@ -106,6 +107,16 @@ export function configurationRoot(
     : `${environment["HOME"] ?? home}/.config`;
 }
 
+function rejectProjectUseBeadsToken(value: unknown): void {
+  const document = record(value);
+  const usebeads =
+    document === undefined ? undefined : record(document["usebeads"]);
+  if (usebeads !== undefined && Object.hasOwn(usebeads, "token"))
+    throw new Error(
+      "usebeads-token-in-project: remove usebeads.token from .cloving/config.json and set USEBEADS_TOKEN in the environment or move usebeads.token to private settings.",
+    );
+}
+
 export function parseConfiguration(
   contents: string | undefined,
   scope: "project" | "private",
@@ -117,11 +128,14 @@ export function parseConfiguration(
   } catch {
     throw new Error(`invalid-config-json: ${scope}`);
   }
+  if (scope === "project") rejectProjectUseBeadsToken(value);
   return configuration(value, scope);
 }
 
 export function configurationValues(
-  values: Partial<Configuration>,
+  values: Partial<Configuration> & {
+    readonly usebeads?: Readonly<Record<string, SettingValue>>;
+  },
 ): Readonly<Record<string, SettingValue>> {
   const entries: [string, SettingValue][] = [];
   const groups: Readonly<
@@ -130,6 +144,7 @@ export function configurationValues(
     checks: values.checks,
     merge: values.merge,
     tickets: values.tickets,
+    usebeads: values.usebeads,
     queue: values.queue,
     limits: values.limits,
     effects: values.effects,

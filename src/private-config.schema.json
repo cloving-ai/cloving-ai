@@ -481,6 +481,32 @@
       },
       "additionalProperties": false
     },
+    "usebeads": {
+      "type": "object",
+      "properties": {
+        "token": {
+          "type": "string",
+          "pattern": "^\\S+$"
+        },
+        "tracker": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https?://\\S+$"
+        },
+        "workerActor": {
+          "type": "string",
+          "pattern": "^\\S(?:\\S| \\S)*$"
+        },
+        "readyLabel": {
+          "type": "string",
+          "pattern": "^\\S+$"
+        }
+      },
+      "additionalProperties": false
+    },
     "turns": {
       "type": "object",
       "properties": {
