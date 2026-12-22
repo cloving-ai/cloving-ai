@@ -161,12 +161,14 @@ function argumentLine(entry: TranscriptEntry): string {
 export function waitingOn(input: StatusInput): WaitingOn | null {
   if (input.run.status === "waiting_gate") return gateWait(input);
   if (input.run.status !== "running") return null;
-  return (
+  const wait =
     commandWait(input) ??
     effectWait(input) ??
     noticeWait(input) ??
-    workerWait(input)
-  );
+    workerWait(input);
+  if (wait === null || !input.silent || input.workerActivity?.active !== true)
+    return wait;
+  return { ...wait, workerActive: true };
 }
 
 export function waitingSentence(wait: WaitingOn): string {
@@ -295,8 +297,6 @@ function noticeWait(input: StatusInput): WaitingOn | null {
 function workerWait(input: StatusInput): WaitingOn | null {
   const activity = input.workerActivity;
   if (activity === undefined || activity === null) return null;
-  const active =
-    input.silent && activity.active ? { workerActive: true as const } : {};
   const { tool } = activity;
   if (tool !== null && activity.argument !== null)
     return {
@@ -308,7 +308,6 @@ function workerWait(input: StatusInput): WaitingOn | null {
       lastEvent: `worker tool call ${tool}: ${activity.argument}`,
       lastEventAt: activity.changedAt,
       deadline: null,
-      ...active,
     };
   return {
     code: "worker-turn",
@@ -316,7 +315,6 @@ function workerWait(input: StatusInput): WaitingOn | null {
     lastEvent: "worker turn started",
     lastEventAt: activity.startedAt,
     deadline: null,
-    ...active,
   };
 }
 
