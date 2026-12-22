@@ -19,6 +19,7 @@ const readyLabel = "cloving-ready";
 const invalidBead = "The UseBeads bead response is not valid.";
 const badReady = "The UseBeads ready response is not valid.";
 const cancelled = "The UseBeads request was cancelled.";
+const failed = { kind: "failed", detail: cancelled };
 const projectConfig = {
   version: 1,
   usebeads: { readyLabel, workerActor: agent },
@@ -86,8 +87,7 @@ process.env["USEBEADS_TOKEN"] = token;
 process.env["USEBEADS_TRACKER"] = tracker;
 process.env["USEBEADS_URL"] = baseUrl;
 const open = new AbortController().signal;
-const quietCommand = [process.execPath, "-e", "process.exit(0)"];
-function cliCommand(script: string): string[] {
+function cliCommand(script = "process.exit(0)"): string[] {
   return [process.execPath, "-e", script];
 }
 function request(
@@ -150,7 +150,7 @@ function resolver(command?: readonly string[]) {
   return resolverAt(scene.repository, command);
 }
 function listReady(signal: AbortSignal = open) {
-  return readyTickets(quietCommand, { signal, repository: scene.repository });
+  return readyTickets(cliCommand(), { signal, repository: scene.repository });
 }
 function resolveTicket(ticket: string, signal: AbortSignal = open) {
   return resolver().resolve({ ...request({ ticket }), signal });
@@ -181,6 +181,7 @@ await test("UB-2 reads a configured UseBeads bead without running the ticket com
       request({ ticket: "bead-a" }),
     ),
   );
+  assert.equal(ticket.id, "bead-a");
   assert.equal(
     ticket.text,
     "# Fix the board\n\nUseBeads bead: demo/bead-a\n\nThe description of the bead.\n\n## Acceptance criteria\n\nThe checks pass.",
@@ -208,6 +209,7 @@ await test("UB-2 next selects the first eligible UseBeads bead and skips blocked
         request({ ticket: "next" }, [{ ticketId: "bead-active" }]),
       ),
     );
+    assert.equal(ticket.id, "bead-first");
     assert.equal(
       ticket.text,
       "# The first bead\n\nUseBeads bead: demo/bead-first",
@@ -270,15 +272,10 @@ await test("UB-2 maps UseBeads read and ready failures to ticket-not-available a
   for (const ticket of ["bead-secret", "next"]) {
     const detail = rejectionDetail(await resolveTicket(ticket));
     assert.equal(detail.includes(token), false);
-    assert.equal(
-      rejectionDetail(await resolveTicket(ticket, aborted)),
-      cancelled,
-    );
+    const abortedDetail = rejectionDetail(await resolveTicket(ticket, aborted));
+    assert.equal(abortedDetail, cancelled);
   }
-  assert.deepEqual(await listReady(aborted), {
-    kind: "failed",
-    detail: cancelled,
-  });
+  assert.deepEqual(await listReady(aborted), failed);
   assert.equal(requests.length, 2);
 });
 await test("UB-2 rejects invalid bead and ready responses and flattens a multiline title", async () => {
@@ -331,6 +328,7 @@ await test("UB-2 uses environment settings, rejects project tokens and omits an 
     request({ ticket: "next" }),
   );
   assert.equal(resolvedTicket(result).id, "bead-env-only");
+  assert.equal(requests.length, 2);
   assert.equal(firstRequest().url.searchParams.has("label"), false);
   assert.equal(choiceFor({ USEBEADS_URL: undefined }).kind, "configured");
   reset();
@@ -359,6 +357,7 @@ await test("UB-2 uses the ticket command when UseBeads settings are absent", asy
       ),
     ).resolve(request({ ticket: "CLI-016" }));
     const ticket = resolvedTicket(result);
+    assert.equal(ticket.id, "CLI-016");
     assert.equal(ticket.text, "# CLI-016: From the command\n\nCommand text.");
     assert.equal(requests.length, 0);
   } finally {
@@ -382,7 +381,7 @@ await test("UB-2 cancels and times out in-flight UseBeads requests and rejects a
   const listing = new AbortController();
   const ready = listReady(listing.signal);
   listing.abort();
-  assert.deepEqual(await ready, { kind: "failed", detail: cancelled });
+  assert.deepEqual(await ready, failed);
   const choice = choiceFor({}, { ...ticketLimits, readyMilliseconds: 25 });
   assert.ok(choice.kind === "configured");
   assert.deepEqual(await choice.source.ready(open), {
