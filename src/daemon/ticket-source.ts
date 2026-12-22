@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { readyList, type ReadyList } from "../queue-state.ts";
+import { useBeadsTicketChoice } from "./usebeads-ticket-source.ts";
 
 export const ticketLimits = {
   textBytes: 48_000,
@@ -96,10 +97,28 @@ export function ticketCommandText(
   });
 }
 
-export function readyTickets(
-  command: readonly string[],
-  signal: AbortSignal,
+export async function readyTickets(
+  command: readonly string[] | undefined,
+  run:
+    | AbortSignal
+    | { readonly signal: AbortSignal; readonly repository?: string },
 ): Promise<ReadyList> {
+  const signal = "signal" in run ? run.signal : run;
+  const repository =
+    ("repository" in run ? run.repository : undefined) ?? process.cwd();
+  const choice = useBeadsTicketChoice({
+    repository,
+    environment: process.env,
+    limits: ticketLimits,
+  });
+  if (choice.kind === "configured") return choice.source.ready(signal);
+  if (choice.kind === "failed")
+    return { kind: "failed", detail: choice.detail };
+  if (command === undefined)
+    return {
+      kind: "failed",
+      detail: "The ready-ticket command is not configured.",
+    };
   return commandOutput(command, {
     name: "ready-ticket command",
     signal: AbortSignal.any([
@@ -118,13 +137,38 @@ export async function readyRefreshes(
     readonly signal: AbortSignal;
     readonly intervalMilliseconds: number;
     readonly listed: (ready: ReadyList) => void;
+    readonly repository?: string;
   },
 ): Promise<void> {
-  if (command === undefined) return;
+  const repository = run.repository ?? process.cwd();
+  const choice =
+    command === undefined
+      ? useBeadsTicketChoice({
+          repository,
+          limits: ticketLimits,
+        })
+      : undefined;
+  if (choice?.kind === "unconfigured") return;
+  if (choice?.kind === "failed") {
+    run.listed({ kind: "failed", detail: choice.detail });
+    return;
+  }
   while (!run.signal.aborted) {
-    run.listed(await readyTickets(command, run.signal));
+    run.listed(await readyTickets(command, { signal: run.signal, repository }));
     await delay(run.intervalMilliseconds, undefined, {
       signal: run.signal,
     }).catch(() => undefined);
   }
+}
+
+export function mergedSkipTickets(
+  activeTickets: readonly Readonly<Record<string, unknown>>[] | undefined,
+  skipped: readonly string[] | undefined,
+): readonly string[] {
+  const ids = new Set(skipped ?? []);
+  for (const entry of activeTickets ?? []) {
+    const id = entry["ticketId"];
+    if (typeof id === "string") ids.add(id);
+  }
+  return [...ids].sort();
 }
