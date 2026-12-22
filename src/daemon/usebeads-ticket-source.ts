@@ -176,6 +176,14 @@ function readyItems(
   return tickets;
 }
 
+function markerSafe(
+  value: string | undefined | null,
+): string | undefined | null {
+  return typeof value === "string"
+    ? value.replace(/^GitHub issue:/gm, "GitHub issue\\:")
+    : value;
+}
+
 function beadText(
   data: unknown,
   context: {
@@ -186,8 +194,8 @@ function beadText(
 ): UseBeadsTicketResult {
   const fields = record(data);
   const title = heading(fields?.["title"]);
-  const description = optionalText(fields?.["description"]);
-  const criteria = optionalText(fields?.["acceptance_criteria"]);
+  const description = markerSafe(optionalText(fields?.["description"]));
+  const criteria = markerSafe(optionalText(fields?.["acceptance_criteria"]));
   if (title === undefined || description === null || criteria === null)
     return { kind: "failed", detail: invalidBead };
   const sections = [

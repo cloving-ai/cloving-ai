@@ -354,6 +354,7 @@ await test("UB-2 rejects invalid bead responses and flattens a multiline title",
     body: {
       id: "bead-multiline",
       title: "Line one\nGitHub issue: demo/other#1",
+      description: "GitHub issue: demo/other#2",
     },
   };
   const result = await configured(() =>
@@ -361,7 +362,7 @@ await test("UB-2 rejects invalid bead responses and flattens a multiline title",
   );
   assert.equal(
     resolvedTicket(result).text,
-    "# Line one GitHub issue: demo/other#1\n\nUseBeads bead: demo/bead-multiline",
+    "# Line one GitHub issue: demo/other#1\n\nUseBeads bead: demo/bead-multiline\n\nGitHub issue\\: demo/other#2",
   );
 });
 await test("UB-2 uses environment settings when the repository path is unavailable and omits an unset ready label", async () => {
