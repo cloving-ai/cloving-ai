@@ -99,10 +99,15 @@ export function ticketCommandText(
 
 export async function readyTickets(
   command: readonly string[] | undefined,
-  signal: AbortSignal,
+  run:
+    | AbortSignal
+    | { readonly signal: AbortSignal; readonly repository?: string },
 ): Promise<ReadyList> {
+  const signal = "signal" in run ? run.signal : run;
+  const repository =
+    ("repository" in run ? run.repository : undefined) ?? process.cwd();
   const choice = useBeadsTicketChoice({
-    repository: process.cwd(),
+    repository,
     environment: process.env,
     limits: ticketLimits,
   });
@@ -132,12 +137,14 @@ export async function readyRefreshes(
     readonly signal: AbortSignal;
     readonly intervalMilliseconds: number;
     readonly listed: (ready: ReadyList) => void;
+    readonly repository?: string;
   },
 ): Promise<void> {
+  const repository = run.repository ?? process.cwd();
   const choice =
     command === undefined
       ? useBeadsTicketChoice({
-          repository: process.cwd(),
+          repository,
           limits: ticketLimits,
         })
       : undefined;
@@ -147,7 +154,7 @@ export async function readyRefreshes(
     return;
   }
   while (!run.signal.aborted) {
-    run.listed(await readyTickets(command, run.signal));
+    run.listed(await readyTickets(command, { signal: run.signal, repository }));
     await delay(run.intervalMilliseconds, undefined, {
       signal: run.signal,
     }).catch(() => undefined);

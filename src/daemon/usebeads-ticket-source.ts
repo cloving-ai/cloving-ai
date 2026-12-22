@@ -117,8 +117,8 @@ function optionalText(value: unknown): string | undefined | null {
 
 function heading(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
-  const trimmed = value.trim();
-  return trimmed === "" ? undefined : trimmed;
+  const flattened = value.replace(/\s+/g, " ").trim();
+  return flattened === "" ? undefined : flattened;
 }
 
 function optionalSection(
@@ -319,16 +319,42 @@ function sourceFor(context: UseBeadsSourceContext): UseBeadsTicketSource {
   };
 }
 
+function environmentSettings(
+  environment: Readonly<NodeJS.ProcessEnv>,
+): ReturnType<typeof resolveUseBeadsSettings> {
+  const value = (name: string): string | undefined => {
+    const entry = environment[name];
+    return entry === undefined || entry === "" ? undefined : entry;
+  };
+  return {
+    token: value("USEBEADS_TOKEN") ?? value("USEBEADS_API_KEY"),
+    tracker: value("USEBEADS_TRACKER"),
+    url: value("USEBEADS_URL"),
+    workerActor: undefined,
+    readyLabel: undefined,
+  };
+}
+
+function missingPath(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
 export function useBeadsTicketChoice(
   input: UseBeadsTicketChoiceInput,
 ): UseBeadsTicketChoice {
   const environment = input.environment ?? process.env;
   let token: string | undefined;
   try {
-    const settings = resolveUseBeadsSettings({
-      environment,
-      repository: input.repository,
-    });
+    let settings: ReturnType<typeof resolveUseBeadsSettings>;
+    try {
+      settings = resolveUseBeadsSettings({
+        environment,
+        repository: input.repository,
+      });
+    } catch (error) {
+      if (!missingPath(error)) throw error;
+      settings = environmentSettings(environment);
+    }
     token = settings.token;
     if (settings.token === undefined || settings.tracker === undefined)
       return { kind: "unconfigured" };
