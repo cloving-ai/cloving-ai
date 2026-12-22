@@ -230,7 +230,7 @@ function observed(input: StatusInput): Assessment {
   if (notice !== undefined) return notice;
   const work = observedWorkOf(observation);
   if (work !== undefined) return work;
-  return workingAssessment(input, workingDetail(input, observation));
+  return workingAssessment(input, waitDetail(waitingOn(input)));
 }
 
 function observedWorkOf(
@@ -245,16 +245,6 @@ function waitDetail(wait: WaitingOn | null): string | undefined {
   return wait === null
     ? undefined
     : (details.get(wait.code) ?? waitingDetail(wait));
-}
-function workingDetail(
-  input: StatusInput,
-  observation: Observation | null,
-): string | undefined {
-  const detail = waitDetail(waitingOn(input));
-  if (detail !== undefined) return detail;
-  return observation === null || !details.has(observation.reason)
-    ? undefined
-    : `Last confirmed observation: ${observation.reason} at ${observation.recordedAt}.`;
 }
 function waiting(input: StatusInput): Assessment {
   if (input.details?.observation?.reason === "pinned-workflow-unavailable")

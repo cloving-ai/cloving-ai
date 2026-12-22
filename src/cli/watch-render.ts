@@ -13,7 +13,6 @@ import type { Fields } from "../protocol.ts";
 import type { DailyNumbers } from "../report-days.ts";
 import type { WaitingTurn } from "../turn-launch.ts";
 import type { ShownWait } from "./command-waits.ts";
-
 export interface WatchItem {
   readonly kind: string;
   readonly text: string;
@@ -202,6 +201,8 @@ export interface WatchRun {
   readonly manualFromLoop?: true;
   readonly commandWaits?: readonly CommandWaitView[];
   readonly waitingOn?: ShownWait;
+  readonly nextAction?: string | null;
+  readonly nextActionAt?: string | null;
   readonly awaitedRunId?: string | null;
   readonly commandEffects?: readonly CommandEffect[];
   readonly ciReruns?: readonly CiRerunNotice[];

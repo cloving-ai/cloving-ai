@@ -235,6 +235,8 @@ await test("a waiting run shows its wait and last event in the banner and run de
       deadline: null,
       workerActive: true,
     },
+    nextAction: "wait",
+    nextActionAt: "2026-10-13T21:36:00.000Z",
   });
   const banner = rendered(
     component(BannerDetail, { run, now: shownClock("21:35:00") }),
@@ -254,4 +256,5 @@ await test("a waiting run shows its wait and last event in the banner and run de
     details,
     /Last event.*worker started Bash: npm test at 2026-10-13T21:30:19\.000Z/,
   );
+  assert.match(details, /Next action.*wait at 2026-10-13T21:36:00\.000Z/);
 });

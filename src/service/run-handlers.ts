@@ -112,10 +112,10 @@ async function workerActivity(
     open: true,
   });
   if (activity === undefined) return undefined;
+  const latest = activity.changedAt ?? activity.startedAt;
   return {
     ...activity,
-    active:
-      activity.changedAt !== null && !silent(context, [activity.changedAt]),
+    active: latest !== null && !silent(context, [latest]),
   };
 }
 
@@ -274,7 +274,10 @@ function summary(view: ShownRun): Fields {
     latestAt: view.latestAt,
     pendingDecisions: view.pendingDecisions,
     commandWaits: view.commandWaits,
+    nextAction: view.nextAction,
+    nextActionAt: view.nextActionAt,
     ...(view.login === undefined ? {} : { login: view.login }),
+    ...(view.waitingOn === undefined ? {} : { waitingOn: view.waitingOn }),
   };
 }
 
@@ -295,10 +298,7 @@ function full(view: ShownRun & WorkerTotals): Fields {
     budget: view.budget,
     chain: view.chain,
     effects: view.effects,
-    nextAction: view.nextAction,
-    nextActionAt: view.nextActionAt,
     humanInputCanHelp: view.humanInputCanHelp,
-    ...(view.waitingOn === undefined ? {} : { waitingOn: view.waitingOn }),
     feedback: view.feedback,
   };
 }

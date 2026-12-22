@@ -154,6 +154,10 @@ export function RunDetails(props: {
   const rows: readonly (readonly [string, string])[] = [
     ["Reason", `${run.code}: ${run.detail}`],
     ...waitingRows(run.waitingOn),
+    [
+      "Next action",
+      `${run.nextAction ?? ""}${run.nextActionAt == null ? "" : ` at ${run.nextActionAt}`}`,
+    ],
     ["Run", run.runId],
     ["Turn target", run.turns[0]?.target ?? ""],
     ["Workflow", run.workflowId],

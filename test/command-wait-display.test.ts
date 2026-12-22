@@ -7,6 +7,9 @@ import {
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { commandWaitHost } from "./command-wait-host-fixture.ts";
+import { runView } from "../src/authority/status.ts";
+import type { WorkerActivity } from "../src/authority/status-input.ts";
+import { effect, input } from "./authority-status-fixture.ts";
 import {
   field,
   items,
@@ -210,6 +213,62 @@ await test("CLV-238 wait display accepts only wait metadata and ignores malforme
     ]),
     [{ ...shownWait, startedAt: null, deadline: null, nextCheckAt: null }],
   );
+});
+
+function activity(argument: string | null): WorkerActivity {
+  return {
+    tool: argument === null ? null : "Bash",
+    argument,
+    startedAt: "2026-10-10T11:55:00.000Z",
+    changedAt: "2026-10-10T11:59:00.000Z",
+    active: false,
+  };
+}
+
+await test("a blocked merge effect is not reported as an in-flight merge wait", () => {
+  const merge =
+    '["cloving-operation",0,"run-1","merge","merge",null,"12:abc123"]';
+  const view = runView(
+    input({
+      status: "running",
+      effects: [
+        effect({
+          operationId: merge,
+          status: "blocked",
+          reason: "outcome-unknown",
+        }),
+      ],
+    }),
+  );
+  assert.notEqual(view.waitingOn?.code, "merge-wait");
+});
+
+await test("a silent run without worker activity keeps the static no-recent-observation detail", () => {
+  const view = runView(
+    input({
+      status: "running",
+      silent: true,
+      observed: { reason: "in-progress" },
+    }),
+  );
+  assert.equal(view.reason.code, "no-recent-observation");
+  assert.equal(
+    view.reason.detail,
+    "No observation arrived in the liveness period. Silence alone is not a failure.",
+  );
+});
+
+await test("a silent worker turn with no tool call reads naturally", () => {
+  const view = runView({
+    ...input({
+      status: "running",
+      silent: true,
+      observed: { reason: "in-progress" },
+    }),
+    workerActivity: { ...activity(null), active: true },
+  });
+  assert.equal(view.waitingOn?.code, "worker-turn");
+  assert.match(view.reason.detail, /^The worker turn is in progress\./u);
 });
 
 await test("waiting status lines escape untrusted text and show the worker active", () => {

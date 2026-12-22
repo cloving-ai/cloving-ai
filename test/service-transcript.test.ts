@@ -155,6 +155,15 @@ await test("CLV-380 status reports the worker's unanswered tool call as its wait
       /Bash: npm ci --ignore-scripts/,
     );
     assert.equal(typeof field(wait, "lastEventAt"), "string");
+    const listed = await call(scene.harness, {
+      operation: "status",
+      parameters: {},
+    });
+    const row = items(field(listed, "runs")).find(
+      (item) => field(item, "runId") === scene.runId,
+    );
+    assert.equal(field(field(row, "waitingOn"), "code"), "dependency-install");
+    assert.equal(field(row, "nextAction"), null);
   }));
 
 await test("CLV-329 the transcript operation refuses an unknown turn, invalid parameters and a service without a journal read", () =>

@@ -3,6 +3,8 @@ import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { rendered as cliRendered } from "../src/cli/render.ts";
+import { inFlightTool } from "../src/authority/status-effects.ts";
+import type { TranscriptEntry } from "../src/turn-transcript.ts";
 import { component } from "../src/cli/watch-element.ts";
 import { turnOf } from "../src/cli/watch-model.ts";
 import { workingDetail } from "../src/cli/watch-run-head-view.ts";
@@ -39,6 +41,46 @@ const shownWait = {
   waitMilliseconds: 195_000,
   waitEndsAt,
 };
+
+function entry(fields: {
+  readonly kind: "tool-call" | "tool-result";
+  readonly callId: string;
+  readonly summary: string;
+  readonly attempt?: number;
+}): TranscriptEntry {
+  return {
+    position: 1,
+    attempt: fields.attempt ?? 1,
+    kind: fields.kind,
+    text: fields.kind === "tool-result" ? "ok" : "",
+    tool: "Bash",
+    callId: fields.callId,
+    summary: fields.summary,
+    error: false,
+    omittedBytes: 0,
+  };
+}
+
+await test("inFlightTool ignores an unanswered tool call from an earlier attempt", () => {
+  const old = entry({
+    kind: "tool-call",
+    callId: "a",
+    summary: "Bash: npm ci",
+    attempt: 1,
+  });
+  const next = entry({
+    kind: "tool-call",
+    callId: "b",
+    summary: "Bash: npm test",
+    attempt: 2,
+  });
+  assert.deepEqual(inFlightTool([old, next]), {
+    tool: "Bash",
+    argument: "npm test",
+  });
+  assert.equal(inFlightTool([old], 2), null);
+  assert.equal(inFlightTool([old, next], 3), null);
+});
 
 await test("CLV-348 the journal read gives each turn in its retry wait, also after the old service stopped for a restart", () =>
   withSweep(async (scene) => {

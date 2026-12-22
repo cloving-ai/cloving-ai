@@ -329,6 +329,8 @@ function runOf(inputs: WatchInputs, value: unknown): WatchRun {
     state: text(status["state"]),
     code: text(record(status["reason"])["code"]),
     detail: visible(text(record(status["reason"])["detail"])),
+    nextAction: stamp(status["nextAction"]),
+    nextActionAt: stamp(status["nextActionAt"]),
     decisions: inputs.decisions
       .filter((decision) => record(decision)["runId"] === runId)
       .map((decision) =>
