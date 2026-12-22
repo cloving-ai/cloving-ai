@@ -106,19 +106,16 @@ async function failureOf(
   return error;
 }
 function thrown(run: () => unknown): Error {
-  let caught: unknown;
   try {
     run();
   } catch (error) {
-    caught = error;
+    assert.ok(error instanceof Error);
+    return error;
   }
-  assert.ok(caught instanceof Error);
-  return caught;
+  assert.fail("expected throw");
 }
 function classify(e: errors.UseBeadsProblemError): string {
-  return [e.constructor.name, String(e.status), e.code, String(e.reason)].join(
-    "|",
-  );
+  return `${e.constructor.name}|${String(e.status)}|${e.code}|${String(e.reason)}`;
 }
 await test("UseBeads client sends headers, retries writes and honours Retry-After", async () => {
   respond([ok, { status: 200 }, { status: 200 }]);
@@ -341,16 +338,13 @@ await test("UseBeads client builds write routes and fencing headers", async () =
   assert.equal(requestAt(13)[1], "/t/demo/v0/beads/dependencies:add");
   assert.equal(requestAt(14)[1], "/t/demo/v0/beads/dependencies:remove");
 });
-
 await test("UseBeads settings resolve precedence and discovery", () => {
-  const fixture = settingsScene();
-  const repo = fixture.repository;
+  const { repository: repo, ...fixture } = settingsScene();
   try {
     const read = (env: Readonly<NodeJS.ProcessEnv> = fixture.environment) =>
       resolveUseBeadsSettings({ environment: env, repository: repo });
-    const show = (env?: Readonly<NodeJS.ProcessEnv>): string =>
-      JSON.stringify(read(env));
-    const write = (path: string, usebeads: Record<string, string>): void => {
+    const show = (env?: NodeJS.ProcessEnv) => JSON.stringify(read(env));
+    const write = (path: string, usebeads: Record<string, string>) => {
       fixture.write(path, { version: 1, usebeads });
     };
     const beads = join(repo, ".beads/usebeads.json");
@@ -366,31 +360,38 @@ await test("UseBeads settings resolve precedence and discovery", () => {
       workerActor: "V",
       readyLabel: "R",
     });
-    assert.equal(
-      show(),
-      '{"token":"usb_pat1_p","tracker":"v","url":"https://v","workerActor":"V","readyLabel":"R"}',
-    );
+    const stored =
+      '{"token":"usb_pat1_p","tracker":"v","url":"https://v","workerActor":"V","readyLabel":"R"}';
+    assert.equal(show(), stored);
     const env: NodeJS.ProcessEnv = { ...fixture.environment };
     env["USEBEADS_API_KEY"] = "usb_pat1_a";
     env["USEBEADS_TRACKER"] = "e";
     env["USEBEADS_URL"] = "http://e";
-    assert.equal(
-      show(env),
-      '{"token":"usb_pat1_a","tracker":"e","url":"http://e","workerActor":"V","readyLabel":"R"}',
-    );
+    const fromKey =
+      '{"token":"usb_pat1_a","tracker":"e","url":"http://e","workerActor":"V","readyLabel":"R"}';
+    assert.equal(show(env), fromKey);
     env["USEBEADS_TOKEN"] = "usb_pat1_t";
     env["USEBEADS_TRACKER"] = "";
     env["USEBEADS_URL"] = "";
-    assert.equal(
-      show(env),
-      '{"token":"usb_pat1_t","tracker":"v","url":"https://v","workerActor":"V","readyLabel":"R"}',
-    );
+    const fromToken =
+      '{"token":"usb_pat1_t","tracker":"v","url":"https://v","workerActor":"V","readyLabel":"R"}';
+    assert.equal(show(env), fromToken);
     for (const path of [fixture.project, fixture.privateFile]) rmSync(path);
-    writeFileSync(beads, "not json");
-    assert.throws(read, /invalid-usebeads-json/);
-    writeFileSync(beads, '{"tracker":" "}');
-    assert.throws(read, /invalid-usebeads-tracker/);
+    for (const [contents, pattern] of [
+      ["not json", /invalid-usebeads-json/],
+      ["[]", /invalid-usebeads-json/],
+      ['{"tracker":5}', /invalid-usebeads-tracker/],
+      ['{"tracker":" "}', /invalid-usebeads-tracker/],
+    ] as const) {
+      writeFileSync(beads, contents);
+      assert.throws(read, pattern);
+    }
+    writeFileSync(beads, "{}");
+    const empty =
+      "usebeads: token=missing tracker=unset url=default workerActor=unset readyLabel=unset";
+    assert.equal(useBeadsStatus(read()), empty);
     rmSync(beads);
+    assert.equal(show(), "{}");
     mkdirSync(beads);
     assert.throws(read, /unreadable-usebeads-file/);
   } finally {
