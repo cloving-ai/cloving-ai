@@ -205,6 +205,26 @@ await test("CLV-225 invalid or failed listing results cannot become setup facts"
     }
   }));
 
+await test("workflow inspection waits longer than template inspection", () =>
+  withFiles({}, async (repository) => {
+    const budgets: Record<string, number | undefined> = {};
+    const fallback = probe();
+    await initPromptFacts({
+      repository,
+      environment: { HOME: repository, PATH: "" },
+      probe: (program, options) => {
+        const command = options.arguments[0];
+        if (command?.includes("template-command"))
+          budgets["template"] = options.milliseconds;
+        if (command?.includes("workflow-command"))
+          budgets["workflow"] = options.milliseconds;
+        return fallback(program, options);
+      },
+    });
+    assert.equal(budgets["template"], 60000);
+    assert.equal(budgets["workflow"], 180000);
+  }));
+
 await test("CLV-225 a missing repository gives a clear prerequisite", async () => {
   await assert.rejects(
     initPromptFacts({ repository: undefined, environment: {}, probe: probe() }),

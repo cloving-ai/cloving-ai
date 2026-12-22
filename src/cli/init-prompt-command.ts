@@ -40,8 +40,10 @@ async function files(repository: string): Promise<readonly string[]> {
     .sort();
 }
 
+const toolMilliseconds = { template: 60000, workflow: 180000 } as const;
+
 async function toolList(
-  tool: string,
+  tool: keyof typeof toolMilliseconds,
   context: PromptContext & { readonly repository: string },
 ) {
   const result = await context.probe(process.execPath, {
@@ -56,7 +58,7 @@ async function toolList(
     ],
     env: context.environment,
     directory: context.repository,
-    milliseconds: 60000,
+    milliseconds: toolMilliseconds[tool],
     bytes: 1024 * 1024,
   });
   if (result.reason !== null)
