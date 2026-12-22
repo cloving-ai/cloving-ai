@@ -225,7 +225,7 @@ async function completionOf(
 
 function refreshedStatus(run: ReadRun, status: ReadStatus): ReadRun {
   const links = Object.fromEntries(
-    [...linkFields, "commandWaits"]
+    [...linkFields, "commandWaits", "waitingOn", "nextAction", "nextActionAt"]
       .filter((name) => Object.hasOwn(status, name))
       .map((name) => [name, status[name]]),
   );

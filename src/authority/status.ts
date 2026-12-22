@@ -7,8 +7,12 @@ import {
   effectViews,
   leaseWait,
   uncertainEffect,
+  waitingDetail,
+  waitingOn,
+  workingAssessment,
   type EffectView,
   type Recovery,
+  type WaitingOn,
 } from "./status-effects.ts";
 import {
   assessed,
@@ -30,6 +34,7 @@ export type {
   EffectSummary,
   OperationSummary,
   StatusInput,
+  WorkerActivity,
 } from "./status-input.ts";
 
 export interface RunView {
@@ -55,6 +60,7 @@ export interface RunView {
   readonly nextAction: string | null;
   readonly nextActionAt: string | null;
   readonly humanInputCanHelp: boolean;
+  readonly waitingOn?: WaitingOn | undefined;
 }
 
 const details = new Map<string, string>([
@@ -220,45 +226,45 @@ function running(input: StatusInput): Assessment {
 
 function observed(input: StatusInput): Assessment {
   const observation = input.details?.observation ?? null;
-  const wait = noticeAssessment(observation);
-  if (wait !== undefined) return wait;
-  if (
-    observation !== null &&
-    Object.hasOwn(observedActions, observation.condition)
-  )
-    return observedWork(observation);
-  if (input.silent)
-    return assessed("working", {
-      code: "no-recent-observation",
-      nextAction: "reconcile-worker",
-      humanInputCanHelp: false,
-    });
-  return assessed("working", {
-    code: observation?.reason ?? "in-progress",
-    nextAction: null,
-    humanInputCanHelp: false,
-  });
+  const notice = noticeAssessment(observation);
+  if (notice !== undefined) return notice;
+  const work = observedWorkOf(observation);
+  if (work !== undefined) return work;
+  return workingAssessment(input, waitDetail(waitingOn(input)));
 }
 
+function observedWorkOf(
+  observation: Observation | null,
+): Assessment | undefined {
+  return observation !== null &&
+    Object.hasOwn(observedActions, observation.condition)
+    ? observedWork(observation)
+    : undefined;
+}
+function waitDetail(wait: WaitingOn | null): string | undefined {
+  return wait === null
+    ? undefined
+    : (details.get(wait.code) ?? waitingDetail(wait));
+}
 function waiting(input: StatusInput): Assessment {
   if (input.details?.observation?.reason === "pinned-workflow-unavailable")
     return unavailablePin;
-  const pending = input.gates.filter((gate) => gate.outcome === null);
-  const question = pending.some((gate) => gate.kind === "question");
-  const approval = pending.some((gate) => gate.kind === "approval");
-  if (!question && !approval)
+  const wait = waitingOn(input);
+  const detail = waitDetail(wait);
+  if (wait === null || wait.code === "gate-open")
     return assessed("waiting-decision", {
       code: "gate-open",
       nextAction: null,
       humanInputCanHelp: true,
+      ...(detail === undefined ? {} : { detail }),
     });
   return assessed("waiting-decision", {
-    code: question ? "design-question" : "policy-approval",
-    nextAction: question ? "answer" : "approve-or-deny",
+    code: wait.code,
+    nextAction: wait.code === "design-question" ? "answer" : "approve-or-deny",
     humanInputCanHelp: true,
+    ...(detail === undefined ? {} : { detail }),
   });
 }
-
 function worldEnd(input: StatusInput): string | undefined {
   const reason = input.details?.observation?.reason ?? "";
   return ["world-run-failed", "world-run-cancelled"].includes(reason)
@@ -331,43 +337,49 @@ export function runView(input: StatusInput): RunView {
   const { run } = input;
   const observation = input.details?.observation ?? null;
   const assessment = assessments[run.status](input);
-  return {
-    runId: run.runId,
-    workflow: run.workflow,
-    state: run.status,
-    condition: assessment.condition,
-    awaitedRunId: awaitedRun(assessment, observation),
-    revision: run.revision,
-    latestSequence: input.latestSequence,
-    pendingDecisions: input.gates
-      .filter((gate) => gate.outcome === null)
-      .map((gate) => `${gate.runId}/${gate.gateId}`),
-    reason: reasonOf(assessment),
-    evidence: [
-      ...evidence(observation),
-      ...effectEvidence(input.effectEvidence),
-    ],
-    lastConfirmedObservation:
-      observation === null
-        ? null
-        : {
-            at: observation.recordedAt,
-            sequence: observation.sequence,
-            source: "worker",
-          },
-    recovery: effectRecovery(input.effects) ?? {
-      attempts: observation?.attempt ?? 0,
-      limit: observation?.limit ?? null,
+  return withWait(
+    {
+      runId: run.runId,
+      workflow: run.workflow,
+      state: run.status,
+      condition: assessment.condition,
+      awaitedRunId: awaitedRun(assessment, observation),
+      revision: run.revision,
+      latestSequence: input.latestSequence,
+      pendingDecisions: input.gates
+        .filter((gate) => gate.outcome === null)
+        .map((gate) => `${gate.runId}/${gate.gateId}`),
+      reason: reasonOf(assessment),
+      evidence: [
+        ...evidence(observation),
+        ...effectEvidence(input.effectEvidence),
+      ],
+      lastConfirmedObservation:
+        observation === null
+          ? null
+          : {
+              at: observation.recordedAt,
+              sequence: observation.sequence,
+              source: "worker",
+            },
+      recovery: effectRecovery(input.effects) ?? {
+        attempts: observation?.attempt ?? 0,
+        limit: observation?.limit ?? null,
+      },
+      commandWaits: input.commandWaits,
+      budget: input.budget,
+      effects: effectViews(input.effects),
+      nextAction: assessment.nextAction,
+      nextActionAt: assessment.nextActionAt ?? null,
+      humanInputCanHelp: assessment.humanInputCanHelp,
     },
-    commandWaits: input.commandWaits,
-    budget: input.budget,
-    effects: effectViews(input.effects),
-    nextAction: assessment.nextAction,
-    nextActionAt: assessment.nextActionAt ?? null,
-    humanInputCanHelp: assessment.humanInputCanHelp,
-  };
+    input,
+  );
 }
-
+function withWait(view: RunView, input: StatusInput): RunView {
+  const wait = waitingOn(input);
+  return wait === null ? view : { ...view, waitingOn: wait };
+}
 function awaitedRun(
   assessment: Assessment,
   observation: Observation | null,

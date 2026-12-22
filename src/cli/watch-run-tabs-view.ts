@@ -1,5 +1,9 @@
 import { Commands } from "./command-effects.ts";
-import { effectBudgetText } from "./command-waits.ts";
+import {
+  effectBudgetText,
+  waitingOnHeadline,
+  type ShownWait,
+} from "./command-waits.ts";
 import { component, element, type Shown } from "./watch-element.ts";
 import {
   turnTime,
@@ -126,6 +130,22 @@ export function TurnFacts(props: {
   });
 }
 
+function waitingRows(
+  wait: ShownWait | undefined,
+): readonly (readonly [string, string])[] {
+  if (wait === undefined) return [];
+  const at = wait.lastEventAt === null ? "" : ` at ${wait.lastEventAt}`;
+  const lastEvent =
+    wait.lastEvent === null
+      ? (wait.lastEventAt ?? "")
+      : `${wait.lastEvent}${at}`;
+  return [
+    ["Waiting on", waitingOnHeadline(wait)],
+    ["Last event", lastEvent],
+    ["Wait deadline", wait.deadline ?? ""],
+  ];
+}
+
 export function RunDetails(props: {
   readonly run: WatchRun;
   readonly now: string;
@@ -133,6 +153,11 @@ export function RunDetails(props: {
   const { run } = props;
   const rows: readonly (readonly [string, string])[] = [
     ["Reason", `${run.code}: ${run.detail}`],
+    ...waitingRows(run.waitingOn),
+    [
+      "Next action",
+      `${run.nextAction ?? ""}${run.nextActionAt == null ? "" : ` at ${run.nextActionAt}`}`,
+    ],
     ["Run", run.runId],
     ["Turn target", run.turns[0]?.target ?? ""],
     ["Workflow", run.workflowId],
@@ -254,6 +279,7 @@ export const runTabsFunctions = [
   knownTokens,
   TurnFacts,
   chainText,
+  waitingRows,
   RunDetails,
   RunPull,
   RunTranscripts,

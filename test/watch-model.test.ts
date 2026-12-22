@@ -306,6 +306,16 @@ function modelOf(runs: readonly unknown[]): ReturnType<typeof watchModel> {
   });
 }
 
+await test("CLV-079 the watch model keeps line breaks in a run detail while escaping invisible controls", () => {
+  const detail = "First \u001b[31m\nsecond line\n";
+  const multiline = {
+    ...run("run-detail", ""),
+    status: { reason: { code: "in-progress", detail } },
+  };
+  const [shown] = modelOf([multiline]).runs;
+  assert.equal(shown?.detail, "First \\u001b[31m\nsecond line\n");
+});
+
 await test("CLV-016 the watch model gives a run the decision of its review gate and names the review step after it", () => {
   const events = ["gate.opened", "gate.decided"].map((type, index) => ({
     sequence: index + 1,
@@ -362,6 +372,8 @@ await test("CLV-016 the watch model orders the runs with the newest first and gi
       label: null,
       titleSource: null,
       labelSource: null,
+      nextAction: null,
+      nextActionAt: null,
     }),
   );
   assert.deepEqual(

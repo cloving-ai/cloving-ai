@@ -197,6 +197,8 @@ const functions = [
   waitDisplay.CommandWaits,
   waitDisplay.commandWaitText,
   waitDisplay.effectBudgetText,
+  waitDisplay.waitingOnHeadline,
+  waitDisplay.waitingOnText,
   themeName,
   themeReason,
   shownTheme,

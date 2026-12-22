@@ -1,4 +1,6 @@
 import { isFinal } from "../authority/operations.ts";
+import { inFlightTool } from "../authority/status-effects.ts";
+import type { WorkerActivity } from "../authority/status-input.ts";
 import type { Fields, Reply } from "../protocol.ts";
 import {
   emptyTranscript,
@@ -70,6 +72,21 @@ async function parsedTurn(
   });
   remembered(reads.cache, { operationId, parsed });
   return parsed;
+}
+
+export async function turnActivity(
+  reads: TranscriptReads,
+  turn: { readonly operationId: string; readonly open: boolean },
+): Promise<Omit<WorkerActivity, "active"> | undefined> {
+  const parsed = await parsedTurn(reads, turn);
+  if (parsed === undefined) return undefined;
+  const call = inFlightTool(parsed.entries, parsed.attempt);
+  return {
+    tool: call?.tool ?? null,
+    argument: call?.argument ?? null,
+    startedAt: parsed.startedAt,
+    changedAt: parsed.changedAt,
+  };
 }
 
 export async function transcript(

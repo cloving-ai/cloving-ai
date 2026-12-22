@@ -18,6 +18,7 @@ import {
   type RunLinks,
 } from "../authority/handoff-chain.ts";
 import { terminal } from "../authority/transitions.ts";
+import { isFinal } from "../authority/operations.ts";
 import { loginOf, type AgentLogin } from "../agent-login.ts";
 import {
   loginRequired,
@@ -26,7 +27,9 @@ import {
   type OperationSummary,
   type RunView,
   type StatusInput,
+  type WorkerActivity,
 } from "../authority/status.ts";
+import { turnActivity } from "./transcript-handler.ts";
 import type {
   OperationRecord,
   OperationView,
@@ -95,6 +98,25 @@ function silent(
   if (times.length === 0) return false;
   const elapsed = Date.parse(context.clock()) - Math.max(...times);
   return elapsed > context.livenessMilliseconds;
+}
+
+async function workerActivity(
+  context: ServiceContext,
+  turn: OperationView | undefined,
+): Promise<WorkerActivity | undefined> {
+  const reads = context.turnTranscript;
+  if (reads === undefined || turn === undefined || isFinal(turn))
+    return undefined;
+  const activity = await turnActivity(reads, {
+    operationId: turn.operationId,
+    open: true,
+  });
+  if (activity === undefined) return undefined;
+  const latest = activity.changedAt ?? activity.startedAt;
+  return {
+    ...activity,
+    active: latest !== null && !silent(context, [latest]),
+  };
 }
 
 function summaries(
@@ -193,6 +215,7 @@ export async function viewOf(
   const details = state.details[run.runId];
   const workflowId = scope.snapshot.workflowIds[run.runId] ?? run.workflow;
   const effects = await effectInput(context, run.runId);
+  const activity = await workerActivity(context, effects.workerTurn);
   const input = {
     ...effects,
     commandWaits: await commandWaitDisplay({
@@ -216,6 +239,7 @@ export async function viewOf(
       details?.observation?.recordedAt,
       times[run.runId],
     ]),
+    workerActivity: activity,
   };
   return {
     ...runView(input),
@@ -250,7 +274,10 @@ function summary(view: ShownRun): Fields {
     latestAt: view.latestAt,
     pendingDecisions: view.pendingDecisions,
     commandWaits: view.commandWaits,
+    nextAction: view.nextAction,
+    nextActionAt: view.nextActionAt,
     ...(view.login === undefined ? {} : { login: view.login }),
+    ...(view.waitingOn === undefined ? {} : { waitingOn: view.waitingOn }),
   };
 }
 
@@ -271,8 +298,6 @@ function full(view: ShownRun & WorkerTotals): Fields {
     budget: view.budget,
     chain: view.chain,
     effects: view.effects,
-    nextAction: view.nextAction,
-    nextActionAt: view.nextActionAt,
     humanInputCanHelp: view.humanInputCanHelp,
     feedback: view.feedback,
   };

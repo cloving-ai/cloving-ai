@@ -5,7 +5,7 @@ import type { SteerControls } from "./watch-steer-view.ts";
 import type { RunCommandControls } from "./watch-run-command-view.ts";
 import { RunNotes } from "./watch-notes-view.ts";
 import { loopText } from "./schedule-render.ts";
-import { CommandWaits } from "./command-waits.ts";
+import { CommandWaits, waitingOnText } from "./command-waits.ts";
 import type { CardControls } from "./watch-card-view.ts";
 import type { PhoneControls } from "./watch-phone-view.ts";
 import {
@@ -75,7 +75,17 @@ export function BannerDetail(props: Timed): Shown {
   if (run.state === "completed") return completedDetail(run);
   if (run.state !== "running" || turn?.outcome !== "in work")
     return run.state === "paused" ? reasonText(run) : run.detail;
-  return workingDetail(turn, now);
+  const detail = workingDetail(turn, now);
+  const waiting = run.waitingOn;
+  return waiting === undefined
+    ? detail
+    : [
+        detail,
+        element("span", {
+          class: "waiting",
+          children: ` · ${waitingOnText(waiting)}`,
+        }),
+      ];
 }
 
 export function Banner(

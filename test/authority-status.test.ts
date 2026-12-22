@@ -295,3 +295,34 @@ await test("CLV-297 status notices without evidence keep a readable detail", () 
       detail,
     );
 });
+
+await test("a silent run with a declared wait and newer worker activity still says the worker is active", () => {
+  const view = runView({
+    ...input({ status: "running", observed: {}, silent: true }),
+    workerActivity: {
+      tool: "Bash",
+      argument: "npm test",
+      startedAt: "2026-10-10T11:55:00.000Z",
+      changedAt: "2026-10-10T11:59:00.000Z",
+      active: true,
+    },
+    commandWaits: [
+      {
+        name: "ci",
+        command: "gh pr checks 12",
+        state: "waiting",
+        maximumWaitSeconds: 600,
+        startedAt: "2026-10-10T11:58:00.000Z",
+        deadline: "2026-10-10T12:08:00.000Z",
+        nextCheckAt: null,
+        checkCount: 1,
+        remainingSeconds: 60,
+        reason: null,
+      },
+    ],
+  });
+  assert.equal(view.reason.code, "no-recent-observation");
+  assert.equal(view.waitingOn?.code, "command-wait");
+  assert.equal(view.waitingOn.workerActive, true);
+  assert.match(view.reason.detail, /worker is active/u);
+});

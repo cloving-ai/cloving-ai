@@ -1,7 +1,7 @@
 import { notesOf } from "./watch-notes-view.ts";
 import { shownLoopMarks, type ShownSchedules } from "./schedule-render.ts";
 import { loopRows } from "./watch-loops.ts";
-import { shownCommandWaits } from "./command-waits.ts";
+import { shownCommandWaits, shownWaitingOn } from "./command-waits.ts";
 import { runDecision } from "./watch-decision.ts";
 import type { WorkflowStages } from "../workflow-declaration.ts";
 import {
@@ -21,6 +21,7 @@ import type {
   WatchRun,
   WatchTurn,
 } from "./watch-render.ts";
+import { oneLine } from "./terminal-text.ts";
 import { boardsOf, currentStepOf, roundOf, stagesFor } from "./watch-board.ts";
 import { completedOf, shownName } from "./watch-floor.ts";
 import { todayStart } from "./watch-today.ts";
@@ -285,6 +286,15 @@ function revisionOf(status: Readonly<Record<string, unknown>>) {
     : {};
 }
 
+function waitingOf(value: unknown) {
+  const waiting = shownWaitingOn(value);
+  return waiting === undefined ? {} : { waitingOn: waiting };
+}
+
+function detailLines(value: unknown): string {
+  return text(value).split("\n").map(oneLine).join("\n");
+}
+
 function runOf(inputs: WatchInputs, value: unknown): WatchRun {
   const status = record(record(value)["status"]);
   const runId = text(status["runId"]);
@@ -306,6 +316,7 @@ function runOf(inputs: WatchInputs, value: unknown): WatchRun {
     ...runLinksOf(status),
     ...notesOf(status["notes"]),
     commandWaits: shownCommandWaits(status["commandWaits"]),
+    ...waitingOf(status["waitingOn"]),
     ticketId,
     ...(issue === null ? {} : { issueIdentity: issue }),
     title: stamp(status["title"]),
@@ -321,7 +332,9 @@ function runOf(inputs: WatchInputs, value: unknown): WatchRun {
     round: roundOf(list(record(value)["events"])),
     state: text(status["state"]),
     code: text(record(status["reason"])["code"]),
-    detail: text(record(status["reason"])["detail"]),
+    detail: detailLines(record(status["reason"])["detail"]),
+    nextAction: stamp(status["nextAction"]),
+    nextActionAt: stamp(status["nextActionAt"]),
     decisions: inputs.decisions
       .filter((decision) => record(decision)["runId"] === runId)
       .map((decision) =>

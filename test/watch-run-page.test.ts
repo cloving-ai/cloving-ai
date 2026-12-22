@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { found, rendered } from "./watch-dom.ts";
+import { component } from "../src/cli/watch-element.ts";
+import { BannerDetail } from "../src/cli/watch-view.ts";
+import { RunDetails } from "../src/cli/watch-run-tabs-view.ts";
+import { sampleRun, sampleTurn, shownClock } from "./watch-sample.ts";
 import { renameControls, type RenameCalls } from "./watch-rename-fixture.ts";
 import { rule, rules } from "./watch-style-fixture.ts";
 import {
@@ -215,4 +219,42 @@ await test("CLV-357 the README describes the banner, the facts line and the tabs
     /\*\*Details\*\* shows the run totals, the reason code and text, the run ID, the turn target, the workflow, the effect units, the chain and the sources of the label and the title\. Under them, one block for each agent turn shows its state, its time, its cost, its branch, its work tree, its harness, its token counts and its attempts\. A value that is not known does not show\./,
   ])
     assert.match(readme, part);
+});
+
+await test("a waiting run shows its wait and last event in the banner and run detail", () => {
+  const run = sampleRun({
+    state: "running",
+    code: "in-progress",
+    detail: "The run is in work.",
+    turns: [sampleTurn()],
+    waitingOn: {
+      code: "test-or-check",
+      what: "a test or check (npm test)",
+      lastEvent: "worker started Bash: npm test",
+      lastEventAt: "2026-10-13T21:30:19.000Z",
+      deadline: null,
+      workerActive: true,
+    },
+    nextAction: "wait",
+    nextActionAt: "2026-10-13T21:36:00.000Z",
+  });
+  const banner = rendered(
+    component(BannerDetail, { run, now: shownClock("21:35:00") }),
+  );
+  assert.match(
+    banner,
+    /<span class="waiting"> · Waiting on a test or check \(npm test\) \(worker active\) · last event worker started Bash: npm test at 2026-10-13T21:30:19.000Z<\/span>/,
+  );
+  const details = rendered(
+    component(RunDetails, { run, now: shownClock("21:35:00") }),
+  );
+  assert.match(
+    details,
+    /Waiting on.*a test or check \(npm test\) \(worker active\)/,
+  );
+  assert.match(
+    details,
+    /Last event.*worker started Bash: npm test at 2026-10-13T21:30:19\.000Z/,
+  );
+  assert.match(details, /Next action.*wait at 2026-10-13T21:36:00\.000Z/);
 });

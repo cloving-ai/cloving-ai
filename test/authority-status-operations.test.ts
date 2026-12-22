@@ -1,9 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import {
+  inFlightTool,
+  waitingOn,
+  waitingSentence,
+} from "../src/authority/status-effects.ts";
 import { runView, type StatusInput } from "../src/authority/status.ts";
+import type { CommandWaitView } from "../src/authority/command-wait-view.ts";
+import type { WorkerActivity } from "../src/authority/status-input.ts";
+import type { TranscriptEntry } from "../src/turn-transcript.ts";
 import {
   continuation,
   effect,
+  gate,
   input,
   sent,
   unknown,
@@ -199,4 +208,187 @@ await test("CLV-049 the recovery of a run with an uncertain effect is the larges
     }),
   );
   assert.deepEqual(certain.recovery, { attempts: 1, limit: 9 });
+});
+
+function activity(argument: string | null): WorkerActivity {
+  return {
+    tool: argument === null ? null : "Bash",
+    argument,
+    startedAt: "2026-10-10T11:55:00.000Z",
+    changedAt: "2026-10-10T11:59:00.000Z",
+    active: false,
+  };
+}
+
+function declaredWait(
+  overrides: Partial<CommandWaitView> = {},
+): CommandWaitView {
+  return {
+    name: "ci",
+    command: "gh pr checks 12",
+    state: "waiting",
+    maximumWaitSeconds: 600,
+    startedAt: "2026-10-10T11:58:00.000Z",
+    deadline: "2026-10-10T12:08:00.000Z",
+    nextCheckAt: null,
+    checkCount: 1,
+    remainingSeconds: 60,
+    reason: null,
+    ...overrides,
+  };
+}
+
+function withWait(
+  fields: Parameters<typeof input>[0],
+  extra: {
+    readonly workerActivity?: WorkerActivity;
+    readonly commandWaits?: readonly CommandWaitView[];
+  } = {},
+): StatusInput {
+  return {
+    ...input(fields),
+    workerActivity: extra.workerActivity ?? null,
+    commandWaits: extra.commandWaits ?? [],
+  };
+}
+
+await test("a run whose worker installs dependencies names the dependency install and its last event", () => {
+  const view = runView(
+    withWait(
+      { status: "running" },
+      { workerActivity: activity("npm ci --ignore-scripts") },
+    ),
+  );
+  assert.equal(view.reason.code, "in-progress");
+  assert.equal(view.waitingOn?.code, "dependency-install");
+  assert.match(
+    view.waitingOn.what,
+    /dependency install \(npm ci --ignore-scripts\)/u,
+  );
+  assert.equal(view.waitingOn.lastEventAt, "2026-10-10T11:59:00.000Z");
+});
+
+await test("a run whose worker runs a check names the test or check", () => {
+  const view = runView(
+    withWait(
+      { status: "running" },
+      { workerActivity: activity("npm run check:quality") },
+    ),
+  );
+  assert.equal(view.waitingOn?.code, "test-or-check");
+  assert.match(view.waitingOn.what, /test or check/u);
+});
+
+await test("a run with no in-flight tool call says the worker turn is in progress", () => {
+  const view = runView(
+    withWait({ status: "running" }, { workerActivity: activity(null) }),
+  );
+  assert.equal(view.waitingOn?.code, "worker-turn");
+  assert.equal(view.waitingOn.what, "the worker turn in progress");
+  assert.equal(view.waitingOn.lastEventAt, "2026-10-10T11:55:00.000Z");
+});
+
+await test("a declared command wait in state waiting is the primary reason", () => {
+  const view = runView(
+    withWait(
+      { status: "running" },
+      {
+        workerActivity: activity("npm test"),
+        commandWaits: [declaredWait()],
+      },
+    ),
+  );
+  assert.equal(view.waitingOn?.code, "command-wait");
+  assert.match(view.waitingOn.what, /declared command wait ci/u);
+  assert.equal(view.waitingOn.deadline, "2026-10-10T12:08:00.000Z");
+  assert.equal(view.waitingOn.lastEventAt, "2026-10-10T11:58:00.000Z");
+});
+
+await test("a silent run keeps no-recent-observation and says the worker is active", () => {
+  const view = runView(
+    withWait(
+      { status: "running", silent: true, observed: { reason: "in-progress" } },
+      { workerActivity: { ...activity("npm test"), active: true } },
+    ),
+  );
+  assert.equal(view.reason.code, "no-recent-observation");
+  assert.equal(view.waitingOn?.code, "test-or-check");
+  assert.equal(view.waitingOn.workerActive, true);
+  assert.match(view.reason.detail, /worker is active/u);
+  assert.match(view.reason.detail, /2026-10-10T11:59:00\.000Z/u);
+});
+
+await test("an in-flight merge effect names the merge wait and its commit", () => {
+  const merge =
+    '["cloving-operation",0,"run-1","merge","merge",null,"12:abc123"]';
+  const wait = waitingOn(
+    withWait({
+      status: "running",
+      effects: [effect({ operationId: merge, status: "running" })],
+    }),
+  );
+  assert.equal(wait?.code, "merge-wait");
+  assert.match(wait.what, /merge wait \(12:abc123\)/u);
+  assert.equal(wait.lastEvent, "the merge effect is in flight");
+  assert.match(waitingSentence(wait), /Waiting on the merge wait/u);
+});
+
+await test("an open gate keeps its reason code and still shows the last event", () => {
+  const view = runView(
+    input({
+      status: "waiting_gate",
+      gates: [gate("question")],
+      observed: { reason: "gate-open" },
+    }),
+  );
+  assert.equal(view.reason.code, "design-question");
+  assert.equal(view.nextAction, "answer");
+  assert.equal(view.waitingOn?.code, "design-question");
+  assert.equal(view.waitingOn.lastEvent, "gate-open");
+  assert.equal(view.waitingOn.lastEventAt, "2026-10-10T12:00:00.000Z");
+});
+
+function entry(fields: {
+  readonly kind: "tool-call" | "tool-result";
+  readonly callId: string;
+  readonly summary: string;
+  readonly attempt?: number;
+}): TranscriptEntry {
+  return {
+    position: 1,
+    attempt: fields.attempt ?? 1,
+    kind: fields.kind,
+    text: fields.kind === "tool-result" ? "ok" : "",
+    tool: "Bash",
+    callId: fields.callId,
+    summary: fields.summary,
+    error: false,
+    omittedBytes: 0,
+  };
+}
+
+await test("inFlightTool ignores a tool call that already has a tool result", () => {
+  const paired = [
+    entry({ kind: "tool-call", callId: "a", summary: "Bash: npm ci" }),
+    entry({ kind: "tool-result", callId: "a", summary: "ok" }),
+  ];
+  assert.equal(inFlightTool(paired), null);
+  assert.deepEqual(
+    inFlightTool([
+      ...paired,
+      entry({ kind: "tool-call", callId: "b", summary: "Bash: npm test" }),
+    ]),
+    { tool: "Bash", argument: "npm test" },
+  );
+});
+
+await test("a tool call argument is cut to one short line", () => {
+  const long = `Bash: npm run check:quality ${"x".repeat(200)}`;
+  assert.deepEqual(
+    inFlightTool([entry({ kind: "tool-call", callId: "a", summary: long })]),
+    {
+      tool: "Bash",
+      argument: `npm run check:quality ${"x".repeat(98)}…`,
+    },
+  );
 });
