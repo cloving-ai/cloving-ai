@@ -92,9 +92,7 @@ function requestAt(index: number): Req {
   assert.ok(request !== undefined);
   return request;
 }
-function writeKey(request: Req): string | undefined {
-  return headerValue(request, "idempotency-key");
-}
+const writeKey = (request: Req) => headerValue(request, "idempotency-key");
 function json(index: number): Record<string, unknown> {
   return record(JSON.parse(requestAt(index)[2][1])) ?? {};
 }
@@ -106,13 +104,14 @@ async function failureOf(
   return error;
 }
 function thrown(run: () => unknown): Error {
+  let caught: unknown;
   try {
     run();
   } catch (error) {
-    assert.ok(error instanceof Error);
-    return error;
+    caught = error;
   }
-  assert.fail("expected throw");
+  assert.ok(caught instanceof Error);
+  return caught;
 }
 function classify(e: errors.UseBeadsProblemError): string {
   return `${e.constructor.name}|${String(e.status)}|${e.code}|${String(e.reason)}`;
