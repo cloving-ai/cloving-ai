@@ -334,7 +334,6 @@ export async function releasePartialBead(
     units: 1,
     payload: JSON.stringify({ text }),
   });
-  if (beadFailed(comment)) return "comment-failed";
   const released = await protectedEffect({
     scope: { phase: "usebeads", operation: "release", round },
     capability: "usebeads",
@@ -343,7 +342,8 @@ export async function releasePartialBead(
     units: 1,
     payload: "{}",
   });
-  return beadFailed(released) ? "release-failed" : "completed";
+  if (beadFailed(released)) return "release-failed";
+  return beadFailed(comment) ? "comment-failed" : "completed";
 }
 
 export async function useBeadsFinish(

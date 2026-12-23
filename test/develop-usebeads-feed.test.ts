@@ -57,6 +57,20 @@ const readyBeads = [
     created_at: "2026-11-08T00:00:00Z",
     status: "blocked",
   },
+  {
+    id: "b-6",
+    title: "Pinned bead",
+    description: "Skip this bead.",
+    created_at: "2026-11-09T00:00:00Z",
+    status: "pinned",
+  },
+  {
+    id: "b-7",
+    title: "Claimed bead",
+    description: "Skip this bead.",
+    created_at: "2026-11-10T00:00:00Z",
+    status: "in_progress",
+  },
 ];
 
 function effectRequests(
@@ -125,6 +139,8 @@ await test("UB-4 useBeadsFeed merges GitHub and UseBeads picks and dedupes exter
     { id: "b-1", reason: "already on GitHub" },
     { id: "b-2", reason: "already on GitHub" },
     { id: "b-5", reason: "blocked" },
+    { id: "b-6", reason: "blocked" },
+    { id: "b-7", reason: "blocked" },
   ]);
   const beadPick = selection.picks.find((pick) => pick.id === "b-3");
   assert.ok(beadPick);

@@ -88,7 +88,11 @@ wrapper adds 19 to the base counts of 81, 87, and 99). Raise
 admission defaults its maximum to 100. Add `usebeads` to
 `workflow.capabilities`, and declare the `usebeads` methods
 `ready`, `claim`, `renew`, `release`, `comment`, `update`, and `close`. Keep the
-`github` feed methods when the default feed remains. `useBeadsFeed` merges ready
+`github` feed methods (`issues` and `issue-states`): `useBeadsFeed` pages GitHub
+issues and reads their blocker states before merging the ready beads. Pass the
+configured tracker and ready label in place of `"demo"` and `"cloving-ai"`; the
+tracker must match `usebeads.tracker`, because the work functions send the bead
+id and rely on the configured tracker for write-back. `useBeadsFeed` merges ready
 beads with the GitHub `cloving: ready` picks, keeps the shared limits of 20
 picks and 50 skips, and skips a bead whose `external_ref` names a ready issue of
 this repository. Each bead pick carries the `UseBeads bead: <tracker>/<id>`

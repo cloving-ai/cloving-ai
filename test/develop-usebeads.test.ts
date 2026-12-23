@@ -135,21 +135,23 @@ await test("UB-4 a lost claim stops the run before any work with bead-claim-lost
 });
 
 await test("UB-4 setup failure releases the claimed bead", async () => {
-  using bridge = fakeStepBridge({
-    effects: {
-      "usebeads claim": [usebeadsOk()],
-      "github prepare": [usebeadsFailed()],
-      "usebeads comment": [usebeadsOk()],
-      "usebeads release": [usebeadsOk()],
-    },
-  });
-  await assert.rejects(() => developWithBeads(beadInput), /usebeads-failed/);
-  assert.deepEqual(
-    effectRequests(bridge.requests)
-      .filter((request) => request.capability === "usebeads")
-      .map((request) => request.method),
-    ["claim", "comment", "release"],
-  );
+  for (const comment of [usebeadsOk(), usebeadsFailed()]) {
+    using bridge = fakeStepBridge({
+      effects: {
+        "usebeads claim": [usebeadsOk()],
+        "github prepare": [usebeadsFailed()],
+        "usebeads comment": [comment],
+        "usebeads release": [usebeadsOk()],
+      },
+    });
+    await assert.rejects(() => developWithBeads(beadInput), /usebeads-failed/);
+    assert.deepEqual(
+      effectRequests(bridge.requests)
+        .filter((request) => request.capability === "usebeads")
+        .map((request) => request.method),
+      ["claim", "comment", "release"],
+    );
+  }
 });
 
 await test("UB-4 an unmerged close reports a failed write-back", async () => {

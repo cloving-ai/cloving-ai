@@ -91,8 +91,10 @@ function beadBlockedOf(bead: Readonly<Record<string, unknown>>): boolean {
     throw new Error("invalid-feed-result");
   return (
     bead["is_blocked"] === true ||
+    status === "in_progress" ||
     status === "blocked" ||
     status === "closed" ||
+    status === "pinned" ||
     status === "deferred"
   );
 }
