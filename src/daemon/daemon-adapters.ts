@@ -106,7 +106,7 @@ export interface Adapters {
   readonly github: GithubWorker;
   readonly runs: StartDelivery;
   readonly handoff: EffectDelivery;
-  readonly usebeads: EffectDelivery;
+  readonly usebeads: ReturnType<typeof useBeadsWorker>;
   readonly commands: CommandWorker;
   readonly recoveries: TurnRecoveries;
 }
@@ -231,7 +231,7 @@ function stateOf(settings: DaemonSettings) {
 function useBeadsOf(
   settings: DaemonSettings,
   document: (digest: string) => Promise<string | undefined>,
-): EffectDelivery {
+): ReturnType<typeof useBeadsWorker> {
   return useBeadsWorker({
     repository: settings.repository,
     journal: join(settings.directory, "usebeads"),

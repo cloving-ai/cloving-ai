@@ -329,9 +329,7 @@ async function openDaemon(settings: DaemonSettings): Promise<DaemonOpening> {
   restartTrace("recovery-end");
   return { kind: "started", daemon };
 }
-type Workers = Pick<Adapters, "worker" | "github" | "commands"> & {
-  readonly pool: ThreadPoolWatch;
-};
+type Workers = Adapters & { readonly pool: ThreadPoolWatch };
 async function recoverWorkers(
   resources: Workers & { readonly service: Service },
   ports: Promise<HostPorts>,
@@ -357,6 +355,7 @@ async function closeWorkers(
     resources.worker.close(options),
     resources.github.close(),
     resources.commands.close(options),
+    resources.usebeads.close(),
   ]);
 }
 async function runningDaemon(

@@ -1,12 +1,6 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
-import type { ProtectedIntent } from "../src/broker/actor/delivery-intents.ts";
-import type { EffectDelivery } from "../src/daemon/delivery-router.ts";
-import { methods, useBeadsWorker } from "../src/daemon/usebeads-methods.ts";
+import { methods } from "../src/daemon/usebeads-methods.ts";
 import { checkWorkflowCandidate } from "../src/workflow-candidate.ts";
 import {
   feedMethodReadOnly,
@@ -14,142 +8,23 @@ import {
 } from "../src/workflow-declaration.ts";
 import { analyzeWorkflowCandidate } from "../tools/workflow-candidate-source.ts";
 import { candidatePackageRoot } from "./candidate-package-fixture.ts";
+import {
+  claimReply,
+  completedOutcome,
+  conflictReply,
+  failedOutcome,
+  testToken,
+  useBeadsUrl,
+  withScene,
+  type CallOptions,
+  type Delivered,
+  type FetchHandler,
+  type Reply,
+  type Scene,
+  type SeenCall,
+} from "./usebeads-methods-fixture.ts";
 import { feedDeclaration, feedSource } from "./workflow-feed-fixture.ts";
 
-const useBeadsUrl = "https://usebeads.test";
-const testToken = "usb_ak1_test_token";
-interface SeenCall {
-  readonly method: string;
-  readonly url: string;
-  readonly headers: Readonly<Record<string, string>>;
-  readonly body: unknown;
-}
-
-interface Reply {
-  readonly status?: number;
-  readonly headers?: Readonly<Record<string, string>>;
-  readonly body?: unknown;
-}
-interface CallOptions {
-  readonly method: string;
-  readonly payload?: unknown;
-  readonly target?: string | undefined;
-  readonly operationId?: string;
-}
-interface Scene {
-  readonly calls: readonly SeenCall[];
-  readonly deliver: (call: CallOptions) => Promise<Delivered>;
-  readonly reconcile: (call: CallOptions) => Promise<Delivered>;
-  readonly retry: (call: CallOptions) => Promise<Delivered>;
-}
-type Action = "deliver" | "reconcile" | "retry";
-type Delivered = Awaited<ReturnType<EffectDelivery["deliver"]>>;
-type FetchHandler = (call: SeenCall) => Reply;
-function digestOf(value: string): string {
-  return `sha256:${createHash("sha256").update(value).digest("hex")}`;
-}
-function installFetch(handler: FetchHandler, calls: SeenCall[]): () => void {
-  const original = globalThis.fetch;
-  globalThis.fetch = (input, init) => {
-    if (typeof input !== "string")
-      return Promise.reject(new TypeError("unexpected-url"));
-    const method = init?.method ?? "GET";
-    const headers = Object.fromEntries(new Headers(init?.headers).entries());
-    const raw = typeof init?.body === "string" ? init.body : undefined;
-    const call: SeenCall = {
-      method,
-      url: input,
-      headers,
-      body: raw === undefined ? undefined : JSON.parse(raw),
-    };
-    calls.push(call);
-    const reply = handler(call);
-    const text = reply.body === undefined ? "" : JSON.stringify(reply.body);
-    return Promise.resolve(
-      new Response(text, {
-        status: reply.status ?? 200,
-        headers: { "content-type": "application/json", ...reply.headers },
-      }),
-    );
-  };
-  return () => void (globalThis.fetch = original);
-}
-function intentOf(call: CallOptions, operationId: string): ProtectedIntent {
-  return {
-    kind: "protected-effect",
-    purpose: "dispatch",
-    workflow: "sha256:workflow",
-    inputDigest: digestOf("input"),
-    runId: "run-1",
-    operationId,
-    capability: "usebeads",
-    method: call.method,
-    target: call.target ?? "b-1",
-    payload: digestOf(operationId),
-    leaseGeneration: 1,
-  };
-}
-async function withScene(
-  handler: FetchHandler,
-  body: (scene: Scene) => Promise<void>,
-): Promise<void> {
-  const directory = mkdtempSync(join(tmpdir(), "cloving-usebeads-methods-"));
-  const calls: SeenCall[] = [];
-  const documents = new Map<string, string>();
-  const saved = { ...process.env };
-  const restore = installFetch(handler, calls);
-  process.env["USEBEADS_TOKEN"] = testToken;
-  process.env["USEBEADS_TRACKER"] = "demo";
-  process.env["USEBEADS_URL"] = useBeadsUrl;
-  const worker = useBeadsWorker({
-    repository: directory,
-    journal: join(directory, "journal"),
-    document: (digest) => Promise.resolve(documents.get(digest)),
-  });
-  const retry = worker.retry;
-  if (retry === undefined) throw new Error("missing-retry");
-  let sequence = 0;
-  const dispatch = async (
-    call: CallOptions,
-    action: Action,
-  ): Promise<Delivered> => {
-    sequence += 1;
-    const operationId = call.operationId ?? `operation-${String(sequence)}`;
-    const intent = intentOf(call, operationId);
-    documents.set(intent.payload, JSON.stringify(call.payload ?? {}));
-    const signal = new AbortController().signal;
-    if (action === "deliver") return worker.deliver(intent, signal);
-    if (action === "reconcile") return worker.reconcile(intent, signal);
-    return retry(intent, signal);
-  };
-  try {
-    await body({
-      calls,
-      deliver: (call) => dispatch(call, "deliver"),
-      reconcile: (call) => dispatch(call, "reconcile"),
-      retry: (call) => dispatch(call, "retry"),
-    });
-  } finally {
-    restore();
-    process.env = saved;
-    rmSync(directory, { recursive: true, force: true });
-  }
-}
-function claimReply(): Reply {
-  return {
-    headers: {
-      x_claim: '{"state":"live","assignee":"clover","fencing_token":7}',
-    },
-    body: { id: "b-1" },
-  };
-}
-function conflictReply(code: string, reason: string): Reply {
-  return {
-    status: 409,
-    headers: { "content-type": "application/problem+json" },
-    body: { code, reason },
-  };
-}
 async function failureReason(
   scene: Scene,
   [method, target, payload, operationId]: readonly [
@@ -162,14 +37,6 @@ async function failureReason(
   return failedOutcome(
     await scene.deliver({ method, target, payload, operationId }),
   ).reason;
-}
-function completedOutcome(outcome: Delivered) {
-  if ("kind" in outcome && outcome.kind === "completed") return outcome;
-  throw new Error("expected completed outcome");
-}
-function failedOutcome(outcome: Delivered) {
-  if ("kind" in outcome && outcome.kind === "failed") return outcome;
-  throw new Error("expected failed outcome");
 }
 const declaration = {
   ...feedDeclaration,
@@ -341,11 +208,13 @@ function conflictHandler(call: SeenCall): Reply {
 await test("the usebeads worker refuses unconfigured input and maps claim conflicts", async () => {
   await withScene(conflictHandler, async (scene) => {
     process.env["USEBEADS_TOKEN"] = "";
+    process.env["USEBEADS_API_KEY"] = "";
     const unconfigured = { kind: "failed", reason: "usebeads-unconfigured" };
     const bare = await scene.deliver({ method: "ready", operationId: "op-0" });
     assert.deepEqual(bare, unconfigured);
     assert.equal(scene.calls.length, 0);
     process.env["USEBEADS_TOKEN"] = testToken;
+    delete process.env["USEBEADS_API_KEY"];
     assert.equal(
       await failureReason(scene, ["renew", "b-2", {}, "op-unclaimed"]),
       "usebeads-claim-token-missing",
@@ -393,3 +262,4 @@ await test("the usebeads worker keeps uncertain writes unknown", async () => {
     },
   );
 });
+export type { Delivered, FetchHandler, Reply };

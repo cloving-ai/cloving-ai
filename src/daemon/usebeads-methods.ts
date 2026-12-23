@@ -1,53 +1,57 @@
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type * as Intents from "../broker/actor/delivery-intents.ts";
 import { record } from "../protocol.ts";
 import * as errors from "../usebeads/errors.ts";
 import * as http from "../usebeads/http.ts";
-import { resolveUseBeadsSettings } from "../usebeads/settings.ts";
-import type { EffectDelivery } from "./delivery-router.ts";
+import { resolveUseBeadsSettings as load } from "../usebeads/settings.ts";
 import * as journal from "./operation-journal.ts";
-type AdapterOutcome = Intents.AdapterOutcome;
+type Outcome = Intents.AdapterOutcome;
 type DeliveryIntent = Intents.DeliveryIntent;
 type ProtectedIntent = Intents.ProtectedIntent;
-export interface UseBeadsWorkerSettings {
+type Config = {
   readonly repository: string;
   readonly journal: string;
   readonly document: (digest: string) => Promise<string | undefined>;
-}
-type Config = UseBeadsWorkerSettings;
+};
 type Fields = Readonly<Record<string, unknown>>;
 type Method = "GET" | "POST" | "PATCH";
 type BodyMaker = (fields: Fields, agent: string) => unknown;
 type Route = readonly [Method, string, BodyMaker?];
-type Connection = NonNullable<ReturnType<typeof connectionOf>>;
-type OutcomePromise = Promise<AdapterOutcome>;
 type Fencing = { intent: ProtectedIntent; fields: Fields };
-type Claim = { intent: ProtectedIntent; token: number };
 type Call = Fencing & {
-  connection: Connection;
+  connection: ReturnType<typeof connectionOf>;
   fencingToken: number | undefined;
   signal: AbortSignal;
 };
-type Active = { stopping: AbortController; result: OutcomePromise };
-type Attempt = { signal: AbortSignal; timeout: AbortSignal };
+type Active = { stopping: AbortController; result: Promise<Outcome> };
 type Request = { intent: ProtectedIntent; signal: AbortSignal };
+type Failure = { error: unknown; signal: AbortSignal; timeout: AbortSignal };
 type Problem = errors.UseBeadsProblemError;
 class InvalidPayload extends Error {}
 class MissingClaimToken extends Error {}
-const stopped: AdapterOutcome = { kind: "stopped" };
-const worker = "usebeads";
-const methodNames =
-  "ready get create add-dependency claim renew release comment update close";
-export const methods = new Set(methodNames.split(" "));
+class Unconfigured extends Error {}
+const stopped: Outcome = { kind: "stopped" };
+const missing: Outcome = { kind: "absent" };
 const reads = new Set(["ready", "get"]);
 const fenced = new Set(["renew", "release", "update", "close"]);
-const writes = new Set([...methods].slice(2));
 const updateNames =
   "changes revision if_match fencing_token fencingToken x_fencing_token expected_version expectedVersion";
 const updateKeys = new Set(updateNames.split(" "));
 const leaseKeys = ["x_lease_seconds", "lease_seconds", "leaseSeconds"];
 const versionKeys = ["expected_version", "expectedVersion"];
+const claimInput: BodyMaker = (fields, agent) =>
+  http.claimBody({
+    actor: textValue(fields, "actor") ?? agent,
+    leaseSeconds: integerFields(fields, leaseKeys),
+  });
+const closeInput: BodyMaker = (fields) =>
+  http.actionBody({
+    reason: textValue(fields, "reason"),
+    force: flag(fields, "force"),
+    expectedVersion: integerFields(fields, versionKeys),
+  });
 const routes: Readonly<Record<string, Route>> = {
   ready: ["GET", "ready"],
   get: ["GET", "issues/{target}"],
@@ -60,13 +64,18 @@ const routes: Readonly<Record<string, Route>> = {
   update: ["PATCH", "issues/{target}", updateInput],
   close: ["POST", "issues/{target}:close", closeInput],
 };
-const failed = (reason: string): AdapterOutcome => ({ kind: "failed", reason });
-const unknown = (evidence: string): AdapterOutcome => ({
-  kind: "unknown",
-  evidence,
-});
-function completed(receipt: string, result: string): AdapterOutcome {
-  return { kind: "completed", worker, receipt, result };
+export const methods = new Set(Object.keys(routes));
+const writes = new Set(Object.keys(routes).filter((m) => !reads.has(m)));
+const failed = (reason: string): Outcome => ({ kind: "failed", reason });
+const unknown = (evidence: string): Outcome => ({ kind: "unknown", evidence });
+const writePending = unknown("usebeads-write-pending");
+const writeAborted = unknown("usebeads-write-aborted");
+const isAborted = (signal: AbortSignal) => signal.aborted;
+const done = (o: Outcome) => o.kind === "completed" || o.kind === "failed";
+const abortedOutcome = (intent: ProtectedIntent) =>
+  writes.has(intent.method) ? writeAborted : stopped;
+function completed(receipt: string, result: string): Outcome {
+  return { kind: "completed", worker: "usebeads", receipt, result };
 }
 function own(intent: DeliveryIntent): intent is ProtectedIntent {
   return (
@@ -77,11 +86,8 @@ function own(intent: DeliveryIntent): intent is ProtectedIntent {
   );
 }
 function connectionOf(config: Config) {
-  const r = resolveUseBeadsSettings({
-    environment: process.env,
-    repository: config.repository,
-  });
-  if (!r.token || !r.tracker) return undefined;
+  const r = load({ environment: process.env, repository: config.repository });
+  if (!r.token || !r.tracker) throw new Unconfigured();
   const base = `${http.normalizeBaseUrl(r.url)}/t/${encodeURIComponent(r.tracker)}`;
   return { token: r.token, agent: r.workerActor ?? "cloving", base };
 }
@@ -135,17 +141,11 @@ function claimTokenOf(result: http.UseBeadsResult): number {
     throw new MissingClaimToken();
   return value;
 }
-async function rememberClaim(config: Config, claim: Claim) {
-  await journal.writeRecord(claimsFolder(config, claim.intent), {
-    name: "claim.json",
-    value: { fencingToken: claim.token },
-  });
-}
-function sendError(error: unknown, state: Attempt): Error {
-  if (state.signal.aborted) return new Error("usebeads-aborted");
-  if (error instanceof errors.UseBeadsProblemError) return error;
-  if (!state.timeout.aborted) return http.networkError();
-  return http.timeoutError(http.defaultTimeoutMs);
+function sendFailure({ error, signal, timeout }: Failure): never {
+  if (signal.aborted) throw new Error("usebeads-aborted", { cause: error });
+  if (error instanceof errors.UseBeadsProblemError) throw error;
+  if (timeout.aborted) throw http.timeoutError(http.defaultTimeoutMs);
+  throw http.networkError();
 }
 async function send(call: Call, spec: ReturnType<typeof requestOf>) {
   const { connection, signal } = call;
@@ -169,15 +169,9 @@ async function send(call: Call, spec: ReturnType<typeof requestOf>) {
         throw http.responseError({ response, text, token: connection.token });
       return http.successResult({ response, text });
     } catch (error) {
-      throw sendError(error, { signal, timeout });
+      sendFailure({ error, signal, timeout });
     }
   }
-}
-function claimInput(fields: Fields, agent: string): unknown {
-  return http.claimBody({
-    actor: textValue(fields, "actor") ?? agent,
-    leaseSeconds: integerFields(fields, leaseKeys),
-  });
 }
 function releaseInput(fields: Fields, agent: string): Record<string, unknown> {
   const force = flag(fields, "force");
@@ -197,49 +191,38 @@ function commentInput(fields: Fields, agent: string): unknown {
 }
 function updateInput(fields: Fields): Record<string, unknown> {
   const changes = record(fields["changes"]);
-  const body: Record<string, unknown> = { ...(changes ?? {}) };
+  const body: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(changes ?? {}))
+    if (!/fencing/i.test(name)) body[name] = value;
   for (const [name, value] of Object.entries(fields))
     if (!updateKeys.has(name)) body[name] = value;
   const expected = integerFields(fields, versionKeys);
   if (expected !== undefined) body["expected_version"] = expected;
   return body;
 }
-function closeInput(fields: Fields): unknown {
-  return http.actionBody({
-    reason: textValue(fields, "reason"),
-    force: flag(fields, "force"),
-    expectedVersion: integerFields(fields, versionKeys),
-  });
-}
 function requestOf(call: Call) {
-  const route = routes[call.intent.method];
+  const { fields, intent } = call;
+  const route = routes[intent.method];
   if (route === undefined) throw new Error("unsupported-effect");
   const [method, template, body] = route;
-  const path = `/v0/beads/${template.replace("{target}", encodeURIComponent(call.intent.target))}`;
-  let scoped: Readonly<Record<string, string>> = fenced.has(call.intent.method)
-    ? http.fencingHeaders(call.fencingToken)
-    : {};
-  if (call.intent.method === "update")
-    scoped = http.updateHeaders({
-      revision:
-        textValue(call.fields, "revision") ??
-        textValue(call.fields, "if_match"),
-      fencingToken: call.fencingToken,
-    });
-  const payload = body?.(call.fields, call.connection.agent);
+  const path = `/v0/beads/${template.replace("{target}", encodeURIComponent(intent.target))}`;
+  const revision =
+    textValue(fields, "revision") ?? textValue(fields, "if_match");
+  const scoped =
+    intent.method === "update"
+      ? http.updateHeaders({ revision, fencingToken: call.fencingToken })
+      : http.fencingHeaders(call.fencingToken);
+  const payload = body?.(fields, call.connection.agent);
   const headers: Record<string, string> = {
     Authorization: `Bearer ${call.connection.token}`,
     "X-Beads-Agent": call.connection.agent,
     Accept: "application/json",
-    ...(reads.has(call.intent.method)
-      ? {}
-      : { "Idempotency-Key": journal.operationKey(call.intent.operationId) }),
-    ...(payload === undefined ? {} : { "Content-Type": "application/json" }),
     ...scoped,
   };
-  const query = reads.has(call.intent.method)
-    ? queryOf(call.fields)
-    : undefined;
+  if (!reads.has(intent.method))
+    headers["Idempotency-Key"] = journal.operationKey(intent.operationId);
+  if (payload !== undefined) headers["Content-Type"] = "application/json";
+  const query = reads.has(intent.method) ? queryOf(fields) : undefined;
   const base = `${call.connection.base}${path}`;
   return {
     method,
@@ -275,7 +258,7 @@ function problemReason(error: errors.UseBeadsProblemError): string {
   if (error.code.startsWith("invalid_")) return "usebeads-invalid-input";
   return "usebeads-failed";
 }
-function problemOutcome(error: Problem, result: string): AdapterOutcome {
+function problemOutcome(error: Problem, result: string): Outcome {
   if (error.code === "invalid_response")
     return unknown("usebeads-invalid-response");
   if (error.status === 408 || (error.status ?? 0) >= 500)
@@ -284,7 +267,8 @@ function problemOutcome(error: Problem, result: string): AdapterOutcome {
     return failed(claimLost(error) ? "bead-claim-lost" : "usebeads-conflict");
   return { kind: "failed", reason: problemReason(error), result };
 }
-function failureOf(error: unknown): AdapterOutcome {
+function failureOf(error: unknown): Outcome {
+  if (error instanceof Unconfigured) return failed("usebeads-unconfigured");
   if (error instanceof InvalidPayload) return failed("invalid-payload");
   if (error instanceof MissingClaimToken)
     return failed("usebeads-claim-token-missing");
@@ -297,74 +281,88 @@ function failureOf(error: unknown): AdapterOutcome {
     ? problemOutcome(error, result)
     : { kind: "failed", reason: "usebeads-failed", result };
 }
-async function retained(folder: string, outcome: AdapterOutcome) {
-  if (outcome.kind === "completed" || outcome.kind === "failed")
-    await journal.writeRecord(folder, { name: "result.json", value: outcome });
+const savePrivate = async (folder: string, [name, value]: [string, unknown]) =>
+  journal.writeRecord(folder, { name, value, permissions: "private" });
+async function retained(folder: string, outcome: Outcome) {
+  if (done(outcome)) await savePrivate(folder, ["result.json", outcome]);
   return outcome;
 }
-async function saved(folder: string): Promise<AdapterOutcome | undefined> {
+async function saved(folder: string): Promise<Outcome | undefined> {
   const stored = record(await journal.readRecord(folder, "result.json"));
   if (stored === undefined) return undefined;
-  if (stored["kind"] === "failed") return failed(String(stored["reason"]));
-  if (stored["kind"] === "completed")
-    return completed(String(stored["receipt"]), String(stored["result"]));
+  const result = stored["result"];
+  const preserved = typeof result === "string" ? { result } : {};
+  if (stored["kind"] === "failed" && typeof stored["reason"] === "string")
+    return { kind: "failed", reason: stored["reason"], ...preserved };
+  if (
+    stored["kind"] === "completed" &&
+    typeof stored["receipt"] === "string" &&
+    typeof result === "string"
+  )
+    return completed(stored["receipt"], result);
   throw new Error("invalid-usebeads-journal");
 }
-async function submit(config: Config, request: Request): OutcomePromise {
+async function markWrite(folder: string, request: Request) {
+  const { intent, signal } = request;
+  if (!writes.has(intent.method)) return undefined;
+  const prior = await journal.readRecord(folder, "write.json");
+  if (prior !== undefined) return isAborted(signal) ? writePending : undefined;
+  if (isAborted(signal)) return stopped;
+  const marker = { method: intent.method, target: intent.target };
+  await savePrivate(folder, ["write.json", marker]);
+  if (!isAborted(signal)) return undefined;
+  await rm(join(folder, "write.json"), { force: true });
+  return stopped;
+}
+async function submit(config: Config, request: Request): Promise<Outcome> {
   const { intent, signal } = request;
   const { folder } = journal.located(config.journal, intent.operationId);
-  const known = await saved(folder);
-  if (known !== undefined) return known;
+  const prior = await observed(config, intent);
+  if (done(prior)) return prior;
   let responded = false;
   try {
     const fields = await fieldsOf(config, intent);
     const connection = connectionOf(config);
-    if (connection === undefined)
-      return await retained(folder, failed("usebeads-unconfigured"));
     const fencingToken = await fencingFor(config, { intent, fields });
     const call: Call = { intent, fields, connection, fencingToken, signal };
     const spec = requestOf(call);
-    if (writes.has(intent.method))
-      await journal.writeRecord(folder, {
-        name: "write.json",
-        value: { method: intent.method, target: intent.target },
-      });
+    const written = await markWrite(folder, request);
+    if (written !== undefined) return written;
     const result = await send(call, spec);
     responded = true;
     if (intent.method === "claim")
-      await rememberClaim(config, { intent, token: claimTokenOf(result) });
+      await savePrivate(claimsFolder(config, intent), [
+        "claim.json",
+        { fencingToken: claimTokenOf(result) },
+      ]);
     const receipt = journal.operationKey(intent.operationId);
     return await retained(folder, completed(receipt, JSON.stringify(result)));
   } catch (error) {
     if (responded) return unknown("usebeads-completion-pending");
-    if (signal.aborted)
-      return writes.has(intent.method)
-        ? unknown("usebeads-write-aborted")
-        : stopped;
+    if (signal.aborted) return abortedOutcome(intent);
     const outcome = failureOf(error);
-    return outcome.kind === "failed" ? retained(folder, outcome) : outcome;
+    if (outcome.kind !== "failed") return outcome;
+    return prior.kind === "unknown" ? writePending : retained(folder, outcome);
   }
 }
-async function observed(
-  config: Config,
-  intent: ProtectedIntent,
-): OutcomePromise {
+async function observed(config: Config, intent: ProtectedIntent) {
   const { folder } = journal.located(config.journal, intent.operationId);
   const known = await saved(folder);
   if (known !== undefined) return known;
-  const pending = record(await journal.readRecord(folder, "write.json"));
-  if (pending === undefined) return { kind: "absent" };
-  return unknown("usebeads-write-pending");
+  const marker = await journal.readRecord(folder, "write.json");
+  return marker === undefined ? missing : writePending;
 }
 async function stoppedWhenAbsent(config: Config, intent: ProtectedIntent) {
   const known = await observed(config, intent);
   return known.kind === "absent" ? stopped : known;
 }
-export function useBeadsWorker(config: Config): EffectDelivery {
+export function useBeadsWorker(config: Config) {
   const active = new Map<string, Active>();
   const deliver = (intent: DeliveryIntent, signal: AbortSignal) => {
     if (!own(intent)) return Promise.resolve(failed("unsupported-effect"));
     if (signal.aborted) return stoppedWhenAbsent(config, intent);
+    const running = active.get(intent.operationId);
+    if (running !== undefined) return running.result;
     const stopping = new AbortController();
     const result = submit(config, {
       intent,
@@ -375,25 +373,27 @@ export function useBeadsWorker(config: Config): EffectDelivery {
   };
   return {
     deliver,
-    reconcile: (intent) => {
+    reconcile: (intent: DeliveryIntent) => {
       if (!own(intent)) return Promise.resolve(failed("unsupported-effect"));
-      return active.has(intent.operationId)
-        ? Promise.resolve(unknown("usebeads-delivery-active"))
-        : observed(config, intent);
+      if (!active.has(intent.operationId)) return observed(config, intent);
+      return Promise.resolve(unknown("usebeads-delivery-active"));
     },
-    retry: async (intent, signal) => {
+    retry: async (intent: DeliveryIntent, signal: AbortSignal) => {
       if (!own(intent)) return failed("unsupported-effect");
       const known = await observed(config, intent);
-      return known.kind === "completed" || known.kind === "failed"
-        ? known
-        : deliver(intent, signal);
+      if (done(known)) return known;
+      return deliver(intent, signal);
     },
-    stop: async (intent) => {
+    stop: async (intent: DeliveryIntent) => {
       if (!own(intent)) return failed("unsupported-effect");
-      const running = active.get(intent.operationId);
-      running?.stopping.abort();
-      await running?.result;
+      active.get(intent.operationId)?.stopping.abort();
+      await active.get(intent.operationId)?.result;
       return stoppedWhenAbsent(config, intent);
+    },
+    close: async () => {
+      const entries = [...active.values()];
+      for (const entry of entries) entry.stopping.abort();
+      await Promise.allSettled(entries.map((entry) => entry.result));
     },
   };
 }
