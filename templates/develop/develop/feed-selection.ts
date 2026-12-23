@@ -46,12 +46,16 @@ function singleLine(text: string): string {
   return text.replace(/[\r\n]+/g, " ");
 }
 
+function markerSafe(text: string): string {
+  return text.replace(/^GitHub issue:/gm, "GitHub issue\\:");
+}
+
 function ticketText(issue: ReadyIssue): string {
   const repository = new URL(issue.url).pathname
     .split("/")
     .slice(1, 3)
     .join("/");
-  return `# ${singleLine(issue.title)}\n\nGitHub issue: ${repository}#${String(issue.number)}\n\n${issue.body}`;
+  return `# ${singleLine(issue.title)}\n\nGitHub issue: ${repository}#${String(issue.number)}\n\n${markerSafe(issue.body)}`;
 }
 
 interface Selection {
@@ -163,7 +167,7 @@ function issueKeyOf(issue: ReadyIssue): string | null {
   try {
     const parts = new URL(issue.url).pathname.split("/").filter(Boolean);
     if (parts.length < 4 || parts[2] !== "issues") return null;
-    return `${parts[0] ?? ""}/${parts[1] ?? ""}#${String(issue.number)}`;
+    return `${(parts[0] ?? "").toLowerCase()}/${(parts[1] ?? "").toLowerCase()}#${String(issue.number)}`;
   } catch {
     return null;
   }
@@ -171,11 +175,12 @@ function issueKeyOf(issue: ReadyIssue): string | null {
 
 function externalKeyOf(reference: string | null): string | null {
   if (reference === null) return null;
-  const shorthand = /^([\w.-]+\/[\w.-]+)#([1-9]\d*)$/.exec(reference);
+  const normalized = reference.toLowerCase();
+  const shorthand = /^([\w.-]+\/[\w.-]+)#([1-9]\d*)$/.exec(normalized);
   if (shorthand !== null) return `${shorthand[1] ?? ""}#${shorthand[2] ?? ""}`;
   const url =
     /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/([1-9]\d*)$/.exec(
-      reference,
+      normalized,
     );
   if (url !== null) return `${url[1] ?? ""}#${url[2] ?? ""}`;
   return null;
@@ -263,7 +268,7 @@ function addMixedIssue(selection: Selection, issue: ReadyIssue): void {
 function addMixedBead(selection: Selection, bead: ReadyBead): void {
   addMixedPick(selection, {
     id: bead.id,
-    text: `# ${singleLine(bead.title)}\n\nUseBeads bead: ${bead.tracker}/${bead.id}\n\n${bead.description}`,
+    text: `# ${singleLine(bead.title)}\n\nUseBeads bead: ${bead.tracker}/${bead.id}\n\n${markerSafe(bead.description)}`,
   });
 }
 

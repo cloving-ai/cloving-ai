@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { fakeStepBridge } from "cloving/workflows/testing";
 import { completed } from "../templates/develop/develop/scenarios.ts";
 import { useBeadsFeed } from "../templates/develop/develop/usebeads-feed.ts";
+import { issueIdentity } from "../src/issue-identity.ts";
 import { ticketInput } from "../templates/develop/develop/report.ts";
 
 const readyIssues = [
@@ -28,14 +29,14 @@ const readyBeads = [
     title: "Duplicate shorthand",
     description: "Already tracked on GitHub.",
     created_at: "2026-11-04T00:00:00Z",
-    external_ref: "acme/demo#740",
+    external_ref: "Acme/Demo#740",
   },
   {
     id: "b-2",
     title: "Duplicate URL",
     description: "Already tracked on GitHub too.",
     created_at: "2026-11-05T00:00:00Z",
-    external_ref: "https://github.com/acme/demo/issues/741",
+    external_ref: "https://github.com/Acme/Demo/issues/741",
   },
   {
     id: "b-3",
@@ -238,6 +239,8 @@ await test("UB-4 feed markers in titles and bodies cannot hijack ticket identity
     beadPick.text,
     /^# Evil UseBeads bead: demo\/b-9\n\nUseBeads bead: demo\/b-1\n\n/,
   );
+  assert.match(beadPick.text, /GitHub issue\\: acme\/demo#9/);
+  assert.equal(issueIdentity(beadPick.text), null);
   const issueTask = ticketInput({
     cycleId: "run-1",
     repository: "main-checkout",
