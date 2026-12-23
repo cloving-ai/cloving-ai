@@ -27,6 +27,16 @@ export interface ReadyIssue {
   readonly bodyOmitted?: "result-too-large" | "body-limit";
 }
 
+export interface ReadyBead {
+  readonly tracker: string;
+  readonly id: string;
+  readonly title: string;
+  readonly description: string;
+  readonly createdAt: string;
+  readonly externalRef: string | null;
+  readonly blocked: boolean;
+}
+
 export interface BlockerState {
   readonly number: number;
   readonly state: "open" | "closed" | "missing";
@@ -139,4 +149,151 @@ export function blockerNumbersOf(
     for (const number of needed) numbers.add(number);
   }
   return Array.from(numbers);
+}
+
+type MixedCandidate =
+  | { readonly kind: "issue"; readonly issue: ReadyIssue }
+  | { readonly kind: "bead"; readonly bead: ReadyBead };
+
+function issueKeyOf(issue: ReadyIssue): string | null {
+  try {
+    const parts = new URL(issue.url).pathname.split("/").filter(Boolean);
+    if (parts.length < 4 || parts[2] !== "issues") return null;
+    return `${parts[0] ?? ""}/${parts[1] ?? ""}#${String(issue.number)}`;
+  } catch {
+    return null;
+  }
+}
+
+function externalKeyOf(reference: string | null): string | null {
+  if (reference === null) return null;
+  const shorthand = /^([\w.-]+\/[\w.-]+)#([1-9]\d*)$/.exec(reference);
+  if (shorthand !== null) return `${shorthand[1] ?? ""}#${shorthand[2] ?? ""}`;
+  const url =
+    /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/([1-9]\d*)$/.exec(
+      reference,
+    );
+  if (url !== null) return `${url[1] ?? ""}#${url[2] ?? ""}`;
+  return null;
+}
+
+function mixedCandidates(
+  ready: readonly ReadyIssue[],
+  beads: readonly ReadyBead[],
+): readonly MixedCandidate[] {
+  const candidates: MixedCandidate[] = ready.map((issue) => ({
+    kind: "issue",
+    issue,
+  }));
+  for (const bead of beads) candidates.push({ kind: "bead", bead });
+  return candidates.sort((left, right) => {
+    const leftItem = left.kind === "issue" ? left.issue : left.bead;
+    const rightItem = right.kind === "issue" ? right.issue : right.bead;
+    return (
+      leftItem.createdAt.localeCompare(rightItem.createdAt) ||
+      mixedId(left).localeCompare(mixedId(right))
+    );
+  });
+}
+
+function mixedId(candidate: MixedCandidate): string {
+  return candidate.kind === "issue"
+    ? String(candidate.issue.number)
+    : candidate.bead.id;
+}
+
+function mixedIssueReason(
+  issue: ReadyIssue,
+  context: {
+    readonly known: ReadonlyMap<number, BlockerState["state"]>;
+    readonly active: readonly string[];
+  },
+): string | null {
+  const id = String(issue.number);
+  const blockers = blockersOf(issue.body);
+  if (
+    blockers.some((number) => !Number.isSafeInteger(number)) &&
+    !context.active.includes(id)
+  )
+    return "invalid blocker number";
+  const blocker = blockers.find(
+    (number) => context.known.get(number) !== "closed",
+  );
+  if (blocker !== undefined) return `waits for #${String(blocker)}`;
+  if (context.active.includes(id)) return "in work";
+  if (issue.bodyOmitted !== undefined)
+    return issue.bodyOmitted === "body-limit"
+      ? "ticket too large"
+      : "issue result too large";
+  return null;
+}
+
+function mixedBeadReason(
+  bead: ReadyBead,
+  issueKeys: ReadonlySet<string>,
+): string | null {
+  if (bead.blocked) return "blocked";
+  const key = externalKeyOf(bead.externalRef);
+  if (key !== null && issueKeys.has(key)) return "already on GitHub";
+  return null;
+}
+
+function addMixedPick(
+  selection: Selection,
+  pick: { readonly id: string; readonly text: string },
+): void {
+  if (new TextEncoder().encode(pick.text).length > 65536) {
+    skip(selection, { id: pick.id, reason: "ticket too large" });
+    return;
+  }
+  if (selection.picks.length < 20) selection.picks.push(pick);
+}
+
+function addMixedIssue(selection: Selection, issue: ReadyIssue): void {
+  addMixedPick(selection, {
+    id: String(issue.number),
+    text: ticketText(issue),
+  });
+}
+
+function addMixedBead(selection: Selection, bead: ReadyBead): void {
+  addMixedPick(selection, {
+    id: bead.id,
+    text: `# ${bead.title}\n\nUseBeads bead: ${bead.tracker}/${bead.id}\n\n${bead.description}`,
+  });
+}
+
+interface MixedSelectionRequest {
+  readonly beads: readonly ReadyBead[];
+  readonly states: readonly BlockerState[];
+  readonly active: readonly string[];
+}
+
+export function mixedSelected(
+  ready: readonly ReadyIssue[],
+  request: MixedSelectionRequest,
+): Selection {
+  const { beads, states, active } = request;
+  const known = new Map(states.map((item) => [item.number, item.state]));
+  const issueKeys = new Set<string>();
+  for (const issue of ready) {
+    const key = issueKeyOf(issue);
+    if (key !== null) issueKeys.add(key);
+  }
+  const candidates = mixedCandidates(ready, beads);
+  const result: Selection = { picks: [], skipped: [] };
+  for (const candidate of candidates) {
+    const id = mixedId(candidate);
+    const reason =
+      candidate.kind === "issue"
+        ? mixedIssueReason(candidate.issue, { known, active })
+        : mixedBeadReason(candidate.bead, issueKeys);
+    if (reason !== null) {
+      skip(result, { id, reason });
+      continue;
+    }
+    if (candidate.kind === "issue") addMixedIssue(result, candidate.issue);
+    else addMixedBead(result, candidate.bead);
+  }
+  return bounded(result, candidates.map(mixedId));
 }

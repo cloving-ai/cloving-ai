@@ -59,6 +59,44 @@ The queue declares `{ "everySeconds": 120, "lanes": 1, "feed": "developFeed" }`.
 It needs no `tickets.nextCommand` or `tickets.readyCommand`. Manual `--ticket`
 runs still need `tickets.command`.
 
+UseBeads is opt-in. Replace `develop.ts` with wrappers around
+`developWithBeads` and `useBeadsFeed` from `develop/recovery-scenarios.ts` so
+the work function claims beads and the queue feed includes ready beads:
+
+```ts
+import type { CycleOutcome } from "cloving/workflows";
+import type { DevelopInput } from "./develop/report.ts";
+import {
+  developWithBeads,
+  useBeadsFeed,
+} from "./develop/recovery-scenarios.ts";
+
+export async function develop(request: DevelopInput): Promise<CycleOutcome> {
+  "use workflow";
+  return await developWithBeads(request);
+}
+
+export async function developFeed() {
+  "use workflow";
+  return await useBeadsFeed("demo", "cloving-ai");
+}
+```
+
+In `develop.declaration.json`, set `workflow.effectLimit` to 100, add
+`usebeads` to `workflow.capabilities`, and declare the `usebeads` methods
+`ready`, `claim`, `renew`, `release`, `comment`, `update`, and `close`. Keep the
+`github` feed methods when the default feed remains. `useBeadsFeed` merges ready
+beads with the GitHub `cloving: ready` picks, keeps the shared limits of 20
+picks and 50 skips, and skips a bead whose `external_ref` names a ready issue of
+this repository. Each bead pick carries the `UseBeads bead: <tracker>/<id>`
+line. `developWithBeads` claims the bead before the work starts, renews its lease
+before opening the pull request and before merging, and comments the pull
+request URL. After a merge it closes the bead with the URL as the reason. An
+unmerged close comments the URL and sets the bead to `blocked`, and partial
+work comments and releases the bead to ready. A lost claim ends the run with
+`bead-claim-lost`; a lost lease ends it with `bead-lease-lost` before the next
+write.
+
 `develop/next-ticket.mts` and `develop/ready-tickets.mts` stay for one release.
 The feed replaces these scripts. Both scripts still use `develop/ticket-queue.mts`
 and the same dependency sentence rules. `template.json` no longer sets their
@@ -381,7 +419,11 @@ To select the demo, edit `develop/round.ts`:
   add the lines below.
 
 ```typescript
-const demo = await recordDemo({ input: request.input, round: round, pull: pull });
+const demo = await recordDemo({
+  input: request.input,
+  round: round,
+  pull: pull,
+});
 if (demo !== null) return demo;
 ```
 

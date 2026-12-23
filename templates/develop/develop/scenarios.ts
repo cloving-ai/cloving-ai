@@ -115,3 +115,105 @@ export function partialEffects(
     "github partial-issue": [completed({ ticketStatus: "partial" })],
   };
 }
+
+type EffectResult =
+  | ReturnType<typeof completed>
+  | {
+      readonly kind: "failed";
+      readonly operationId: string;
+      readonly reason: string;
+    };
+
+type RequestLike = readonly unknown[];
+
+type QuestionLike = {
+  readonly kind: string;
+  readonly gateId: string;
+  readonly prompt: string;
+};
+
+export function editable(): Record<
+  keyof ReturnType<typeof effects>,
+  EffectResult[]
+> {
+  return effects();
+}
+
+export function failure(reason: string) {
+  return { kind: "failed" as const, operationId: "failed", reason };
+}
+
+export function calls(requests: readonly RequestLike[]): string[] {
+  return requests.map((request) => {
+    if (request[0] === "effect") {
+      const effect = request[1] as { readonly method?: string };
+      return effect.method ?? "effect";
+    }
+    if (request[0] === "sleep") {
+      const sleep = request[1] as { readonly seconds?: number };
+      return typeof sleep.seconds === "number"
+        ? `sleep ${String(sleep.seconds)}`
+        : "sleep";
+    }
+    return String(request[0]);
+  });
+}
+
+export function failingRounds(merges: readonly ReturnType<typeof completed>[]) {
+  const scenario = effects();
+  const rounds = merges.length;
+  return {
+    ...scenario,
+    "claude run-turn": Array.from(
+      { length: rounds },
+      () => scenario["claude run-turn"][0] ?? completed(null),
+    ),
+    "github open-pr": Array.from(
+      { length: rounds },
+      () => scenario["github open-pr"][0] ?? completed(null),
+    ),
+    "github wait-review": Array.from(
+      { length: rounds },
+      () => scenario["github wait-review"][0] ?? completed(null),
+    ),
+    "github merge": merges,
+  };
+}
+
+export const checkFailed = completed({
+  reason: "check-failed",
+  output: "Check output.\n",
+});
+
+export function answered(answer: string) {
+  return { decision: "answered" as const, answer };
+}
+
+export function questions(requests: readonly RequestLike[]): QuestionLike[] {
+  return requests.flatMap((request) =>
+    request[0] === "waitForDecision" ? [request[1] as QuestionLike] : [],
+  );
+}
+
+export const conflictOutput = [
+  "Auto-merging src/counter.ts",
+  "CONFLICT (content): Merge conflict in src/counter.ts",
+  "CONFLICT (modify/delete): src/old.ts deleted in origin/main and modified in HEAD.",
+  "Automatic merge failed; fix conflicts and then commit the result.",
+  "src/counter.ts",
+  "src/old.ts",
+].join("\n");
+
+export const conflict = completed({
+  reason: "merge-conflict",
+  output: conflictOutput,
+});
+
+export function retried<Value>(value: Value) {
+  return [
+    failure("git-call-failed"),
+    failure("git-network-failed"),
+    failure("github-network-failed"),
+    value,
+  ];
+}

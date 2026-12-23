@@ -28,6 +28,7 @@ export function ticketInput(input: DevelopInput): DevelopTask {
     repository: input.repository,
     ticket: input.input.ticket.text,
     issue: ticketIssue(input.input.ticket.text),
+    bead: ticketBead(input.input.ticket.text),
   };
 }
 
@@ -38,7 +39,13 @@ export function promptInput(input: DevelopInput): DevelopTask {
     repository: input.repository,
     ticket: input.input.prompt,
     issue: null,
+    bead: null,
   };
+}
+
+export interface TicketBead {
+  readonly tracker: string;
+  readonly id: string;
 }
 
 export interface DevelopTask {
@@ -50,6 +57,7 @@ export interface DevelopTask {
     readonly repository: string;
     readonly number: number;
   } | null;
+  readonly bead?: TicketBead | null;
   readonly lessons?: DevelopLessons;
 }
 
@@ -61,6 +69,21 @@ function ticketIssue(ticket: string) {
     repository: match[2] ?? "",
     number: Number(match[3]),
   };
+}
+
+const beadTrackerPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+const beadIdPattern = /^[A-Za-z0-9._:-]{1,64}$/;
+
+export function ticketBead(ticket: string): TicketBead | null {
+  const match =
+    /^UseBeads bead: ([A-Za-z0-9][A-Za-z0-9_-]{0,127})\/([A-Za-z0-9._:-]{1,64})$/m.exec(
+      ticket,
+    );
+  if (match === null) return null;
+  const tracker = match[1] ?? "";
+  const id = match[2] ?? "";
+  if (!beadTrackerPattern.test(tracker) || !beadIdPattern.test(id)) return null;
+  return { tracker, id };
 }
 
 export interface DevelopReport {
