@@ -61,14 +61,14 @@ runs still need `tickets.command`.
 
 UseBeads is opt-in. Replace `develop.ts` with wrappers around
 `developWithBeads` from `develop/recovery-scenarios.ts` and `useBeadsFeed` from
-`develop/round.ts` so the work function claims beads and the queue feed includes
-ready beads:
+`develop/usebeads-feed.ts` so the work function claims beads and the queue feed
+includes ready beads:
 
 ```ts
 import type { CycleOutcome } from "cloving/workflows";
 import type { DevelopInput } from "./develop/report.ts";
 import { developWithBeads } from "./develop/recovery-scenarios.ts";
-import { useBeadsFeed } from "./develop/round.ts";
+import { useBeadsFeed } from "./develop/usebeads-feed.ts";
 
 export async function develop(request: DevelopInput): Promise<CycleOutcome> {
   "use workflow";

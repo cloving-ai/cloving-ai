@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fakeStepBridge } from "cloving/workflows/testing";
 import { completed } from "../templates/develop/develop/scenarios.ts";
-import { useBeadsFeed } from "../templates/develop/develop/round.ts";
+import { useBeadsFeed } from "../templates/develop/develop/usebeads-feed.ts";
 import { ticketInput } from "../templates/develop/develop/report.ts";
 
 const readyIssues = [
