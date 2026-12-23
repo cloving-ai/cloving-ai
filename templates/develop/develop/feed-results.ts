@@ -109,7 +109,7 @@ const timestampBounds: readonly (readonly [number, number])[] = [
 ];
 
 function validTimestampParts(match: RegExpExecArray): boolean {
-  const values = match.slice(1);
+  const values: readonly (string | undefined)[] = match.slice(1);
   return values.every((raw, index) => {
     const range = timestampBounds.at(index);
     if (raw === undefined) return index >= 6;

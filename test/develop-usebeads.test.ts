@@ -311,10 +311,8 @@ await test("UB-4 default develop workflow leaves GitHub tickets unchanged", asyn
 
 const optInSource = `import type { CycleOutcome } from "cloving/workflows";
 import type { DevelopInput } from "./develop/report.ts";
-import {
-  developWithBeads,
-  useBeadsFeed,
-} from "./develop/recovery-scenarios.ts";
+import { developWithBeads } from "./develop/recovery-scenarios.ts";
+import { useBeadsFeed } from "./develop/round.ts";
 
 export async function develop(request: DevelopInput): Promise<CycleOutcome> {
   "use workflow";

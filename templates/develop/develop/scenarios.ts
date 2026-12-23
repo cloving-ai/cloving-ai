@@ -143,16 +143,33 @@ export function failure(reason: string) {
   return { kind: "failed" as const, operationId: "failed", reason };
 }
 
+type RequestRecord = { readonly [key: string]: unknown };
+
+function isRecord(value: unknown): value is RequestRecord {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isQuestion(value: unknown): value is QuestionLike {
+  return (
+    isRecord(value) &&
+    typeof value["kind"] === "string" &&
+    typeof value["gateId"] === "string" &&
+    typeof value["prompt"] === "string"
+  );
+}
+
 export function calls(requests: readonly RequestLike[]): string[] {
   return requests.map((request) => {
     if (request[0] === "effect") {
-      const effect = request[1] as { readonly method?: string };
-      return effect.method ?? "effect";
+      const effect = request[1];
+      return isRecord(effect) && typeof effect["method"] === "string"
+        ? effect["method"]
+        : "effect";
     }
     if (request[0] === "sleep") {
-      const sleep = request[1] as { readonly seconds?: number };
-      return typeof sleep.seconds === "number"
-        ? `sleep ${String(sleep.seconds)}`
+      const sleep = request[1];
+      return isRecord(sleep) && typeof sleep["seconds"] === "number"
+        ? `sleep ${String(sleep["seconds"])}`
         : "sleep";
     }
     return String(request[0]);
@@ -191,7 +208,9 @@ export function answered(answer: string) {
 
 export function questions(requests: readonly RequestLike[]): QuestionLike[] {
   return requests.flatMap((request) =>
-    request[0] === "waitForDecision" ? [request[1] as QuestionLike] : [],
+    request[0] === "waitForDecision" && isQuestion(request[1])
+      ? [request[1]]
+      : [],
   );
 }
 

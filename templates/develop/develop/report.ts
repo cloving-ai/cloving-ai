@@ -70,9 +70,10 @@ export interface DevelopTask {
 }
 
 function ticketIssue(ticket: string) {
-  const match = /^(?:[^\n]+\n\n)?GitHub issue: ([\w.-]+)\/([\w.-]+)#(\d+)/.exec(
-    ticket,
-  );
+  const match =
+    /^(?:[^\n]+\n(?:\n)?)?GitHub issue: ([\w.-]+)\/([\w.-]+)#(\d+)/.exec(
+      ticket,
+    );
   if (match === null) return null;
   return {
     owner: match[1] ?? "",
@@ -86,7 +87,7 @@ const beadIdPattern = /^[A-Za-z0-9._:-]{1,64}$/;
 
 export function ticketBead(ticket: string): TicketBead | null {
   const match =
-    /^(?:[^\n]+\n\n)?UseBeads bead: ([A-Za-z0-9][A-Za-z0-9_-]{0,127})\/([A-Za-z0-9._:-]{1,64})(?:\n|$)/.exec(
+    /^(?:[^\n]+\n(?:\n)?)?UseBeads bead: ([A-Za-z0-9][A-Za-z0-9_-]{0,127})\/([A-Za-z0-9._:-]{1,64})(?:\n|$)/.exec(
       ticket,
     );
   if (match === null) return null;
@@ -94,6 +95,11 @@ export function ticketBead(ticket: string): TicketBead | null {
   const id = match[2] ?? "";
   if (!beadTrackerPattern.test(tracker) || !beadIdPattern.test(id)) return null;
   return { tracker, id };
+}
+
+export function beadOf(task: DevelopTask): TicketBead | null {
+  if (task.bead !== undefined) return task.bead;
+  return ticketBead(task.ticket);
 }
 
 export interface DevelopReport {
@@ -251,4 +257,114 @@ export function repair(input: {
     output: result.output,
     remaining: report.status.kind === "partial" ? report.status.remaining : [],
   };
+}
+
+export function blockedBead(task: DevelopTask, reason: string): CycleOutcome {
+  return {
+    kind: "blocked",
+    cycleId: task.cycleId,
+    reason,
+    evidenceId: "bead",
+  };
+}
+
+export function failedFinish(outcome: CycleOutcome): CycleOutcome {
+  if (outcome.kind !== "handoff_requested") return outcome;
+  if (outcome.ticketStatus === undefined)
+    return {
+      kind: outcome.kind,
+      cycleId: outcome.cycleId,
+      promotionId: outcome.promotionId,
+      issueUpdate: "failed",
+    };
+  return {
+    kind: outcome.kind,
+    cycleId: outcome.cycleId,
+    promotionId: outcome.promotionId,
+    ticketStatus: outcome.ticketStatus,
+    issueUpdate: "failed",
+  };
+}
+
+export interface BeadFinishWork {
+  readonly pending: "finish";
+  readonly input: DevelopTask;
+  readonly round: number;
+  readonly report: DevelopReport;
+  readonly pull: PullRequest;
+  readonly outcome: CycleOutcome;
+}
+
+export interface BeadClosedWork {
+  readonly pending: "closed";
+  readonly input: DevelopTask;
+  readonly round: number;
+  readonly pull: PullRequest;
+  readonly outcome: CycleOutcome;
+}
+
+export type BeadPending = BeadFinishWork | BeadClosedWork;
+export type BeadRoundResult = CycleOutcome | DevelopFeedback | BeadPending;
+
+export function recoveredFeedback(
+  recovered: CycleOutcome | DevelopFeedback,
+  pull: PullRequest,
+): CycleOutcome | DevelopFeedback {
+  if ("kind" in recovered) return recovered;
+  return {
+    reason: recovered.reason,
+    output: recovered.output,
+    remaining: recovered.remaining,
+    limit: recovered.limit ?? 4,
+    conflicts: recovered.conflicts ?? 0,
+    pull,
+  };
+}
+
+export interface RoundState {
+  readonly outcome: CycleOutcome | null;
+  readonly feedback: DevelopFeedback | null;
+  readonly pending: BeadPending | null;
+}
+
+export type BeadStep = { readonly input: DevelopTask; readonly round: number };
+export type BeadPull = BeadStep & { readonly pull: PullRequest };
+export type BeadFinish = BeadPull & { readonly report: DevelopReport };
+export type BeadRenew = BeadStep & { readonly key: string };
+export type BeadRelease = {
+  readonly bead: TicketBead;
+  readonly round: number;
+  readonly pull: PullRequest | null;
+  readonly remaining: readonly string[];
+};
+
+export interface BeadSetupStop {
+  readonly started: CycleOutcome | null;
+  readonly failure: DevelopFailure | null;
+}
+
+export interface BeadRoundsEnd {
+  readonly input: DevelopTask;
+  readonly round: number;
+  readonly outcome: CycleOutcome | null;
+  readonly failure: DevelopFailure | null;
+}
+
+export function beadFailed(result: { readonly kind: string }): boolean {
+  return result.kind !== "completed";
+}
+
+export function appliedRound(
+  state: RoundState,
+  result: BeadRoundResult,
+): RoundState {
+  if ("pending" in result)
+    return {
+      outcome: result.outcome,
+      feedback: state.feedback,
+      pending: result,
+    };
+  if ("kind" in result)
+    return { outcome: result, feedback: state.feedback, pending: null };
+  return { outcome: null, feedback: result, pending: null };
 }
