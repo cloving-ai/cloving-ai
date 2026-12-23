@@ -288,7 +288,7 @@ async function openDaemon(settings: DaemonSettings): Promise<DaemonOpening> {
   restartTrace("adapters-start");
   const resources = adapters(settings, { given: ports, generations });
   restartTrace("adapters-end");
-  const { worker, github, runs, handoff, commands } = resources;
+  const { worker, github, runs, handoff, usebeads, commands } = resources;
   await mkdir(join(settings.directory, "state"), { recursive: true });
   await mkdir(settings.runtimeDirectory, { recursive: true, mode: 0o700 });
   const controls = controlConnections(settings);
@@ -308,7 +308,7 @@ async function openDaemon(settings: DaemonSettings): Promise<DaemonOpening> {
     workflows: admitted.registrations,
     delivery: deliveryRouter({
       runs,
-      effects: { claude: worker, github, handoff, command: commands },
+      effects: { claude: worker, github, handoff, command: commands, usebeads },
     }),
     effects: { leaseMilliseconds: turnLeaseMilliseconds },
     host: async (ports) => {
