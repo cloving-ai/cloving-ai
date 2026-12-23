@@ -26,6 +26,7 @@ import {
   type CommandWorkerSettings,
 } from "./command-worker.ts";
 import { handoffWorker } from "./handoff-worker.ts";
+import { useBeadsWorker } from "./usebeads-methods.ts";
 import type { EffectDelivery } from "./delivery-router.ts";
 import type { TurnProfiles } from "../turn-profile.ts";
 import type { TokenPrices } from "../token-prices.ts";
@@ -105,6 +106,7 @@ export interface Adapters {
   readonly github: GithubWorker;
   readonly runs: StartDelivery;
   readonly handoff: EffectDelivery;
+  readonly usebeads: ReturnType<typeof useBeadsWorker>;
   readonly commands: CommandWorker;
   readonly recoveries: TurnRecoveries;
 }
@@ -173,16 +175,11 @@ export function adapters(
   const report = async (
     effect: Parameters<HostPorts["reportEffect"]>[0],
   ): Promise<unknown> => (await given).reportEffect(effect);
-  const turnSettings = turnSettingsSource({
-    profiles: settings.profiles ?? {},
-    fallbackModels: settings.fallbackModels ?? [],
-    tokenPrices: settings.tokenPrices ?? {},
-  });
-  const recoveries = turnRecoveries();
+  const state = stateOf(settings);
   const worker = claudeWorker({
     ...workerHarness(settings),
-    recovered: recoveries.note,
-    turnSettings: turnSettings.current,
+    recovered: state.recoveries.note,
+    turnSettings: state.turnSettings.current,
     workflowId: async (runId) => (await given).workflow.id(runId),
     repository,
     document,
@@ -211,12 +208,35 @@ export function adapters(
         ?.workflow,
   });
   const handoff = handoffOf(settings, given);
+  const usebeads = useBeadsOf(settings, document);
   const commands = commandsOf(settings, {
     document,
     report,
-    recovered: recoveries.note,
+    recovered: state.recoveries.note,
   });
-  return { worker, github, runs, handoff, commands, turnSettings, recoveries };
+  return { worker, github, runs, handoff, usebeads, commands, ...state };
+}
+
+function stateOf(settings: DaemonSettings) {
+  return {
+    turnSettings: turnSettingsSource({
+      profiles: settings.profiles ?? {},
+      fallbackModels: settings.fallbackModels ?? [],
+      tokenPrices: settings.tokenPrices ?? {},
+    }),
+    recoveries: turnRecoveries(),
+  };
+}
+
+function useBeadsOf(
+  settings: DaemonSettings,
+  document: (digest: string) => Promise<string | undefined>,
+): ReturnType<typeof useBeadsWorker> {
+  return useBeadsWorker({
+    repository: settings.repository,
+    journal: join(settings.directory, "usebeads"),
+    document,
+  });
 }
 
 function commandsOf(

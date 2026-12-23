@@ -32,7 +32,9 @@ export interface WorkflowDeclaration {
   readonly effectLimit: number;
   readonly chainLimit?: number;
   readonly spendLimitUsd?: number;
-  readonly capabilities: readonly ("claude" | "github" | "command")[];
+  readonly capabilities: readonly (
+    "claude" | "github" | "command" | "usebeads"
+  )[];
   readonly input: SubmissionContract;
   readonly stages?: readonly WorkflowStage[];
   readonly handoffs?: readonly string[];
@@ -66,6 +68,8 @@ export function feedMethodReadOnly(effect: {
 }): boolean {
   if (effect.capability === "command")
     return effect.method?.startsWith("run:") === true;
+  if (effect.capability === "usebeads")
+    return ["ready", "get"].includes(effect.method ?? "");
   return (
     effect.capability === "github" &&
     ["issues", "issue-states", "review-threads"].includes(effect.method ?? "")
@@ -262,7 +266,8 @@ function isCapabilities(
       (capability: unknown) =>
         capability === "claude" ||
         capability === "github" ||
-        capability === "command",
+        capability === "command" ||
+        capability === "usebeads",
     )
   );
 }
