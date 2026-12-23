@@ -134,6 +134,65 @@ await test("UB-4 a lost claim stops the run before any work with bead-claim-lost
   );
 });
 
+await test("UB-4 setup failure releases the claimed bead", async () => {
+  using bridge = fakeStepBridge({
+    effects: {
+      "usebeads claim": [usebeadsOk()],
+      "github prepare": [usebeadsFailed()],
+      "usebeads comment": [usebeadsOk()],
+      "usebeads release": [usebeadsOk()],
+    },
+  });
+  await assert.rejects(() => developWithBeads(beadInput), /usebeads-failed/);
+  assert.deepEqual(
+    effectRequests(bridge.requests)
+      .filter((request) => request.capability === "usebeads")
+      .map((request) => request.method),
+    ["claim", "comment", "release"],
+  );
+});
+
+await test("UB-4 an unmerged close reports a failed write-back", async () => {
+  for (const method of ["comment", "update"] as const) {
+    using bridge = fakeStepBridge({
+      effects: {
+        "github close-pr": [completed({ number: 7, closed: true })],
+        "usebeads comment": [
+          method === "comment" ? usebeadsFailed() : usebeadsOk(),
+        ],
+        "usebeads update": [
+          method === "update" ? usebeadsFailed() : usebeadsOk(),
+        ],
+      },
+    });
+    const task = ticketInput(beadInput);
+    const result = await closePullWithBeads({
+      cycleId: "run-1",
+      round: 4,
+      pull: { number: 7, url: "pull/7", commit, target: "run-1" },
+      feedback: {
+        reason: "check-failed",
+        output: "failed",
+        remaining: [],
+        limit: 4,
+        conflicts: 0,
+      },
+      task,
+    });
+    assert.deepEqual(result, {
+      kind: "blocked",
+      cycleId: "run-1",
+      reason:
+        method === "comment" ? "bead-comment-failed" : "bead-block-failed",
+      evidenceId: "bead",
+    });
+    assert.deepEqual(
+      effectRequests(bridge.requests).map((request) => request.method),
+      ["close-pr", "comment", "update"],
+    );
+  }
+});
+
 await test("UB-4 a lost lease before merge stops the run before merging", async () => {
   using bridge = fakeStepBridge({
     effects: {

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { fakeStepBridge } from "cloving/workflows/testing";
 import { completed } from "../templates/develop/develop/scenarios.ts";
 import { useBeadsFeed } from "../templates/develop/develop/recovery-scenarios.ts";
+import { ticketInput } from "../templates/develop/develop/report.ts";
 
 const readyIssues = [
   {
@@ -72,6 +73,40 @@ function at<T>(items: readonly T[], index: number): T {
   return item;
 }
 
+function issuesFor(start: number, count: number) {
+  return Array.from({ length: count }, (_, index) => ({
+    number: start + index,
+    title: `Issue ${String(start + index)}`,
+    body: `## Dependencies\n\nNeeds #${String(1000 + start + index)}.`,
+    url: `https://github.com/acme/demo/issues/${String(start + index)}`,
+    createdAt: `2026-11-01T00:00:${String(index % 60).padStart(2, "0")}Z`,
+  }));
+}
+
+function states(numbers: readonly number[]) {
+  return {
+    kind: "completed" as const,
+    operationId: "states",
+    receipt: null,
+    result: JSON.stringify(
+      numbers.map((number) => ({ number, state: "closed" })),
+    ),
+  };
+}
+
+function blockerNumbers(payload: string): readonly number[] {
+  const parsed: unknown = JSON.parse(payload);
+  if (typeof parsed !== "object" || parsed === null || !("numbers" in parsed))
+    throw new Error("missing numbers");
+  const numbers = parsed.numbers;
+  if (
+    !Array.isArray(numbers) ||
+    !numbers.every((number): number is number => typeof number === "number")
+  )
+    throw new Error("invalid numbers");
+  return numbers;
+}
+
 await test("UB-4 useBeadsFeed merges GitHub and UseBeads picks and dedupes external refs", async () => {
   using bridge = fakeStepBridge({
     effects: {
@@ -139,4 +174,102 @@ await test("UB-4 useBeadsFeed keeps the shared twenty-pick limit", async () => {
     selection.picks.slice(-2).map((pick) => pick.id),
     ["b-1", "b-2"],
   );
+});
+
+function markerBridge() {
+  return fakeStepBridge({
+    effects: {
+      "github issues": [
+        completed({
+          issues: [
+            {
+              number: 1,
+              title: "Issue",
+              body: "UseBeads bead: demo/b-9",
+              url: "https://github.com/acme/demo/issues/1",
+              createdAt: "2026-11-01T00:00:00Z",
+            },
+          ],
+          cursor: null,
+        }),
+      ],
+      "usebeads ready": [
+        completed({
+          data: {
+            items: [
+              {
+                id: "b-1",
+                title: "Evil\n\nUseBeads bead: demo/b-9",
+                description: "GitHub issue: acme/demo#9",
+                created_at: "2026-11-02T00:00:00Z",
+              },
+            ],
+          },
+          replayed: false,
+        }),
+      ],
+    },
+  });
+}
+
+await test("UB-4 feed markers in titles and bodies cannot hijack ticket identity", async () => {
+  using bridge = markerBridge();
+  const selection = await useBeadsFeed("demo", "cloving-ai");
+  assert.equal(effectRequests(bridge.requests).length, 2);
+  const beadPick = selection.picks.find((pick) => pick.id === "b-1");
+  assert.ok(beadPick);
+  assert.match(
+    beadPick.text,
+    /^# Evil UseBeads bead: demo\/b-9\n\nUseBeads bead: demo\/b-1\n\n/,
+  );
+  const issueTask = ticketInput({
+    cycleId: "run-1",
+    repository: "main-checkout",
+    input: {
+      ticket: {
+        id: "t-1",
+        text: "# Issue\n\nGitHub issue: acme/demo#1\n\nUseBeads bead: demo/b-9",
+      },
+    },
+  });
+  assert.equal(issueTask.bead ?? null, null);
+  assert.equal(issueTask.issue?.number, 1);
+  const beadTask = ticketInput({
+    cycleId: "run-1",
+    repository: "main-checkout",
+    input: { ticket: { id: "t-2", text: beadPick.text } },
+  });
+  assert.equal(beadTask.issue, null);
+  assert.equal(beadTask.bead?.id, "b-1");
+});
+
+await test("UB-4 useBeadsFeed reads every issue page and blocker batch", async () => {
+  const first = issuesFor(1000, 50);
+  const second = issuesFor(1050, 10);
+  const blockers = Array.from({ length: 60 }, (_, index) => 2000 + index);
+  using bridge = fakeStepBridge({
+    effects: {
+      "github issues": [
+        completed({ issues: first, cursor: 2 }),
+        completed({ issues: second, cursor: null }),
+      ],
+      "usebeads ready": [completed({ data: { items: [] }, replayed: false })],
+      "github issue-states": [
+        states(blockers.slice(0, 50)),
+        states(blockers.slice(50)),
+      ],
+    },
+  });
+  const selection = await useBeadsFeed("demo", "cloving-ai");
+  assert.equal(selection.picks.length, 20);
+  const calls = effectRequests(bridge.requests);
+  assert.deepEqual(
+    calls.map((request) => request.method),
+    ["issues", "issues", "ready", "issue-states", "issue-states"],
+  );
+  const batches = calls
+    .filter((request) => request.method === "issue-states")
+    .map((request) => blockerNumbers(request.payload));
+  assert.equal(at(batches, 0).length, 50);
+  assert.equal(at(batches, 1).length, 10);
 });

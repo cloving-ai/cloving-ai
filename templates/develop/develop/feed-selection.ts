@@ -42,12 +42,16 @@ export interface BlockerState {
   readonly state: "open" | "closed" | "missing";
 }
 
+function singleLine(text: string): string {
+  return text.replace(/[\r\n]+/g, " ");
+}
+
 function ticketText(issue: ReadyIssue): string {
   const repository = new URL(issue.url).pathname
     .split("/")
     .slice(1, 3)
     .join("/");
-  return `# ${issue.title}\n\nGitHub issue: ${repository}#${String(issue.number)}\n\n${issue.body}`;
+  return `# ${singleLine(issue.title)}\n\nGitHub issue: ${repository}#${String(issue.number)}\n\n${issue.body}`;
 }
 
 interface Selection {
@@ -259,7 +263,7 @@ function addMixedIssue(selection: Selection, issue: ReadyIssue): void {
 function addMixedBead(selection: Selection, bead: ReadyBead): void {
   addMixedPick(selection, {
     id: bead.id,
-    text: `# ${bead.title}\n\nUseBeads bead: ${bead.tracker}/${bead.id}\n\n${bead.description}`,
+    text: `# ${singleLine(bead.title)}\n\nUseBeads bead: ${bead.tracker}/${bead.id}\n\n${bead.description}`,
   });
 }
 

@@ -1424,6 +1424,8 @@
     "test/develop-template.test.ts": "test",
     "test/develop-ticket-scripts-fixture.ts": "test",
     "test/develop-ticket-scripts.test.ts": "test",
+    "test/develop-usebeads-feed.test.ts": "test",
+    "test/develop-usebeads.test.ts": "test",
     "test/digest-fixture.ts": "test",
     "test/dispatch-decision.test.ts": "test",
     "test/docs-drift-mentions.test.ts": "test",

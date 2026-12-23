@@ -1,7 +1,12 @@
 import type { CycleOutcome, PullRequest } from "cloving/workflows";
 import { protectedEffect } from "cloving/workflows/steps/protected-effect";
 import { closed, type RecoveryRequest } from "./decision.ts";
-import { completedFeedText, issuePayload, mergedReady } from "./feed-read.ts";
+import {
+  completedFeedText,
+  continuedCursor,
+  issuePayload,
+  mergedReady,
+} from "./feed-read.ts";
 import {
   blockerStatesOf,
   readyBeadsOf,
@@ -69,16 +74,28 @@ export async function useBeadsFeed(
 }> {
   if (!useBeadsTrackerPattern.test(tracker))
     throw new Error("invalid-usebeads-tracker");
-  const result = await protectedEffect({
-    scope: { phase: "feed", operation: "ready-issues", round: 1 },
-    capability: "github",
-    method: "issues",
-    target: "issues",
-    units: 1,
-    payload: issuePayload(0),
-  });
-  const page = readyIssuePageOf(completedFeedText(result));
-  const ready: readonly ReadyIssue[] = mergedReady([], page.issues);
+  let ready: readonly ReadyIssue[] = [];
+  let cursor: number | null = 0;
+  let remainingReads = 40;
+  for (let round = 1; round <= 40; round += 1) {
+    if (cursor !== null) {
+      const result = await protectedEffect({
+        scope: { phase: "feed", operation: "ready-issues", round },
+        capability: "github",
+        method: "issues",
+        target: "issues",
+        units: 1,
+        payload: issuePayload(cursor),
+      });
+      remainingReads -= 1;
+      const page = readyIssuePageOf(completedFeedText(result));
+      ready = mergedReady(ready, page.issues);
+      cursor = continuedCursor(cursor, {
+        next: page.cursor,
+        count: ready.length,
+      });
+    }
+  }
   const beadResult = await protectedEffect({
     scope: { phase: "feed", operation: "usebeads-ready", round: 1 },
     capability: "usebeads",
@@ -91,18 +108,27 @@ export async function useBeadsFeed(
     useBeadsResultText(beadResult),
     tracker,
   );
+  const numbers = blockerNumbersOf(ready, Math.max(0, remainingReads) * 50);
   let states: readonly BlockerState[] = [];
-  const numbers = blockerNumbersOf(ready, 50);
-  if (numbers.length > 0) {
-    const stateResult = await protectedEffect({
-      scope: { phase: "feed", operation: "blocker-states", round: 1 },
-      capability: "github",
-      method: "issue-states",
-      target: "issues",
-      units: 1,
-      payload: JSON.stringify({ numbers: numbers.slice(0, 50) }),
-    });
-    states = blockerStatesOf(completedFeedText(stateResult));
+  for (let batch = 0; batch < 40; batch += 1) {
+    const offset = batch * 50;
+    if (offset < numbers.length) {
+      const stateResult = await protectedEffect({
+        scope: {
+          phase: "feed",
+          operation: "blocker-states",
+          round: offset + 1,
+        },
+        capability: "github",
+        method: "issue-states",
+        target: "issues",
+        units: 1,
+        payload: JSON.stringify({
+          numbers: numbers.slice(offset, offset + 50),
+        }),
+      });
+      states = states.concat(blockerStatesOf(completedFeedText(stateResult)));
+    }
   }
   return mixedSelected(ready, { beads, states, active: [] });
 }
@@ -269,12 +295,20 @@ export async function closePullWithBeads(
   if (
     result.kind === "blocked" &&
     result.reason.startsWith("pull-request-closed")
-  )
-    await useBeadsClosed({
+  ) {
+    const closedBead = await useBeadsClosed({
       input: request.task,
       round: request.round,
       pull: request.pull,
     });
+    if (closedBead !== "completed")
+      return blockedBead(
+        request.task,
+        closedBead === "comment-failed"
+          ? "bead-comment-failed"
+          : "bead-block-failed",
+      );
+  }
   return result;
 }
 
@@ -294,11 +328,18 @@ async function completeBeadWork(work: BeadPending): Promise<CycleOutcome> {
     });
     return bead === "completed" ? work.outcome : failedFinish(work.outcome);
   }
-  await useBeadsClosed({
+  const closedBead = await useBeadsClosed({
     input: work.input,
     round: work.round,
     pull: work.pull,
   });
+  if (closedBead !== "completed")
+    return blockedBead(
+      work.input,
+      closedBead === "comment-failed"
+        ? "bead-comment-failed"
+        : "bead-block-failed",
+    );
   return work.outcome;
 }
 
@@ -308,54 +349,71 @@ export async function developWithBeads(
   const task = ticketInput(request);
   const stopped = await useBeadsStart(task);
   if (stopped !== null) return stopped;
-  const input = await preparePull(task);
-  const started = await labelTicket(input, { key: "start", round: 1 });
-  if (started !== null) return started;
+  let input = task;
+  let started: CycleOutcome | null = null;
+  let setup = true;
   let endingRound = 1;
   let outcome: CycleOutcome | null = null;
   let state: RoundState = { outcome: null, feedback: null, pending: null };
   let failure: DevelopFailure | null = null;
   try {
-    const first = await developFirstRoundWithBeads({
-      input,
-      feedback: null,
-    });
-    if ("pending" in first)
-      state = {
-        outcome: first.outcome,
-        feedback: state.feedback,
-        pending: first,
-      };
-    else if ("kind" in first)
-      state = { outcome: first, feedback: state.feedback, pending: null };
-    else state = { outcome: null, feedback: first, pending: null };
-    for (let round = 2; round <= 6; round += 1) {
-      if (state.outcome === null) {
-        endingRound = round;
-        const next = await developRecoveryRoundWithBeads({
-          input,
-          round,
+    input = await preparePull(task);
+    started = await labelTicket(input, { key: "start", round: 1 });
+    if (started === null) {
+      setup = false;
+      const first = await developFirstRoundWithBeads({
+        input,
+        feedback: null,
+      });
+      if ("pending" in first)
+        state = {
+          outcome: first.outcome,
           feedback: state.feedback,
-        });
-        if ("pending" in next)
-          state = {
-            outcome: next.outcome,
+          pending: first,
+        };
+      else if ("kind" in first)
+        state = { outcome: first, feedback: state.feedback, pending: null };
+      else state = { outcome: null, feedback: first, pending: null };
+      for (let round = 2; round <= 6; round += 1) {
+        if (state.outcome === null) {
+          endingRound = round;
+          const next = await developRecoveryRoundWithBeads({
+            input,
+            round,
             feedback: state.feedback,
-            pending: next,
-          };
-        else if ("kind" in next)
-          state = { outcome: next, feedback: state.feedback, pending: null };
-        else state = { outcome: null, feedback: next, pending: null };
+          });
+          if ("pending" in next)
+            state = {
+              outcome: next.outcome,
+              feedback: state.feedback,
+              pending: next,
+            };
+          else if ("kind" in next)
+            state = { outcome: next, feedback: state.feedback, pending: null };
+          else state = { outcome: null, feedback: next, pending: null };
+        }
       }
+      outcome =
+        state.pending !== null && state.outcome !== null
+          ? await completeBeadWork(state.pending)
+          : state.outcome;
     }
-    outcome =
-      state.pending !== null && state.outcome !== null
-        ? await completeBeadWork(state.pending)
-        : state.outcome;
   } catch (error) {
     failure = { error };
   }
-  if (failure !== null || outcome?.kind === "blocked")
+  if (setup) {
+    const bead = beadOf(task);
+    if (bead !== null)
+      await releasePartialBead({
+        bead,
+        round: 1,
+        pull: null,
+        remaining: [],
+      });
+    if (started !== null) return started;
+    if (failure !== null) throw failure.error;
+    return blockedBead(task, "bead-claim-lost");
+  } else if (failure !== null || outcome?.kind === "blocked")
     failure = await blockTicket(input, { round: endingRound, failure });
   return endOf({ outcome, failure });
 }
@@ -461,11 +519,17 @@ export async function closeBead(request: {
 export async function releasePartialBead(request: {
   readonly bead: TicketBead;
   readonly round: number;
-  readonly pull: PullRequest;
+  readonly pull: PullRequest | null;
   readonly remaining: readonly string[];
 }): Promise<"completed" | "failed"> {
   const { bead, round, pull } = request;
   const remaining = request.remaining.join(", ");
+  const text =
+    pull === null
+      ? "Setup failed; releasing bead"
+      : remaining === ""
+        ? `Partial work remains: ${pull.url}`
+        : `Partial work remains: ${pull.url}: ${remaining}`;
   const commented = await protectedEffect({
     scope: {
       phase: "usebeads",
@@ -475,12 +539,7 @@ export async function releasePartialBead(request: {
     capability: "usebeads",
     method: "comment",
     target: bead.id,
-    payload: JSON.stringify({
-      text:
-        remaining === ""
-          ? `Partial work remains: ${pull.url}`
-          : `Partial work remains: ${pull.url}: ${remaining}`,
-    }),
+    payload: JSON.stringify({ text }),
     units: 1,
   });
   if (commented.kind !== "completed") return "failed";
@@ -518,11 +577,11 @@ export async function useBeadsClosed(request: {
   readonly input: DevelopTask;
   readonly round: number;
   readonly pull: PullRequest;
-}): Promise<void> {
+}): Promise<"completed" | "comment-failed" | "block-failed"> {
   const { input, round, pull } = request;
   const bead = beadOf(input);
-  if (bead === null) return;
-  await protectedEffect({
+  if (bead === null) return "completed";
+  const commented = await protectedEffect({
     scope: {
       phase: "usebeads",
       operation: "usebeads-closed-comment",
@@ -536,7 +595,7 @@ export async function useBeadsClosed(request: {
     }),
     units: 1,
   });
-  await protectedEffect({
+  const blocked = await protectedEffect({
     scope: { phase: "usebeads", operation: "usebeads-block", round },
     capability: "usebeads",
     method: "update",
@@ -544,4 +603,6 @@ export async function useBeadsClosed(request: {
     payload: JSON.stringify({ changes: { status: "blocked" } }),
     units: 1,
   });
+  if (commented.kind !== "completed") return "comment-failed";
+  return blocked.kind === "completed" ? "completed" : "block-failed";
 }

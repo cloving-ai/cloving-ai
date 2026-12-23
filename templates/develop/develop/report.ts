@@ -23,12 +23,21 @@ export interface DevelopInput {
 
 export function ticketInput(input: DevelopInput): DevelopTask {
   if (!("ticket" in input.input)) throw new Error("ticket-input-required");
+  const issue = ticketIssue(input.input.ticket.text);
+  const bead = ticketBead(input.input.ticket.text);
+  if (bead === null)
+    return {
+      cycleId: input.cycleId,
+      repository: input.repository,
+      ticket: input.input.ticket.text,
+      issue,
+    };
   return {
     cycleId: input.cycleId,
     repository: input.repository,
     ticket: input.input.ticket.text,
-    issue: ticketIssue(input.input.ticket.text),
-    bead: ticketBead(input.input.ticket.text),
+    issue,
+    bead,
   };
 }
 
@@ -39,7 +48,6 @@ export function promptInput(input: DevelopInput): DevelopTask {
     repository: input.repository,
     ticket: input.input.prompt,
     issue: null,
-    bead: null,
   };
 }
 
@@ -62,7 +70,9 @@ export interface DevelopTask {
 }
 
 function ticketIssue(ticket: string) {
-  const match = /^GitHub issue: ([\w.-]+)\/([\w.-]+)#(\d+)/m.exec(ticket);
+  const match = /^(?:[^\n]+\n\n)?GitHub issue: ([\w.-]+)\/([\w.-]+)#(\d+)/.exec(
+    ticket,
+  );
   if (match === null) return null;
   return {
     owner: match[1] ?? "",
@@ -76,7 +86,7 @@ const beadIdPattern = /^[A-Za-z0-9._:-]{1,64}$/;
 
 export function ticketBead(ticket: string): TicketBead | null {
   const match =
-    /^UseBeads bead: ([A-Za-z0-9][A-Za-z0-9_-]{0,127})\/([A-Za-z0-9._:-]{1,64})$/m.exec(
+    /^(?:[^\n]+\n\n)?UseBeads bead: ([A-Za-z0-9][A-Za-z0-9_-]{0,127})\/([A-Za-z0-9._:-]{1,64})(?:\n|$)/.exec(
       ticket,
     );
   if (match === null) return null;

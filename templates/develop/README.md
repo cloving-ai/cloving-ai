@@ -82,8 +82,12 @@ export async function developFeed() {
 }
 ```
 
-In `develop.declaration.json`, set `workflow.effectLimit` to 100, add
-`usebeads` to `workflow.capabilities`, and declare the `usebeads` methods
+In `develop.declaration.json`, set `workflow.effectLimit` to 100 for the
+default options, 106 with `red-green`, or 118 with `panel` or `record` (the
+wrapper adds 19 to the base counts of 81, 87, and 99). Raise
+`CLOVING_LIMIT_EFFECTS` above 100 for a declared limit above 100, because folder
+admission defaults its maximum to 100. Add `usebeads` to
+`workflow.capabilities`, and declare the `usebeads` methods
 `ready`, `claim`, `renew`, `release`, `comment`, `update`, and `close`. Keep the
 `github` feed methods when the default feed remains. `useBeadsFeed` merges ready
 beads with the GitHub `cloving: ready` picks, keeps the shared limits of 20
