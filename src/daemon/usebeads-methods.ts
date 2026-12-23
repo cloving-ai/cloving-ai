@@ -30,7 +30,7 @@ type Call = Fencing & {
   signal: AbortSignal;
 };
 type Active = { stopping: AbortController; result: OutcomePromise };
-type Attempt = { signal: AbortSignal; timeout: AbortSignal; attempt: number };
+type Attempt = { signal: AbortSignal; timeout: AbortSignal };
 type Request = { intent: ProtectedIntent; signal: AbortSignal };
 type Problem = errors.UseBeadsProblemError;
 class InvalidPayload extends Error {}
@@ -141,11 +141,10 @@ async function rememberClaim(config: Config, claim: Claim) {
     value: { fencingToken: claim.token },
   });
 }
-function sendError(error: unknown, state: Attempt): Error | undefined {
+function sendError(error: unknown, state: Attempt): Error {
   if (state.signal.aborted) return new Error("usebeads-aborted");
   if (error instanceof errors.UseBeadsProblemError) return error;
   if (!state.timeout.aborted) return http.networkError();
-  if (state.attempt < http.defaultMaxAttempts) return undefined;
   return http.timeoutError(http.defaultTimeoutMs);
 }
 async function send(call: Call, spec: ReturnType<typeof requestOf>) {
@@ -170,9 +169,7 @@ async function send(call: Call, spec: ReturnType<typeof requestOf>) {
         throw http.responseError({ response, text, token: connection.token });
       return http.successResult({ response, text });
     } catch (error) {
-      const failure = sendError(error, { signal, timeout, attempt });
-      if (failure === undefined) continue;
-      throw failure;
+      throw sendError(error, { signal, timeout });
     }
   }
 }
@@ -359,11 +356,15 @@ async function observed(
   if (pending === undefined) return { kind: "absent" };
   return unknown("usebeads-write-pending");
 }
+async function stoppedWhenAbsent(config: Config, intent: ProtectedIntent) {
+  const known = await observed(config, intent);
+  return known.kind === "absent" ? stopped : known;
+}
 export function useBeadsWorker(config: Config): EffectDelivery {
   const active = new Map<string, Active>();
   const deliver = (intent: DeliveryIntent, signal: AbortSignal) => {
     if (!own(intent)) return Promise.resolve(failed("unsupported-effect"));
-    if (signal.aborted) return Promise.resolve(stopped);
+    if (signal.aborted) return stoppedWhenAbsent(config, intent);
     const stopping = new AbortController();
     const result = submit(config, {
       intent,
@@ -392,8 +393,7 @@ export function useBeadsWorker(config: Config): EffectDelivery {
       const running = active.get(intent.operationId);
       running?.stopping.abort();
       await running?.result;
-      const known = await observed(config, intent);
-      return known.kind === "absent" ? stopped : known;
+      return stoppedWhenAbsent(config, intent);
     },
   };
 }
