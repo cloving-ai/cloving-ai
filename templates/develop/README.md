@@ -82,8 +82,10 @@ export async function developFeed() {
 ```
 
 In `develop.declaration.json`, set `workflow.effectLimit` to 100 for the
-default options, 106 with `red-green`, or 118 with `panel` or `record` (the
-wrapper adds 19 to the base counts of 81, 87, and 99). Raise
+default options or 106 with `red-green` (the wrapper adds 19 to the base counts
+of 81 and 87). The wrapper does not carry the `panel`, `record`, or person
+partial-choice option edits to the round flow; keep those options unselected or
+adapt the wrapper calls in `develop/recovery-scenarios.ts`. Raise
 `CLOVING_LIMIT_EFFECTS` above 100 for a declared limit above 100, because folder
 admission defaults its maximum to 100. Add `usebeads` to
 `workflow.capabilities`, and declare the `usebeads` methods
