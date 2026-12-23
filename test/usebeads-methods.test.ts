@@ -18,7 +18,6 @@ import { feedDeclaration, feedSource } from "./workflow-feed-fixture.ts";
 
 const useBeadsUrl = "https://usebeads.test";
 const testToken = "usb_ak1_test_token";
-
 interface SeenCall {
   readonly method: string;
   readonly url: string;
@@ -31,29 +30,24 @@ interface Reply {
   readonly headers?: Readonly<Record<string, string>>;
   readonly body?: unknown;
 }
-
 interface CallOptions {
   readonly method: string;
   readonly payload?: unknown;
   readonly target?: string | undefined;
   readonly operationId?: string;
 }
-
 interface Scene {
   readonly calls: readonly SeenCall[];
   readonly deliver: (call: CallOptions) => Promise<Delivered>;
   readonly reconcile: (call: CallOptions) => Promise<Delivered>;
   readonly retry: (call: CallOptions) => Promise<Delivered>;
 }
-
 type Action = "deliver" | "reconcile" | "retry";
 type Delivered = Awaited<ReturnType<EffectDelivery["deliver"]>>;
 type FetchHandler = (call: SeenCall) => Reply;
-
 function digestOf(value: string): string {
   return `sha256:${createHash("sha256").update(value).digest("hex")}`;
 }
-
 function installFetch(handler: FetchHandler, calls: SeenCall[]): () => void {
   const original = globalThis.fetch;
   globalThis.fetch = (input, init) => {
@@ -80,7 +74,6 @@ function installFetch(handler: FetchHandler, calls: SeenCall[]): () => void {
   };
   return () => void (globalThis.fetch = original);
 }
-
 function intentOf(call: CallOptions, operationId: string): ProtectedIntent {
   return {
     kind: "protected-effect",
@@ -96,7 +89,6 @@ function intentOf(call: CallOptions, operationId: string): ProtectedIntent {
     leaseGeneration: 1,
   };
 }
-
 async function withScene(
   handler: FetchHandler,
   body: (scene: Scene) => Promise<void>,
@@ -143,7 +135,6 @@ async function withScene(
     rmSync(directory, { recursive: true, force: true });
   }
 }
-
 function claimReply(): Reply {
   return {
     headers: {
@@ -152,7 +143,6 @@ function claimReply(): Reply {
     body: { id: "b-1" },
   };
 }
-
 function conflictReply(code: string, reason: string): Reply {
   return {
     status: 409,
@@ -160,7 +150,6 @@ function conflictReply(code: string, reason: string): Reply {
     body: { code, reason },
   };
 }
-
 async function failureReason(
   scene: Scene,
   [method, target, payload, operationId]: readonly [
@@ -174,17 +163,14 @@ async function failureReason(
     await scene.deliver({ method, target, payload, operationId }),
   ).reason;
 }
-
 function completedOutcome(outcome: Delivered) {
   if ("kind" in outcome && outcome.kind === "completed") return outcome;
   throw new Error("expected completed outcome");
 }
-
 function failedOutcome(outcome: Delivered) {
   if ("kind" in outcome && outcome.kind === "failed") return outcome;
   throw new Error("expected failed outcome");
 }
-
 const declaration = {
   ...feedDeclaration,
   workflow: {
@@ -228,7 +214,6 @@ await test("the usebeads capability is declared and only read methods are allowe
   assert.ok(check("create").includes("feed-method-not-read-only"));
   assert.ok(check("claim").includes("feed-method-not-read-only"));
 });
-
 const endpointCalls: readonly CallOptions[] = [
   { method: "ready", payload: { label: "cloving-ai", limit: 5 } },
   { method: "get", target: "b-1", payload: { include_comments: true } },
@@ -254,11 +239,9 @@ const endpointCalls: readonly CallOptions[] = [
     payload: { reason: "done", force: true, expected_version: 5 },
   },
 ];
-
 function endpointHandler(call: SeenCall): Reply {
   return call.url.endsWith(":claim") ? claimReply() : { body: { ok: true } };
 }
-
 function assertEndpoints(calls: readonly SeenCall[]): void {
   assert.equal(calls.length, endpointCalls.length);
   assert.deepEqual(
@@ -302,7 +285,6 @@ function assertEndpoints(calls: readonly SeenCall[]): void {
     assert.equal(calls[index]?.headers["x_fencing_token"], "7");
   assert.equal(calls[8]?.headers["if-match"], '"r4"');
 }
-
 await test("the usebeads worker hits every v0 endpoint and fences writes", async () => {
   await withScene(endpointHandler, async (scene) => {
     for (const call of endpointCalls) {
@@ -314,7 +296,6 @@ await test("the usebeads worker hits every v0 endpoint and fences writes", async
     assertEndpoints(scene.calls);
   });
 });
-
 await test("the usebeads worker keeps one idempotency key across retries", async () => {
   let writes = 0;
   await withScene(
@@ -391,4 +372,24 @@ await test("the usebeads worker refuses unconfigured input and maps claim confli
       "bead-claim-lost",
     );
   });
+});
+await test("the usebeads worker keeps uncertain writes unknown", async () => {
+  await withScene(
+    () => ({ status: 503, body: { code: "unavailable" } }),
+    async (scene) => {
+      const call = {
+        method: "create",
+        payload: { title: "Uncertain", type: "task" },
+        operationId: "op-503",
+      };
+      assert.deepEqual(await scene.deliver(call), {
+        kind: "unknown",
+        evidence: "usebeads-response-uncertain",
+      });
+      assert.deepEqual(await scene.reconcile(call), {
+        kind: "unknown",
+        evidence: "usebeads-write-pending",
+      });
+    },
+  );
 });
