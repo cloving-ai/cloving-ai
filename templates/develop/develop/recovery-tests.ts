@@ -2,10 +2,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fakeStepBridge } from "cloving/workflows/testing";
 import { develop } from "../develop.ts";
+import { commit, completed, input } from "./scenarios.ts";
+import type { FlowTest } from "./flow-tests.ts";
 import {
-  commit,
-  completed,
-  input,
   answered,
   calls,
   checkFailed,
@@ -13,8 +12,7 @@ import {
   failingRounds,
   failure,
   retried,
-} from "./scenarios.ts";
-import type { FlowTest } from "./flow-tests.ts";
+} from "./recovery-scenarios.ts";
 import { decisionTests } from "./decision-tests.ts";
 
 export const recoveryTests: FlowTest[] = [];

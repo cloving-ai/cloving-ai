@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fakeStepBridge } from "cloving/workflows/testing";
 import { completed } from "../templates/develop/develop/scenarios.ts";
+import { failure } from "../templates/develop/develop/recovery-scenarios.ts";
 import { useBeadsFeed } from "../templates/develop/develop/usebeads-feed.ts";
 import { issueIdentity } from "../src/issue-identity.ts";
 import { ticketInput } from "../templates/develop/develop/report.ts";
@@ -291,4 +292,68 @@ await test("UB-4 useBeadsFeed reads every issue page and blocker batch", async (
     .map((request) => blockerNumbers(request.payload));
   assert.equal(at(batches, 0).length, 50);
   assert.equal(at(batches, 1).length, 10);
+});
+
+await test("UB-4 useBeadsFeed omits an absent or empty label", async () => {
+  for (const label of [undefined, ""] as const) {
+    using bridge = fakeStepBridge({
+      effects: {
+        "github issues": [completed({ issues: [], cursor: null })],
+        "usebeads ready": [completed({ data: { items: [] }, replayed: false })],
+      },
+    });
+    const selection = await useBeadsFeed("demo", label);
+    assert.deepEqual(selection.picks, []);
+    assert.deepEqual(
+      JSON.parse(at(effectRequests(bridge.requests), 1).payload),
+      { limit: 100 },
+    );
+  }
+});
+
+await test("UB-4 useBeadsFeed rejects an invalid tracker before reading", async () => {
+  using bridge = fakeStepBridge({ effects: {} });
+  await assert.rejects(
+    () => useBeadsFeed("bad tracker"),
+    /invalid-usebeads-tracker/,
+  );
+  assert.deepEqual(effectRequests(bridge.requests), []);
+});
+
+await test("UB-4 useBeadsFeed surfaces a failed ready read", async () => {
+  using bridge = fakeStepBridge({
+    effects: {
+      "github issues": [completed({ issues: [], cursor: null })],
+      "usebeads ready": [failure("usebeads-http-500")],
+    },
+  });
+  await assert.rejects(() => useBeadsFeed("demo"), /usebeads-http-500/);
+  assert.deepEqual(
+    effectRequests(bridge.requests).map((request) => request.method),
+    ["issues", "ready"],
+  );
+});
+
+await test("UB-4 useBeadsFeed reports a ready read with no result or reason", async () => {
+  for (const result of [
+    { kind: "failed" as const, operationId: "ready", reason: null },
+    {
+      kind: "completed" as const,
+      operationId: "ready",
+      receipt: null,
+      result: null,
+    },
+  ]) {
+    using bridge = fakeStepBridge({
+      effects: {
+        "github issues": [completed({ issues: [], cursor: null })],
+        "usebeads ready": [result],
+      },
+    });
+    await assert.rejects(() => useBeadsFeed("demo"), /usebeads-call-failed/);
+    assert.deepEqual(
+      effectRequests(bridge.requests).map((request) => request.method),
+      ["issues", "ready"],
+    );
+  }
 });

@@ -24,7 +24,7 @@ import {
 import {
   closePullWithBeads,
   developWithBeads,
-} from "../templates/develop/develop/recovery-scenarios.ts";
+} from "../templates/develop/develop/usebeads.ts";
 import { ticketInput } from "../templates/develop/develop/report.ts";
 
 const beadInput = {
@@ -313,7 +313,7 @@ await test("UB-4 default develop workflow leaves GitHub tickets unchanged", asyn
 
 const optInSource = `import type { CycleOutcome } from "cloving/workflows";
 import type { DevelopInput } from "./develop/report.ts";
-import { developWithBeads } from "./develop/recovery-scenarios.ts";
+import { developWithBeads } from "./develop/usebeads.ts";
 import { useBeadsFeed } from "./develop/usebeads-feed.ts";
 
 export async function develop(request: DevelopInput): Promise<CycleOutcome> {

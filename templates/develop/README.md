@@ -60,14 +60,14 @@ It needs no `tickets.nextCommand` or `tickets.readyCommand`. Manual `--ticket`
 runs still need `tickets.command`.
 
 UseBeads is opt-in. Replace `develop.ts` with wrappers around
-`developWithBeads` from `develop/recovery-scenarios.ts` and `useBeadsFeed` from
+`developWithBeads` from `develop/usebeads.ts` and `useBeadsFeed` from
 `develop/usebeads-feed.ts` so the work function claims beads and the queue feed
 includes ready beads:
 
 ```ts
 import type { CycleOutcome } from "cloving/workflows";
 import type { DevelopInput } from "./develop/report.ts";
-import { developWithBeads } from "./develop/recovery-scenarios.ts";
+import { developWithBeads } from "./develop/usebeads.ts";
 import { useBeadsFeed } from "./develop/usebeads-feed.ts";
 
 export async function develop(request: DevelopInput): Promise<CycleOutcome> {
@@ -85,7 +85,7 @@ In `develop.declaration.json`, set `workflow.effectLimit` to 100 for the
 default options or 106 with `red-green` (the wrapper adds 19 to the base counts
 of 81 and 87). The wrapper does not carry the `panel`, `record`, or person
 partial-choice option edits to the round flow; keep those options unselected or
-adapt the wrapper calls in `develop/recovery-scenarios.ts`. Raise
+adapt the wrapper calls in `develop/usebeads.ts`. Raise
 `CLOVING_LIMIT_EFFECTS` above 100 for a declared limit above 100, because folder
 admission defaults its maximum to 100. Add `usebeads` to
 `workflow.capabilities`, and declare the `usebeads` methods

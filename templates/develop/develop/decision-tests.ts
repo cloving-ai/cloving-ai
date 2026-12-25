@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { fakeStepBridge } from "cloving/workflows/testing";
 import { develop } from "../develop.ts";
+import { commit, completed, effects, input } from "./scenarios.ts";
+import type { FlowTest } from "./flow-tests.ts";
+import { recover } from "./recovery.ts";
+import { ticketInput } from "./report.ts";
 import {
-  commit,
-  completed,
-  effects,
-  input,
   answered,
   calls,
   checkFailed,
@@ -14,10 +14,7 @@ import {
   failingRounds,
   failure,
   questions,
-} from "./scenarios.ts";
-import type { FlowTest } from "./flow-tests.ts";
-import { recover } from "./recovery.ts";
-import { ticketInput } from "./report.ts";
+} from "./recovery-scenarios.ts";
 
 export const decisionTests: FlowTest[] = [];
 

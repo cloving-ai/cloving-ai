@@ -48,6 +48,7 @@ export const packedTemplateSources = [
   "templates/develop/develop/ticket-queue.mts",
   "templates/develop/develop/turn.ts",
   "templates/develop/develop/usebeads-feed.ts",
+  "templates/develop/develop/usebeads.ts",
 ];
 
 export interface TemplateOption {
