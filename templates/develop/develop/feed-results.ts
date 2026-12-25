@@ -146,7 +146,10 @@ export function readyBeadsOf(
       tracker,
       id,
       title: textOf(bead["title"]),
-      description: description === undefined ? "" : textOf(description),
+      description:
+        description === undefined || description === null
+          ? ""
+          : textOf(description),
       createdAt,
       externalRef: externalRefOf(bead["external_ref"] ?? bead["externalRef"]),
       blocked: beadBlockedOf(bead),

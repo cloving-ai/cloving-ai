@@ -54,8 +54,8 @@ export async function useBeadsFeed(
     throw new Error("invalid-usebeads-tracker");
   let ready: readonly ReadyIssue[] = [];
   let cursor: number | null = 0;
-  let remainingReads = 40;
-  for (let round = 1; round <= 40; round += 1) {
+  let remainingReads = 87;
+  for (let round = 1; round <= 50; round += 1) {
     if (cursor !== null) {
       const result = await protectedEffect({
         scope: { phase: "feed", operation: "ready-issues", round },

@@ -91,7 +91,10 @@ admission defaults its maximum to 100. Add `usebeads` to
 `workflow.capabilities`, and declare the `usebeads` methods
 `ready`, `claim`, `renew`, `release`, `comment`, `update`, and `close`. Keep the
 `github` feed methods (`issues` and `issue-states`): `useBeadsFeed` pages GitHub
-issues and reads their blocker states before merging the ready beads. Pass the
+issues and reads their blocker states before merging the ready beads. At
+runtime the GitHub reads (issue pages and blocker batches) stay within the same
+87-effect budget as `developFeed`; admission counts up to 50 pages, 40 batches
+and the ready bead read, or 91 effects. Pass the
 configured tracker and ready label in place of `"demo"` and `"cloving-ai"`; the
 tracker must match `usebeads.tracker`, because the work functions send the bead
 id and rely on the configured tracker for write-back. `useBeadsFeed` merges ready

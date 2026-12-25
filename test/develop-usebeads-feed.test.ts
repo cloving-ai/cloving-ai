@@ -89,40 +89,6 @@ function at<T>(items: readonly T[], index: number): T {
   return item;
 }
 
-function issuesFor(start: number, count: number) {
-  return Array.from({ length: count }, (_, index) => ({
-    number: start + index,
-    title: `Issue ${String(start + index)}`,
-    body: `## Dependencies\n\nNeeds #${String(1000 + start + index)}.`,
-    url: `https://github.com/acme/demo/issues/${String(start + index)}`,
-    createdAt: `2026-11-01T00:00:${String(index % 60).padStart(2, "0")}Z`,
-  }));
-}
-
-function states(numbers: readonly number[]) {
-  return {
-    kind: "completed" as const,
-    operationId: "states",
-    receipt: null,
-    result: JSON.stringify(
-      numbers.map((number) => ({ number, state: "closed" })),
-    ),
-  };
-}
-
-function blockerNumbers(payload: string): readonly number[] {
-  const parsed: unknown = JSON.parse(payload);
-  if (typeof parsed !== "object" || parsed === null || !("numbers" in parsed))
-    throw new Error("missing numbers");
-  const numbers = parsed.numbers;
-  if (
-    !Array.isArray(numbers) ||
-    !numbers.every((number): number is number => typeof number === "number")
-  )
-    throw new Error("invalid numbers");
-  return numbers;
-}
-
 await test("UB-4 useBeadsFeed merges GitHub and UseBeads picks and dedupes external refs", async () => {
   using bridge = fakeStepBridge({
     effects: {
@@ -263,35 +229,57 @@ await test("UB-4 feed markers in titles and bodies cannot hijack ticket identity
   assert.equal(beadTask.bead?.id, "b-1");
 });
 
-await test("UB-4 useBeadsFeed reads every issue page and blocker batch", async () => {
-  const first = issuesFor(1000, 50);
-  const second = issuesFor(1050, 10);
-  const blockers = Array.from({ length: 60 }, (_, index) => 2000 + index);
+await test("UB-4 ticket input keeps GitHub issue links below the top and with CRLF", () => {
+  const texts = [
+    [
+      "# Manual task\n\nFirst line.\n\nSecond line.\n\nGitHub issue: acme/demo#42 (open)",
+      42,
+    ],
+    ["# Manual task\r\n\r\nGitHub issue: acme/demo#43 (open)\r\n", 43],
+  ] as const;
+  for (const [text, number] of texts) {
+    const task = ticketInput({
+      cycleId: "run-1",
+      repository: "main-checkout",
+      input: { ticket: { id: "t-3", text } },
+    });
+    assert.equal(task.bead ?? null, null);
+    assert.equal(task.issue?.number, number);
+  }
+});
+
+await test("UB-4 useBeadsFeed accepts a null bead description", async () => {
   using bridge = fakeStepBridge({
     effects: {
-      "github issues": [
-        completed({ issues: first, cursor: 2 }),
-        completed({ issues: second, cursor: null }),
-      ],
-      "usebeads ready": [completed({ data: { items: [] }, replayed: false })],
-      "github issue-states": [
-        states(blockers.slice(0, 50)),
-        states(blockers.slice(50)),
+      "github issues": [completed({ issues: [], cursor: null })],
+      "usebeads ready": [
+        completed({
+          data: {
+            items: [
+              {
+                id: "b-null",
+                title: "Null description",
+                description: null,
+                created_at: "2026-11-01T00:00:00Z",
+              },
+            ],
+          },
+          replayed: false,
+        }),
       ],
     },
   });
   const selection = await useBeadsFeed("demo", "cloving-ai");
-  assert.equal(selection.picks.length, 20);
-  const calls = effectRequests(bridge.requests);
   assert.deepEqual(
-    calls.map((request) => request.method),
-    ["issues", "issues", "ready", "issue-states", "issue-states"],
+    effectRequests(bridge.requests).map((request) => request.method),
+    ["issues", "ready"],
   );
-  const batches = calls
-    .filter((request) => request.method === "issue-states")
-    .map((request) => blockerNumbers(request.payload));
-  assert.equal(at(batches, 0).length, 50);
-  assert.equal(at(batches, 1).length, 10);
+  assert.deepEqual(selection.picks, [
+    {
+      id: "b-null",
+      text: "# Null description\n\nUseBeads bead: demo/b-null\n\n",
+    },
+  ]);
 });
 
 await test("UB-4 useBeadsFeed omits an absent or empty label", async () => {

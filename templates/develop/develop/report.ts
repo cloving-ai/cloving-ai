@@ -23,8 +23,8 @@ export interface DevelopInput {
 
 export function ticketInput(input: DevelopInput): DevelopTask {
   if (!("ticket" in input.input)) throw new Error("ticket-input-required");
-  const issue = ticketIssue(input.input.ticket.text);
   const bead = ticketBead(input.input.ticket.text);
+  const issue = ticketIssue(input.input.ticket.text, bead);
   if (bead === null)
     return {
       cycleId: input.cycleId,
@@ -69,11 +69,13 @@ export interface DevelopTask {
   readonly lessons?: DevelopLessons;
 }
 
-function ticketIssue(ticket: string) {
+function ticketIssue(ticket: string, bead: TicketBead | null) {
   const match =
-    /^(?:[^\n]+\n(?:\n)?)?GitHub issue: ([\w.-]+)\/([\w.-]+)#(\d+)/.exec(
-      ticket,
-    );
+    bead === null
+      ? /^GitHub issue: ([\w.-]+)\/([\w.-]+)#(\d+)/m.exec(ticket)
+      : /^(?:[^\r\n]+\r?\n(?:\r?\n)?)?GitHub issue: ([\w.-]+)\/([\w.-]+)#(\d+)/.exec(
+          ticket,
+        );
   if (match === null) return null;
   return {
     owner: match[1] ?? "",
@@ -87,7 +89,7 @@ const beadIdPattern = /^[A-Za-z0-9._:-]{1,64}$/;
 
 export function ticketBead(ticket: string): TicketBead | null {
   const match =
-    /^(?:[^\n]+\n(?:\n)?)?UseBeads bead: ([A-Za-z0-9][A-Za-z0-9_-]{0,127})\/([A-Za-z0-9._:-]{1,64})(?:\n|$)/.exec(
+    /^(?:[^\r\n]+\r?\n(?:\r?\n)?)?UseBeads bead: ([A-Za-z0-9][A-Za-z0-9_-]{0,127})\/([A-Za-z0-9._:-]{1,64})(?:\r?\n|$)/.exec(
       ticket,
     );
   if (match === null) return null;

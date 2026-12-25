@@ -340,8 +340,7 @@ await test("UB-4 opt-in UseBeads wrappers pass folder admission", async () => {
     assert.ok(declaration);
     const workflow = record(declaration["workflow"]);
     const methods = record(declaration["methods"]);
-    assert.ok(workflow);
-    assert.ok(methods);
+    assert.ok(workflow && methods);
     await writeFile(join(folder, "develop.ts"), optInSource);
     await writeFile(
       join(folder, "develop.declaration.json"),
@@ -367,8 +366,7 @@ await test("UB-4 opt-in UseBeads wrappers pass folder admission", async () => {
       }),
     );
     const loaded = await loadWorkflowFolders(folderInput(directory));
-    assert.deepEqual(loaded.refusals, []);
-    assert.equal(loaded.candidates.length, 1);
+    assert.deepEqual([loaded.refusals, loaded.candidates.length], [[], 1]);
     const candidate = loaded.candidates[0];
     assert.ok(candidate);
     const { analysis } = analyzeWorkflowCandidate(candidate.source, {
