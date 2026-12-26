@@ -59,6 +59,56 @@ The queue declares `{ "everySeconds": 120, "lanes": 1, "feed": "developFeed" }`.
 It needs no `tickets.nextCommand` or `tickets.readyCommand`. Manual `--ticket`
 runs still need `tickets.command`.
 
+UseBeads is opt-in. Replace `develop.ts` with wrappers around
+`developWithBeads` from `develop/usebeads.ts` and `useBeadsFeed` from
+`develop/usebeads-feed.ts` so the work function claims beads and the queue feed
+includes ready beads:
+
+```ts
+import type { CycleOutcome } from "cloving/workflows";
+import type { DevelopInput } from "./develop/report.ts";
+import { developWithBeads } from "./develop/usebeads.ts";
+import { useBeadsFeed } from "./develop/usebeads-feed.ts";
+
+export async function develop(request: DevelopInput): Promise<CycleOutcome> {
+  "use workflow";
+  return await developWithBeads(request);
+}
+
+export async function developFeed() {
+  "use workflow";
+  return await useBeadsFeed("demo", "cloving-ai");
+}
+```
+
+In `develop.declaration.json`, set `workflow.effectLimit` to 100 for the
+default options or 106 with `red-green` (the wrapper adds 19 to the base counts
+of 81 and 87). The wrapper does not carry the `panel`, `record`, or person
+partial-choice option edits to the round flow; keep those options unselected or
+adapt the wrapper calls in `develop/usebeads.ts`. Raise
+`CLOVING_LIMIT_EFFECTS` above 100 for a declared limit above 100, because folder
+admission defaults its maximum to 100. Add `usebeads` to
+`workflow.capabilities`, and declare the `usebeads` methods
+`ready`, `claim`, `renew`, `release`, `comment`, `update`, and `close`. Keep the
+`github` feed methods (`issues` and `issue-states`): `useBeadsFeed` pages GitHub
+issues and reads their blocker states before merging the ready beads. At
+runtime the GitHub reads (issue pages and blocker batches) stay within the same
+87-effect budget as `developFeed`; admission counts up to 50 pages, 40 batches
+and the ready bead read, or 91 effects. Pass the
+configured tracker and ready label in place of `"demo"` and `"cloving-ai"`; the
+tracker must match `usebeads.tracker`, because the work functions send the bead
+id and rely on the configured tracker for write-back. `useBeadsFeed` merges ready
+beads with the GitHub `cloving: ready` picks, keeps the shared limits of 20
+picks and 50 skips, and skips a bead whose `external_ref` names a ready issue of
+this repository. Each bead pick carries the `UseBeads bead: <tracker>/<id>`
+line. `developWithBeads` claims the bead before the work starts, renews its lease
+before opening the pull request and before merging, and comments the pull
+request URL. After a merge it closes the bead with the URL as the reason. An
+unmerged close comments the URL and sets the bead to `blocked`, and partial
+work comments and releases the bead to ready. A lost claim ends the run with
+`bead-claim-lost`; a lost lease ends it with `bead-lease-lost` before the next
+write.
+
 `develop/next-ticket.mts` and `develop/ready-tickets.mts` stay for one release.
 The feed replaces these scripts. Both scripts still use `develop/ticket-queue.mts`
 and the same dependency sentence rules. `template.json` no longer sets their
@@ -381,7 +431,11 @@ To select the demo, edit `develop/round.ts`:
   add the lines below.
 
 ```typescript
-const demo = await recordDemo({ input: request.input, round: round, pull: pull });
+const demo = await recordDemo({
+  input: request.input,
+  round: round,
+  pull: pull,
+});
 if (demo !== null) return demo;
 ```
 

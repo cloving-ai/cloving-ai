@@ -5,7 +5,13 @@ import {
 } from "./feed-results.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blockerNumbersOf, blockersOf, selected } from "./feed-selection.ts";
+import {
+  blockerNumbersOf,
+  blockersOf,
+  mixedSelected,
+  selected,
+  type ReadyBead,
+} from "./feed-selection.ts";
 
 function issue(
   number: number,
@@ -18,6 +24,20 @@ function issue(
     createdAt,
     title: `Task ${String(number)}`,
     url: `https://github.com/acme/demo/issues/${String(number)}`,
+  };
+}
+
+type BeadOptions = Partial<Omit<ReadyBead, "tracker" | "id" | "title">>;
+function bead(id: string, options: BeadOptions = {}): ReadyBead {
+  return {
+    tracker: "demo",
+    id,
+    title: `Bead ${id}`,
+    description: "",
+    createdAt: "2026-11-01T00:00:00Z",
+    externalRef: null,
+    blocked: false,
+    ...options,
   };
 }
 
@@ -229,5 +249,152 @@ await test("CLV-363 blocker reads prioritize oldest tickets and omit lists that 
       2,
     ),
     [1, 2],
+  );
+});
+
+await test("UB-4 mixed selection skips waiting, in-work and omitted-body issues", () => {
+  const ready = [
+    issue(738, { body: "## Dependencies\nNeeds #734." }),
+    issue(739),
+    { ...issue(740), bodyOmitted: "result-too-large" as const },
+    { ...issue(741), bodyOmitted: "body-limit" as const },
+    issue(742),
+  ];
+  const result = mixedSelected(ready, {
+    beads: [bead("b-1", { createdAt: "2026-11-02T00:00:00Z" })],
+    states: [{ number: 734, state: "open" }],
+    active: ["739"],
+  });
+  assert.deepEqual(result.skipped, [
+    { id: "738", reason: "waits for #734" },
+    { id: "739", reason: "in work" },
+    { id: "740", reason: "issue result too large" },
+    { id: "741", reason: "ticket too large" },
+  ]);
+  assert.deepEqual(
+    result.picks.map((pick) => pick.id),
+    ["742", "b-1"],
+  );
+  assert.equal(
+    result.picks[1]?.text,
+    "# Bead b-1\n\nUseBeads bead: demo/b-1\n\n",
+  );
+});
+
+await test("UB-4 mixed selection skips issues with blocker numbers outside the safe integer range", () => {
+  const invalid = "## Dependencies\nNeeds #99999999999999999999.";
+  const ready = [issue(738, { body: invalid })];
+  assert.deepEqual(selected(ready, { states: [], active: [] }), {
+    picks: [],
+    skipped: [{ id: "738", reason: "invalid blocker number" }],
+  });
+  assert.deepEqual(
+    blockerNumbersOf(
+      [
+        issue(739, { body: invalid }),
+        issue(740, { body: "## Dependencies\nNeeds #734." }),
+      ],
+      5,
+    ),
+    [734],
+  );
+  assert.deepEqual(
+    mixedSelected(ready, { beads: [], states: [], active: [] }).skipped,
+    [{ id: "738", reason: "invalid blocker number" }],
+  );
+});
+
+await test("UB-4 mixed selection dedupes normalized references and tolerates unknown identities", () => {
+  const ready = [
+    issue(740),
+    { ...issue(741), url: "https://github.com/acme/demo/pull/741" },
+    { ...issue(742), url: "not a url" },
+  ];
+  const beads = [
+    bead("b-1", {
+      externalRef: "Acme/Demo#740",
+      createdAt: "2026-11-02T00:00:00Z",
+    }),
+    bead("b-2", {
+      externalRef: "https://gitlab.com/acme/demo/issues/2",
+      createdAt: "2026-11-03T00:00:00Z",
+    }),
+    bead("b-3", {
+      externalRef: "Acme/Demo#741",
+      createdAt: "2026-11-04T00:00:00Z",
+    }),
+    bead("b-4", { blocked: true, createdAt: "2026-11-05T00:00:00Z" }),
+    bead("b-5", {
+      externalRef: "https://github.com/Acme/Demo/issues/740",
+      createdAt: "2026-11-06T00:00:00Z",
+    }),
+  ];
+  const result = mixedSelected(ready, { beads, states: [], active: ["742"] });
+  assert.deepEqual(
+    result.picks.map((pick) => pick.id),
+    ["740", "741", "b-2", "b-3"],
+  );
+  assert.deepEqual(result.skipped, [
+    { id: "742", reason: "in work" },
+    { id: "b-1", reason: "already on GitHub" },
+    { id: "b-4", reason: "blocked" },
+    { id: "b-5", reason: "already on GitHub" },
+  ]);
+});
+
+await test("UB-4 mixed selection skips oversized mixed picks", () => {
+  const ready = [
+    issue(738, { body: "é".repeat(32768) }),
+    issue(740, { body: "Valid body." }),
+  ];
+  const result = mixedSelected(ready, {
+    beads: [
+      bead("b-1", {
+        description: "é".repeat(32768),
+        createdAt: "2026-11-02T00:00:00Z",
+      }),
+    ],
+    states: [],
+    active: [],
+  });
+  assert.deepEqual(result.skipped, [
+    { id: "738", reason: "ticket too large" },
+    { id: "b-1", reason: "ticket too large" },
+  ]);
+  assert.deepEqual(result.picks, [
+    {
+      id: "740",
+      text: "# Task 740\n\nGitHub issue: acme/demo#740\n\nValid body.",
+    },
+  ]);
+});
+
+await test("UB-4 mixed selection drops trailing picks that exceed the host byte limit", () => {
+  const ready = Array.from({ length: 20 }, (_, index) =>
+    issue(760 + index, { body: "a".repeat(20000) }),
+  );
+  const result = mixedSelected(ready, { beads: [], states: [], active: [] });
+  const size = new TextEncoder().encode(JSON.stringify(result)).length;
+  const overflow = result.skipped.filter(
+    (row) => row.reason === "feed result too large",
+  );
+  assert.ok(size <= 262144);
+  assert.ok(result.picks.length > 0);
+  assert.equal(result.picks.length + overflow.length, 20);
+  assert.deepEqual(
+    result.picks.map((pick) => pick.id),
+    ready.slice(0, result.picks.length).map((item) => String(item.number)),
+  );
+  assert.deepEqual(
+    overflow.map((row) => row.id),
+    ready.slice(result.picks.length).map((item) => String(item.number)),
+  );
+});
+
+await test("UB-4 mixed selection rejects a feed result that cannot fit the host limit", () => {
+  const huge = bead(`b-${"x".repeat(270000)}`);
+  assert.throws(
+    () => mixedSelected([], { beads: [huge], states: [], active: [] }),
+    { message: "invalid-feed-result" },
   );
 });
