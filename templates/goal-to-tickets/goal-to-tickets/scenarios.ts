@@ -1,9 +1,14 @@
 import type { ScenarioRequest } from "cloving/workflows/testing";
 
-export const selection = { review: "turn", next: "queue" };
+export const selection = { review: "turn", next: "queue", file: "github" };
 export const input = { cycleId: "goal-1", input: { goal: "Add run tags." } };
 export const digest = `sha256:${"a".repeat(64)}`;
 export const approved = [{ decision: "approved" as const, answer: null }];
+export const epicId = "cloving-cos-e1";
+
+export function beadId(draft: number): string {
+  return `cloving-cos-${String(90 + draft)}`;
+}
 
 export function draftText(number: number, needs: readonly number[]): string {
   const lines =
@@ -46,6 +51,10 @@ export function issue(number: number) {
   });
 }
 
+export function bead(id: string) {
+  return completed({ data: { id: id } });
+}
+
 export function effects(captures: readonly string[]) {
   return {
     "github prepare": [completed()],
@@ -58,6 +67,9 @@ export function effects(captures: readonly string[]) {
     ),
     "github label": Array.from({ length: 12 }, () => completed({})),
     "github discard": [completed()],
+    "usebeads create": [bead(epicId)].concat(
+      Array.from({ length: 12 }, (_, index) => bead(beadId(index + 1))),
+    ),
   };
 }
 
@@ -92,5 +104,16 @@ export function postedTexts(requests: readonly ScenarioRequest[]): string[] {
       typeof payload.text === "string"
       ? payload.text
       : "";
+  });
+}
+
+export function beadPayloads(
+  requests: readonly ScenarioRequest[],
+): readonly Readonly<Record<string, unknown>>[] {
+  return effectRequests(requests, "create").map((request) => {
+    const payload: unknown = JSON.parse(request.payload);
+    return typeof payload === "object" && payload !== null
+      ? Object.fromEntries(Object.entries(payload))
+      : {};
   });
 }

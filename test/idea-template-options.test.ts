@@ -16,6 +16,8 @@ import {
   text,
   effectPayloads,
   readyLabel,
+  beadId,
+  beadPayload,
 } from "../templates/idea-to-issue/idea-to-issue/scenarios.ts";
 
 for (const selected of configurations)
@@ -31,15 +33,16 @@ for (const selected of configurations)
           { decision: "approved", answer: null },
         ],
       });
+      const beads = selected.file === "usebeads";
       assert.deepEqual(result.outcome, {
         kind: "handoff_requested",
         cycleId: "idea-1",
-        promotionId: "issue-42",
+        promotionId: beads ? `bead-${beadId}` : "issue-42",
       });
       const humanCount =
         Number(selected.review === "person") +
         Number(selected.post === "person");
-      checkCaptures(result.requests, humanCount);
+      checkCaptures(result.requests, { humanCount, beads });
       assert.equal(
         result.requests.filter((request) => request[0] === "handoff").length,
         Number(selected.next === "develop"),
@@ -53,8 +56,9 @@ for (const selected of configurations)
 
 function checkCaptures(
   requests: readonly ScenarioRequest[],
-  humanCount: number,
+  expected: { humanCount: number; beads: boolean },
 ): void {
+  const { humanCount, beads } = expected;
   const gates = requests.filter((request) => request[0] === "waitForDecision");
   assert.equal(gates.length, humanCount);
   for (const gate of gates) {
@@ -66,15 +70,30 @@ function checkCaptures(
   }
   const post = requests.find(
     (request) =>
-      request[0] === "effect" && request[1].method === "create-issue",
+      request[0] === "effect" &&
+      request[1].capability === (beads ? "usebeads" : "github") &&
+      request[1].method === (beads ? "create" : "create-issue"),
   );
   assert.ok(post && post[0] === "effect");
-  assert.deepEqual(JSON.parse(post[1].payload), {
-    draft: "cloving-prd-draft.md",
-    ...(humanCount === 0
-      ? {}
+  assert.deepEqual(
+    JSON.parse(post[1].payload),
+    beads
+      ? beadPayload
       : {
-          expectedDigests: Array.from({ length: humanCount }, () => digest),
-        }),
-  });
+          draft: "cloving-prd-draft.md",
+          ...(humanCount === 0
+            ? {}
+            : {
+                expectedDigests: Array.from(
+                  { length: humanCount },
+                  () => digest,
+                ),
+              }),
+        },
+  );
+  const capture = requests.findLastIndex(
+    (request) =>
+      request[0] === "effect" && request[1].method === "capture-draft",
+  );
+  assert.equal(beads ? capture === requests.indexOf(post) - 1 : true, true);
 }

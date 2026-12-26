@@ -1,6 +1,6 @@
 # Goal to tickets
 
-Copy this template with `cloving templates copy goal-to-tickets`. Answer its two
+Copy this template with `cloving templates copy goal-to-tickets`. Answer its three
 questions using `cloving templates show goal-to-tickets --json`, apply the
 indicated imports and declaration edits, and run
 `cloving workflows test goal-to-tickets`. The copied workflow accepts the input
@@ -55,6 +55,31 @@ replay finds the issue and does not post it again. A refused post ends the run
 `blocked`. The tickets posted before it stay, and they name only posted
 tickets.
 
+## Filing on UseBeads
+
+To file the plan on UseBeads instead of GitHub Issues, select `file.usebeads`.
+The workflow then creates one epic bead for the goal with `usebeads create`, and
+one child bead per draft with `parent_id` set to the epic, so the server records
+a `parent-child` edge. Each child carries a `blocks` dependency for every
+`Needs draft N` line, aimed at the bead of that draft, and for every
+`Needs #<id>` line that names an existing bead. An id with a non-digit
+character names a bead; a numeric `#<number>` stays plain text. The description
+of a child is the body of the draft with `Needs draft N` replaced by the bead
+id. A child with no blocker and no outside reference is ready.
+
+The epic has the target `<cycle>:epic` and each child has `<cycle>:draft-<N>`,
+so a replay of the same plan sends the same idempotency key and creates no
+duplicate bead. A refused create ends the run `blocked`, and the beads created
+before it stay. The run ends `handoff_requested` with the promotion
+`beads-<epic>-<id>...` and a report that names the filed beads.
+
+Add `usebeads` to `workflow.capabilities`, add `methods.usebeads: ["create"]`
+and remove `create-issue` and `label` from `methods.github` in the declaration.
+`file.usebeads` requires `next.develop` or `next.nothing`, because
+`next.queue` adds a GitHub label that a bead cannot take. The handoff of
+`next.develop` passes the bead id as `ticket`, and a failed handoff adds no
+label. A post still requires `privateTexts` with at least one nonblank item.
+
 ## What happens next
 
 - `next.queue` (the default) adds `cloving: ready` to each posted ticket. The
@@ -75,7 +100,10 @@ the posted numbers in the post order, and the report lists each ticket.
 
 The declaration has `effectLimit` 32. A plan of 12 tickets uses at most 32
 effects: 1 prepare, 2 research turns with 2 reads of the plan, 1 review turn with
-1 read, 1 discard, 12 posts and 12 labels. Update `selection` in
+1 read, 1 discard, 12 posts and 12 labels. With `file.usebeads` the same plan
+uses at most 22 effects: the same turns and reads, 1 discard, 1 epic create, 12
+child creates and 1 handoff, with no labels. Set `effectLimit` to at least 22.
+Update `selection` in
 `goal-to-tickets/scenarios.ts` to match your choices. The copied tests use it to
 check the decision, the review turn, the labels and the handoff, so a copy with
 other imports fails `cloving workflows test`.

@@ -1,7 +1,11 @@
 import { protectedEffect } from "cloving/workflows/steps/protected-effect";
 import type { CycleOutcome } from "cloving/workflows";
-import { issueOutcome, effectResult, type IdeaInput } from "./effects.ts";
-import type { PostedIssue } from "./post.ts";
+import {
+  effectResult,
+  postedOutcome,
+  type IdeaInput,
+  type PostedIssue,
+} from "./effects.ts";
 
 export async function queueIssue(
   input: IdeaInput,
@@ -23,5 +27,5 @@ export async function queueIssue(
       }),
     }),
   );
-  return issueOutcome(input, issue.number);
+  return postedOutcome(input, issue);
 }

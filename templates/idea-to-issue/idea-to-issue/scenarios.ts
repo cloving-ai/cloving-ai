@@ -1,4 +1,9 @@
-export const selection = { review: "turn", post: "privacy", next: "develop" };
+export const selection = {
+  review: "turn",
+  post: "privacy",
+  next: "develop",
+  file: "github",
+};
 export const input = { cycleId: "idea-1", input: { idea: "Show run costs." } };
 export const text = "# Run costs\n\nShow the cost.\n";
 export const digest = `sha256:${"a".repeat(64)}`;
@@ -8,6 +13,13 @@ export const readyLabel = {
   number: 42,
   add: ["cloving: ready"],
   remove: [],
+};
+export const beadId = "cloving-cos-1";
+export const beadPayload = {
+  actor: "cloving",
+  title: "Run costs",
+  issue_type: "task",
+  description: "Show the cost.",
 };
 
 export function completed(
@@ -32,6 +44,7 @@ export function effects() {
     "github create-issue": [
       completed({ number: 42, url: "https://github.com/acme/demo/issues/42" }),
     ],
+    "usebeads create": [completed({ data: { id: beadId }, replayed: false })],
     "github label": [completed()],
     "github discard": [completed()],
   };

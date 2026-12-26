@@ -10,12 +10,15 @@ export interface IdeaSelection {
   readonly review: string;
   readonly post: string;
   readonly next: string;
+  readonly file: string;
 }
 export const configurations = [
-  { review: "turn", post: "privacy", next: "develop" },
-  { review: "person", post: "privacy", next: "queue" },
-  { review: "turn", post: "person", next: "nothing" },
-  { review: "person", post: "person", next: "develop" },
+  { review: "turn", post: "privacy", next: "develop", file: "github" },
+  { review: "person", post: "privacy", next: "queue", file: "github" },
+  { review: "turn", post: "person", next: "nothing", file: "github" },
+  { review: "person", post: "person", next: "develop", file: "github" },
+  { review: "turn", post: "privacy", next: "develop", file: "usebeads" },
+  { review: "person", post: "privacy", next: "nothing", file: "usebeads" },
 ];
 
 export async function configuredIdeaFiles(
@@ -31,7 +34,12 @@ export async function configuredIdeaFiles(
       'reviewByTurn as checkDraft } from "./idea-to-issue/turn.ts"',
       'reviewDraftByPerson as checkDraft } from "./idea-to-issue/review.ts"',
     );
-  if (selected.post === "person")
+  if (selected.file === "usebeads")
+    source = source.replace(
+      'postAfterPrivacy as postDraft } from "./idea-to-issue/post.ts"',
+      'postBead as postDraft } from "./idea-to-issue/beads.ts"',
+    );
+  else if (selected.post === "person")
     source = source.replace(
       'postAfterPrivacy as postDraft } from "./idea-to-issue/post.ts"',
       'postByPerson as postDraft } from "./idea-to-issue/post-person.ts"',
@@ -57,16 +65,27 @@ export async function configuredIdeaFiles(
 function ideaDeclaration(selected: IdeaSelection): string {
   const github = ["prepare", "create-issue", "discard"];
   if (selected.next !== "nothing") github.push("label");
-  if (selected.review === "person" || selected.post === "person")
+  if (
+    selected.review === "person" ||
+    selected.post === "person" ||
+    selected.file === "usebeads"
+  )
     github.push("capture-draft");
+  const usebeads = selected.file === "usebeads";
   return JSON.stringify({
     workflow: {
       workflowId: "idea-to-issue",
       effectLimit: 9,
-      capabilities: ["claude", "github"],
+      capabilities: usebeads
+        ? ["claude", "github", "usebeads"]
+        : ["claude", "github"],
       input: { maximumBytes: 65536, fields: { idea: { type: "string" } } },
       handoffs: selected.next === "develop" ? ["develop"] : [],
     },
-    methods: { claude: ["run-turn"], github },
+    methods: {
+      claude: ["run-turn"],
+      github,
+      ...(usebeads ? { usebeads: ["create"] } : {}),
+    },
   });
 }

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "name": "goal-to-tickets",
-  "summary": "Plan a goal as 1 to 12 linked tickets, check the plan for a dependency cycle, review it, post the tickets in dependency order with the real blocker numbers and choose what happens next. The first option at every point is the default.",
+  "summary": "Plan a goal as 1 to 12 linked tickets, check the plan for a dependency cycle, review it, post the tickets in dependency order with the real blocker numbers and choose what happens next. Post them as GitHub issues or as one UseBeads epic with a child bead per draft. The first option at every point is the default.",
   "points": [
     {
       "id": "review",
@@ -51,6 +51,28 @@
           "summary": "Leave the posted tickets for a person.",
           "change": "In goal-to-tickets.ts replace queueReady as nextTickets from \"./goal-to-tickets/queue.ts\" with leaveTickets as nextTickets from \"./goal-to-tickets/leave.ts\". Remove label from methods.github in goal-to-tickets.declaration.json. Set selection.next to nothing in goal-to-tickets/scenarios.ts.",
           "requires": {},
+          "needs": ["gh-login", "github-origin", "private-texts"]
+        }
+      ]
+    },
+    {
+      "id": "file",
+      "question": "Where do the checked drafts go?",
+      "options": [
+        {
+          "id": "github",
+          "label": "GitHub issues",
+          "summary": "Create one GitHub issue per draft in dependency order, each Needs line naming the real issue number of its blocker.",
+          "change": "Keep postPlan from goal-to-tickets/post.ts in goal-to-tickets.ts and create-issue in methods.github.",
+          "requires": {},
+          "needs": []
+        },
+        {
+          "id": "usebeads",
+          "label": "One UseBeads epic with a child bead per draft",
+          "summary": "Create one epic bead titled with the goal, then one task bead per draft in dependency order with parent_id set to the epic and a blocks dependency for each Needs line: Needs draft N names the bead created for draft N and Needs #<id> names that existing bead. Each create uses the idempotency key of its draft, so a replay creates no duplicate bead. A refused create stops the run with the beads already created kept.",
+          "change": "In goal-to-tickets.ts replace postPlan from \"./goal-to-tickets/post.ts\" with filePlan as postPlan from \"./goal-to-tickets/beads.ts\". Remove create-issue and label from methods.github, add usebeads to workflow.capabilities and methods.usebeads: [create] to goal-to-tickets.declaration.json, set selection.file to usebeads in goal-to-tickets/scenarios.ts, and configure privateTexts with at least one nonblank item.",
+          "requires": { "next": ["develop", "nothing"] },
           "needs": ["gh-login", "github-origin", "private-texts"]
         }
       ]

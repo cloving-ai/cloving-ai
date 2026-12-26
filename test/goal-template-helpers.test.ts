@@ -21,6 +21,7 @@ import {
 
 function ticket(number: number, state: "ready" | "waiting"): Ticket {
   return {
+    kind: "issue",
     draft: number - 100,
     number,
     title: `Step ${String(number)}`,
@@ -33,6 +34,8 @@ const tickets = [
   ticket(102, "ready"),
   ticket(103, "ready"),
 ];
+
+const posted = { epic: null, tickets };
 
 await test("CLV-302 failure reasons keep safe broker reasons, also from a serialized cause", () => {
   for (const [failure, expected] of [
@@ -69,12 +72,15 @@ await test("CLV-302 an approval of the plan returns the plan that the person saw
 
 await test("CLV-302 develop gets the first ready ticket, and a plan with no ready ticket hands off nothing", async () => {
   using bridge = fakeStepBridge({ effects: {} });
-  const outcome = await handoffFirst(input, tickets);
+  const outcome = await handoffFirst(input, posted);
   assert.match(
     "report" in outcome ? outcome.report : "",
     /Handed #102 to develop\./,
   );
-  const none = await handoffFirst(input, [ticket(101, "waiting")]);
+  const none = await handoffFirst(input, {
+    epic: null,
+    tickets: [ticket(101, "waiting")],
+  });
   assert.match("report" in none ? none.report : "", /No ticket is ready\./);
   assert.deepEqual(
     bridge.requests.map((request) => request[0]),
@@ -91,7 +97,7 @@ await test("CLV-302 a failed handoff with a failed label reports the failed issu
       ],
     },
   });
-  const outcome = await handoffFirst(input, tickets);
+  const outcome = await handoffFirst(input, posted);
   assert.equal(outcome.kind, "handoff_requested");
   assert.equal("issueUpdate" in outcome ? outcome.issueUpdate : null, "failed");
   assert.equal("reason" in outcome ? outcome.reason : null, "workflow-active");
@@ -104,7 +110,7 @@ await test("CLV-302 a failed handoff with a failed label reports the failed issu
 
 await test("CLV-302 Do nothing uses no effect", async () => {
   using bridge = fakeStepBridge({ effects: {} });
-  const left = await leaveTickets(input, tickets);
+  const left = await leaveTickets(input, posted);
   assert.deepEqual(left, {
     kind: "handoff_requested",
     cycleId: "goal-1",
@@ -119,12 +125,18 @@ await test("CLV-302 the queue labels a ticket that waits for a blocker, and a pl
   using bridge = fakeStepBridge({
     effects: { "github label": [completed({}), completed({})] },
   });
-  const waiting = await queueReady(input, [ticket(101, "waiting")]);
+  const waiting = await queueReady(input, {
+    epic: null,
+    tickets: [ticket(101, "waiting")],
+  });
   assert.match(
     "report" in waiting ? waiting.report : "",
     /Put in the queue: #101\. Waiting for a blocker: #101\.$/,
   );
-  const free = await queueReady(input, [ticket(102, "ready")]);
+  const free = await queueReady(input, {
+    epic: null,
+    tickets: [ticket(102, "ready")],
+  });
   assert.match(
     "report" in free ? free.report : "",
     /Put in the queue: #102\. Waiting for a blocker: none\.$/,

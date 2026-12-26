@@ -1,13 +1,13 @@
 import type { CycleOutcome } from "cloving/workflows";
-import { ticketsOutcome, type GoalInput, type Ticket } from "./effects.ts";
+import { ticketsOutcome, type GoalInput, type Posted } from "./effects.ts";
 
 export async function leaveTickets(
   input: GoalInput,
-  tickets: readonly Ticket[],
+  posted: Posted,
 ): Promise<CycleOutcome> {
   return Promise.resolve(
     ticketsOutcome(input, {
-      tickets: tickets,
+      posted: posted,
       next: "The tickets are left for a person.",
     }),
   );

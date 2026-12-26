@@ -1,4 +1,4 @@
-import type { Ticket } from "./effects.ts";
+import { ticketRef, type Ticket } from "./effects.ts";
 
 export interface Draft {
   readonly number: number;
@@ -135,8 +135,21 @@ export function ticketText(draft: Draft, tickets: readonly Ticket[]): string {
           const ticket = tickets.find(
             (posted) => posted.draft === Number(number),
           );
-          return ticket === undefined ? match : `#${String(ticket.number)}`;
+          return ticket === undefined ? match : ticketRef(ticket);
         }),
   );
   return `${[`# ${draft.title}`].concat(numbered).join("\n").trimEnd()}\n`;
+}
+
+export function beadRefs(draft: Draft): readonly string[] {
+  const section = dependencyLines(draft.lines).join("\n");
+  const ids = Array.from(
+    section.matchAll(/#([A-Za-z0-9][A-Za-z0-9._:-]{0,63})/g),
+    (match) => String(match[1]),
+  ).filter((id) => /[^0-9]/.test(id));
+  return Array.from(new Set(ids)).sort();
+}
+
+export function draftBody(draft: Draft, tickets: readonly Ticket[]): string {
+  return ticketText(draft, tickets).split("\n").slice(1).join("\n").trim();
 }

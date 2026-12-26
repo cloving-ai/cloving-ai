@@ -67,7 +67,9 @@ await test("CLV-302 the ticket text names the posted number of each blocker and 
   );
   assert.ok(store);
   assert.equal(
-    ticketText(store, [{ draft: 1, number: 41, title: "Parser", ready: true }]),
+    ticketText(store, [
+      { kind: "issue", draft: 1, number: 41, title: "Parser", ready: true },
+    ]),
     "# Store\n\n## Problem\nSee draft 1.\n\n## Dependencies\n\nNeeds #41\nNeeds #41. Needs #586.\n",
   );
   assert.match(ticketText(store, []), /^Needs draft 1$/m);
