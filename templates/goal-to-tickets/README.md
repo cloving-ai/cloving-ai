@@ -10,10 +10,10 @@ indicated imports and declaration edits, and run
 
 A research turn reads the code and writes `cloving-goal-plan.md` in the work
 tree root. The plan has 1 to 12 drafts in the ticket format of the Cloving
-README. Each draft starts with the line `# Draft N: <title>`, and N counts from
-1. The `## Dependencies` section of a draft has one line `Needs draft N` for each
-draft of the plan that must close first. A line `Needs #<number>` names an
-existing issue that must close first.
+README. Each draft starts with the line `# Draft N: <title>`, and N counts
+from 1. The `## Dependencies` section of a draft has one line `Needs draft N`
+for each draft of the plan that must close first. A line `Needs #<number>`
+names an existing issue that must close first.
 
 The workflow refuses the plan with `invalid-plan` when one of these conditions
 is true:
