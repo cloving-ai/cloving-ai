@@ -15,7 +15,7 @@ export const epicType = "epic";
 export const taskType = "task";
 export const blocksType = "blocks";
 
-const beadIdPattern = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
+const beadIdPattern = /^[A-Za-z0-9](?:[A-Za-z0-9._:-]{0,62}[A-Za-z0-9])?$/;
 
 interface BeadRequest {
   readonly round: number;

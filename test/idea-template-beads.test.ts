@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fakeStepBridge } from "../src/testing.ts";
 import { postBead } from "../templates/idea-to-issue/idea-to-issue/beads.ts";
+import { handoffIssue } from "../templates/idea-to-issue/idea-to-issue/next.ts";
 import {
   beadId,
   completed,
@@ -142,4 +143,89 @@ await test("CLV-222 a captured draft without a heading is rejected before any be
     await assert.rejects(postBead(input, []), /^Error: invalid-draft$/);
     assert.equal(bridge.requests.length, 1);
   }
+});
+
+const postedBead = { kind: "bead" as const, id: beadId };
+const postedIssue = {
+  kind: "issue" as const,
+  number: 42,
+  owner: "acme",
+  repository: "demo",
+};
+
+await test("CLV-222 a handoff of a bead passes the bead id and reports a bead promotion", async () => {
+  using bridge = fakeStepBridge({});
+  const outcome = await handoffIssue(input, postedBead);
+  assert.deepEqual(outcome, {
+    kind: "handoff_requested",
+    cycleId: "idea-1",
+    promotionId: `bead-${beadId}`,
+  });
+  assert.deepEqual(bridge.requests, [
+    ["handoff", { workflowId: "develop", input: { ticket: beadId } }],
+  ]);
+});
+
+await test("CLV-222 a failed handoff of a bead reports its reason without queueing it", async () => {
+  using bridge = fakeStepBridge({
+    effects: {
+      handoff: [{ kind: "refused", reason: "workflow-active" }],
+    },
+  });
+  const outcome = await handoffIssue(input, postedBead);
+  assert.deepEqual(outcome, {
+    kind: "handoff_requested",
+    cycleId: "idea-1",
+    promotionId: `bead-${beadId}`,
+    reason: "workflow-active",
+  });
+  assert.equal(bridge.requests.length, 1);
+});
+
+await test("CLV-222 a failed handoff of an issue labels it ready and reports both outcomes", async () => {
+  using bridge = fakeStepBridge({
+    effects: {
+      handoff: [{ kind: "refused", reason: "workflow-active" }],
+      "github label": [completed({})],
+    },
+  });
+  const outcome = await handoffIssue(input, postedIssue);
+  assert.deepEqual(outcome, {
+    kind: "handoff_requested",
+    cycleId: "idea-1",
+    promotionId: "issue-42",
+    reason: "workflow-active",
+  });
+  const label = bridge.requests.at(1);
+  assert.ok(label?.[0] === "effect");
+  assert.equal(label[1].capability, "github");
+  assert.equal(label[1].method, "label");
+  assert.equal(label[1].target, input.cycleId);
+  assert.deepEqual(JSON.parse(label[1].payload), {
+    owner: "acme",
+    repository: "demo",
+    number: 42,
+    add: ["cloving: ready"],
+    remove: [],
+  });
+});
+
+await test("CLV-222 a failed handoff and refused label of an issue reports both failures", async () => {
+  using bridge = fakeStepBridge({
+    effects: {
+      handoff: [{ kind: "refused", reason: "workflow-active" }],
+      "github label": [
+        { kind: "failed", operationId: "label", reason: "github-call-failed" },
+      ],
+    },
+  });
+  const outcome = await handoffIssue(input, postedIssue);
+  assert.deepEqual(outcome, {
+    kind: "handoff_requested",
+    cycleId: "idea-1",
+    promotionId: "issue-42",
+    reason: "workflow-active",
+    issueUpdate: "failed",
+  });
+  assert.equal(bridge.requests.length, 2);
 });

@@ -79,6 +79,7 @@ await test("CLV-302 malformed bead create replies stop with a stable reason", as
     completed({ data: { id: 7 } }),
     completed({ data: { id: "-bad" } }),
     completed({ data: { id: "not a bead id" } }),
+    completed({ data: { id: "bad-" } }),
     completed({ data: { id: "a".repeat(65) } }),
   ];
   for (const result of cases) {
