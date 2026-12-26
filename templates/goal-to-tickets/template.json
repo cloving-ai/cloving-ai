@@ -40,7 +40,7 @@
         {
           "id": "develop",
           "label": "Hand the first ready ticket to develop",
-          "summary": "Start the repository-declared develop workflow on the first posted ticket that has no blocker. If the handoff fails, add cloving: ready to that ticket.",
+          "summary": "Start the repository-declared develop workflow on the first posted ticket that has no blocker. If the handoff fails, add cloving: ready to that GitHub issue; a child bead gets no label.",
           "change": "In goal-to-tickets.ts replace queueReady as nextTickets from \"./goal-to-tickets/queue.ts\" with handoffFirst as nextTickets from \"./goal-to-tickets/develop.ts\". Set workflow.handoffs in goal-to-tickets.declaration.json to [\"develop\"], or to the ID in targetWorkflow of goal-to-tickets/develop.ts. Set selection.next to develop in goal-to-tickets/scenarios.ts.",
           "requires": {},
           "needs": ["gh-login", "github-origin", "private-texts"]
@@ -71,7 +71,7 @@
           "id": "usebeads",
           "label": "One UseBeads epic with a child bead per draft",
           "summary": "Create one epic bead titled with the goal, then one task bead per draft in dependency order with parent_id set to the epic and a blocks dependency for each Needs line: Needs draft N names the bead created for draft N and Needs #<id> names that existing bead. Each create uses the idempotency key of its draft, so a replay creates no duplicate bead. A refused create stops the run with the beads already created kept.",
-          "change": "In goal-to-tickets.ts replace postPlan from \"./goal-to-tickets/post.ts\" with filePlan as postPlan from \"./goal-to-tickets/beads.ts\". Remove create-issue and label from methods.github, add usebeads to workflow.capabilities and methods.usebeads: [create] to goal-to-tickets.declaration.json, set selection.file to usebeads in goal-to-tickets/scenarios.ts, and configure privateTexts with at least one nonblank item.",
+          "change": "In goal-to-tickets.ts replace postPlan from \"./goal-to-tickets/post.ts\" with filePlan as postPlan from \"./goal-to-tickets/beads.ts\". In goal-to-tickets.declaration.json, remove create-issue from methods.github, keep label unless you also select next.nothing, add usebeads to workflow.capabilities and methods.usebeads: [create]. Set selection.file to usebeads in goal-to-tickets/scenarios.ts and configure privateTexts with at least one nonblank item.",
           "requires": { "next": ["develop", "nothing"] },
           "needs": ["gh-login", "github-origin", "private-texts"]
         }

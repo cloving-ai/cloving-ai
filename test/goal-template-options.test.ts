@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { record } from "../src/protocol.ts";
+import { isPromotionId } from "../src/workflow-contracts.ts";
 import { goalScenario } from "./goal-template-fixture.ts";
 import {
   beadId,
@@ -131,10 +132,8 @@ await test("CLV-302 with UseBeads filing, the handoff starts develop on the firs
     scenario: { effects: effects([chain, chain]) },
   });
   assert.equal(field(result.outcome, "kind"), "handoff_requested");
-  assert.equal(
-    field(result.outcome, "promotionId"),
-    `beads-${epicId}-${beadId(1)}-${beadId(2)}-${beadId(3)}`,
-  );
+  assert.equal(field(result.outcome, "promotionId"), `beads-${epicId}-3`);
+  assert.ok(isPromotionId(field(result.outcome, "promotionId")));
   assert.equal(effectRequests(result.requests, "create").length, 4);
   assert.equal(effectRequests(result.requests, "create-issue").length, 0);
   assert.deepEqual(labels(result.requests), []);
@@ -172,13 +171,23 @@ await test("CLV-302 with UseBeads filing, a failed develop handoff adds no label
     },
   });
   assert.equal(field(result.outcome, "reason"), "workflow-active");
-  assert.equal(field(result.outcome, "issueUpdate"), "failed");
+  assert.equal(field(result.outcome, "issueUpdate"), undefined);
+  assert.equal(field(result.outcome, "promotionId"), `beads-${epicId}-3`);
+  assert.equal(effectRequests(result.requests, "create").length, 4);
   assert.deepEqual(labels(result.requests), []);
-  assert.match(
-    String(field(result.outcome, "report")),
-    new RegExp(
-      `^The handoff of #${beadId(1)} failed, and the ready label is not added\\.$`,
-      "m",
-    ),
+  assert.equal(
+    String(field(result.outcome, "report")).split("\n").at(-1),
+    `The handoff of #${beadId(1)} failed.`,
   );
+});
+
+await test("CLV-302 with UseBeads filing, a plan of 12 tickets produces a valid promotion id", async () => {
+  const twelve = planText(Array.from({ length: 12 }, () => []));
+  const result = await goalScenario({
+    selection: { review: "turn", next: "nothing", file: "usebeads" },
+    scenario: { effects: effects([twelve, twelve]) },
+  });
+  assert.equal(field(result.outcome, "kind"), "handoff_requested");
+  assert.ok(isPromotionId(field(result.outcome, "promotionId")));
+  assert.equal(effectRequests(result.requests, "create").length, 13);
 });

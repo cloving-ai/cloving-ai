@@ -93,7 +93,7 @@
           "id": "usebeads",
           "label": "File one UseBeads bead",
           "summary": "Capture the checked draft and create one bead titled with the draft heading and described by the draft body. A replay of the same post reuses the idempotency key of that effect, so no duplicate bead is created.",
-          "change": "Import postBead as postDraft from idea-to-issue/beads.ts in idea-to-issue.ts. Replace create-issue and label with capture-draft in methods.github, add usebeads to workflow.capabilities and methods.usebeads: [create] to idea-to-issue.declaration.json, set selection.file to usebeads in idea-to-issue/scenarios.ts, and configure privateTexts with at least one nonblank item.",
+          "change": "Import postBead as postDraft from idea-to-issue/beads.ts in idea-to-issue.ts. In methods.github, add capture-draft and remove create-issue; keep label with next.develop and remove it with next.nothing. Add usebeads to workflow.capabilities and methods.usebeads: [create] to idea-to-issue.declaration.json, set selection.file to usebeads in idea-to-issue/scenarios.ts, and configure privateTexts with at least one nonblank item.",
           "requires": {
             "post": ["privacy"],
             "next": ["develop", "nothing"]

@@ -26,14 +26,17 @@ To file the draft as a UseBeads bead instead of a GitHub issue, select
 creates one bead with `usebeads create`, using the draft heading as the title and
 the rest of the draft as the description. That selection requires `post.privacy`
 and either `next.develop` or `next.nothing`, because a bead has no GitHub issue to
-label. Add `usebeads` to `workflow.capabilities`, `methods.usebeads: ["create"]`, and
-replace `create-issue` and `label` with `capture-draft` in `methods.github`.
-The `private-texts` prerequisite is the same as for a GitHub issue, so `privateTexts`
-must still be configured, and a replay of the same post reuses the effect's
-idempotency key so no duplicate bead is created. The handoff passes the bead ID as
-`ticket`.
+label. Add `usebeads` to `workflow.capabilities` and `methods.usebeads: ["create"]`.
+In `methods.github`, add `capture-draft` and remove `create-issue`; keep `label`
+with `next.develop`, where `next.ts` still reaches the queue step, and remove it
+with `next.nothing`. A failed handoff leaves the bead in place and adds no label.
+The `private-texts` need is the same as for a GitHub issue, so setup requires
+`privateTexts`, and a replay of the same post reuses the effect's idempotency key
+so no duplicate bead is created. The current daemon checks GitHub issue text
+against `privateTexts` and does not scan UseBeads bead text for private strings.
+The handoff passes the bead ID as `ticket`.
 
-Every post requires `privateTexts` containing at least one nonblank item. Human
-approval does not bypass the privacy check. Run `cloving doctor` for the `needs`
-codes in the selected options. Update `selection` in `idea-to-issue/scenarios.ts`
+Every GitHub issue post requires `privateTexts` containing at least one nonblank
+item. Human approval does not bypass the privacy check. Run `cloving doctor` for
+the `needs` codes in the selected options. Update `selection` in `idea-to-issue/scenarios.ts`
 to match the choices so the copied tests verify their expected behavior.

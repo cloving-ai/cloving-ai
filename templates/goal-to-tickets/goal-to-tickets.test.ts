@@ -54,7 +54,7 @@ async function fileBeads(): Promise<void> {
   assert.equal(outcome.kind, "handoff_requested");
   assert.equal(
     "promotionId" in outcome ? outcome.promotionId : null,
-    `beads-${epicId}-${beadId(1)}-${beadId(2)}-${beadId(3)}`,
+    `beads-${epicId}-3`,
   );
   const payloads = beadPayloads(bridge.requests);
   assert.equal(payloads.length, 4);

@@ -52,6 +52,6 @@ function beadFields(text: string): Record<string, unknown> {
     actor: beadActor,
     title,
     issue_type: "task",
-    ...(description === "" ? {} : { description }),
+    description,
   };
 }

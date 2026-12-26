@@ -102,9 +102,7 @@ export function ticketsOutcome(
     return {
       kind: "handoff_requested",
       cycleId: input.cycleId,
-      promotionId: ["beads", posted.epic]
-        .concat(tickets.map(ticketKey))
-        .join("-"),
+      promotionId: ["beads", posted.epic, String(tickets.length)].join("-"),
       report: [`Filed ${String(tickets.length)} beads under ${posted.epic}:`]
         .concat(
           tickets.map((ticket) => `${ticketKey(ticket)} ${ticket.title}`),

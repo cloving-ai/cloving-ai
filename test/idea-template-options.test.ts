@@ -95,5 +95,5 @@ function checkCaptures(
     (request) =>
       request[0] === "effect" && request[1].method === "capture-draft",
   );
-  assert.equal(beads ? capture === requests.indexOf(post) - 1 : true, true);
+  assert.equal(capture === requests.indexOf(post) - 1, beads);
 }

@@ -64,10 +64,7 @@ await test("CLV-222 the selected complete configuration posts and delivers the i
     (request) =>
       request[0] === "effect" && request[1].method === "capture-draft",
   );
-  assert.equal(
-    beads ? capture === bridge.requests.indexOf(post) - 1 : true,
-    true,
-  );
+  assert.equal(capture === bridge.requests.indexOf(post) - 1, beads);
   assert.equal(
     bridge.requests.filter((request) => request[0] === "handoff").length,
     Number(selection.next === "develop"),

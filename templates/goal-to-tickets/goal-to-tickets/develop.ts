@@ -35,6 +35,14 @@ export async function queueAfterFailure(request: {
 }): Promise<CycleOutcome> {
   const { input, posted, first, reason } = request;
   const ref = ticketRef(first);
+  if (first.kind !== "issue")
+    return Object.assign(
+      ticketsOutcome(input, {
+        posted: posted,
+        next: `The handoff of ${ref} failed.`,
+      }),
+      { reason: reason },
+    );
   if (await labelFailedFirst({ input: input, first: first }))
     return Object.assign(
       ticketsOutcome(input, {
