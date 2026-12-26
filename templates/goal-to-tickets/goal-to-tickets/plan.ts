@@ -144,7 +144,7 @@ export function ticketText(draft: Draft, tickets: readonly Ticket[]): string {
 export function beadRefs(draft: Draft): readonly string[] {
   const section = dependencyLines(draft.lines).join("\n");
   const ids = Array.from(
-    section.matchAll(/#([A-Za-z0-9][A-Za-z0-9._:-]{0,63})/g),
+    section.matchAll(/#([A-Za-z0-9](?:[A-Za-z0-9._:-]{0,62}[A-Za-z0-9])?)/g),
     (match) => String(match[1]),
   ).filter((id) => /[^0-9]/.test(id));
   return Array.from(new Set(ids)).sort();

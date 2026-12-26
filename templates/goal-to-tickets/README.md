@@ -81,9 +81,11 @@ the label step, and remove it with `next.nothing`. `file.usebeads` requires
 `next.develop` or `next.nothing`, because `next.queue` adds a GitHub label that
 a bead cannot take. The handoff of `next.develop` passes the bead id as
 `ticket`. A failed handoff leaves the beads in place, adds no label and sets no
-issue update. The `private-texts` need still requires `privateTexts` with at
-least one nonblank item during setup; the current daemon checks GitHub issue
-text against it and does not scan UseBeads bead text for private strings.
+issue update. The current daemon scans GitHub issue text against `privateTexts`
+in `create-issue` only, so the UseBeads post runs no private-text check and bead
+text is not scanned for private strings. `private-texts` stays in the `needs` of
+the selected options. In a UseBeads copy, also tell the research prompt in
+`goal-to-tickets/turn.ts` that a `Needs #<id>` line may name an existing bead.
 
 ## What happens next
 

@@ -201,7 +201,7 @@ async function createIdentities(): Promise<ReturnType<typeof createRequests>> {
   return createRequests(bridge.requests);
 }
 
-async function replayIdentities(): Promise<void> {
+async function repeatedIdentities(): Promise<void> {
   const first = await createIdentities();
   assert.deepEqual(await createIdentities(), first);
   const keys = first.map(
@@ -269,7 +269,7 @@ async function lowerIssueNumber(): Promise<void> {
 const orderCases: readonly Case[] = beads
   ? [
       ["a lower-numbered draft files after its blocker", lowerBeadNumber],
-      ["a replay sends the same create identities", replayIdentities],
+      ["a second run sends the same create identities", repeatedIdentities],
       ["an existing bead gets a blocks edge", existingBeadDependency],
       ["a refused bead create keeps the earlier beads", refusedBeadCreate],
     ]

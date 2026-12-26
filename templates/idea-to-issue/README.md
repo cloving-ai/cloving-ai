@@ -30,11 +30,11 @@ label. Add `usebeads` to `workflow.capabilities` and `methods.usebeads: ["create
 In `methods.github`, add `capture-draft` and remove `create-issue`; keep `label`
 with `next.develop`, where `next.ts` still reaches the queue step, and remove it
 with `next.nothing`. A failed handoff leaves the bead in place and adds no label.
-The `private-texts` need is the same as for a GitHub issue, so setup requires
-`privateTexts`, and a replay of the same post reuses the effect's idempotency key
-so no duplicate bead is created. The current daemon checks GitHub issue text
-against `privateTexts` and does not scan UseBeads bead text for private strings.
-The handoff passes the bead ID as `ticket`.
+The current daemon scans GitHub issue text against `privateTexts` in
+`create-issue` only, so the UseBeads post runs no private-text check and bead
+text is not scanned for private strings. `private-texts` stays in the `needs` of
+the selected options. A replay of the same post reuses the effect's idempotency
+key so no duplicate bead is created. The handoff passes the bead ID as `ticket`.
 
 Every GitHub issue post requires `privateTexts` containing at least one nonblank
 item. Human approval does not bypass the privacy check. Run `cloving doctor` for
