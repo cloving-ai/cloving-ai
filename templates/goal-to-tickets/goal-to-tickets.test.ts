@@ -59,13 +59,11 @@ async function fileBeads(): Promise<void> {
   const payloads = beadPayloads(bridge.requests);
   assert.equal(payloads.length, 4);
   assert.deepEqual(payloads[0], {
-    actor: "cloving",
     title: "Add run tags.",
     description: "Add run tags.",
     issue_type: "epic",
   });
   assert.deepEqual(payloads[1], {
-    actor: "cloving",
     title: "Step 1",
     description: "## Problem\nStep 1 is missing.\n\n## Dependencies\n\nNone.",
     issue_type: "task",
@@ -73,7 +71,6 @@ async function fileBeads(): Promise<void> {
     dependencies: [],
   });
   assert.deepEqual(payloads[2], {
-    actor: "cloving",
     title: "Step 2",
     description: `## Problem\nStep 2 is missing.\n\n## Dependencies\n\nNeeds #${beadId(1)}`,
     issue_type: "task",

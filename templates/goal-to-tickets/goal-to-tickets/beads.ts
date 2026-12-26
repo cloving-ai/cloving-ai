@@ -1,6 +1,5 @@
 import { protectedEffect } from "cloving/workflows/steps/protected-effect";
 import {
-  beadActor,
   effectResult,
   resultFields,
   type BeadTicket,
@@ -16,6 +15,20 @@ export const taskType = "task";
 export const blocksType = "blocks";
 
 const beadIdPattern = /^[A-Za-z0-9](?:[A-Za-z0-9._:-]{0,62}[A-Za-z0-9])?$/;
+const beadTitleBytes = 500;
+
+function titleOf(text: string): string {
+  const utf8 = new TextEncoder();
+  let title = "";
+  let bytes = 0;
+  for (const character of text) {
+    const size = utf8.encode(character).length;
+    if (bytes + size > beadTitleBytes) break;
+    title += character;
+    bytes += size;
+  }
+  return title.trimEnd();
+}
 
 interface BeadRequest {
   readonly round: number;
@@ -68,8 +81,7 @@ export async function fileEpic(input: GoalInput): Promise<string> {
     round: 0,
     target: `${input.cycleId}:epic`,
     payload: {
-      actor: beadActor,
-      title: goal.replace(/\s+/g, " ").trim(),
+      title: titleOf(goal.replace(/\s+/g, " ").trim()),
       description: goal,
       issue_type: epicType,
     },
@@ -84,12 +96,12 @@ export async function fileDraft(request: {
 }): Promise<BeadTicket> {
   const { input, draft, epic, tickets } = request;
   const blockers = blockersOf(draft, tickets);
+  const title = titleOf(draft.title);
   const id = await createBead({
     round: draft.number,
     target: `${input.cycleId}:draft-${String(draft.number)}`,
     payload: {
-      actor: beadActor,
-      title: draft.title,
+      title,
       description: draftBody(draft, tickets),
       issue_type: taskType,
       parent_id: epic,
@@ -103,7 +115,7 @@ export async function fileDraft(request: {
     kind: "bead",
     draft: draft.number,
     id: id,
-    title: draft.title,
+    title: title,
     ready: blockers.length === 0 && !draft.outside,
   };
 }

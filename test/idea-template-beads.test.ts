@@ -36,7 +36,6 @@ await test("CLV-222 a bead post sends the captured heading and body to usebeads 
   assert.equal(create[1].target, input.cycleId);
   assert.equal(create[1].units, 1);
   assert.deepEqual(JSON.parse(create[1].payload), {
-    actor: "cloving",
     title: "Run costs",
     issue_type: "task",
     description: "Show the cost.",
@@ -63,7 +62,6 @@ await test("CLV-222 a bead post trims CRLF drafts and accepts a pinned matching 
   const create = bridge.requests.at(1);
   assert.ok(create && create[0] === "effect");
   assert.deepEqual(JSON.parse(create[1].payload), {
-    actor: "cloving",
     title: "Run   costs",
     issue_type: "task",
     description: "Line one\nLine two",
@@ -102,6 +100,8 @@ await test("CLV-222 malformed bead results stop the post with invalid-bead-resul
     completed({ data: { id: 7 } }),
     completed({ data: { id: "" } }),
     completed({ data: { id: "not a bead id" } }),
+    completed({ data: { id: "-bad" } }),
+    completed({ data: { id: "bad-" } }),
     completed({ data: { id: "a".repeat(65) } }),
   ];
   for (const result of cases) {
@@ -228,4 +228,28 @@ await test("CLV-222 a failed handoff and refused label of an issue reports both 
     issueUpdate: "failed",
   });
   assert.equal(bridge.requests.length, 2);
+});
+
+await test("CLV-222 a bead post caps its title at 500 UTF-8 bytes", async () => {
+  const title = "é".repeat(300);
+  using bridge = fakeStepBridge({
+    effects: {
+      "github capture-draft": [
+        completed({ text: `# ${title}\n\nBody\n`, digest }),
+      ],
+      "usebeads create": [completed({ data: { id: beadId } })],
+    },
+  });
+  assert.deepEqual(await postBead(input, [digest]), {
+    kind: "bead",
+    id: beadId,
+  });
+  const create = bridge.requests.at(1);
+  assert.ok(create && create[0] === "effect");
+  const payload: unknown = JSON.parse(create[1].payload);
+  assert.deepEqual(payload, {
+    title: "é".repeat(250),
+    issue_type: "task",
+    description: "Body",
+  });
 });

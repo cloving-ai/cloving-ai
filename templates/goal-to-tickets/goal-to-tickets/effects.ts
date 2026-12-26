@@ -29,7 +29,6 @@ export interface Posted {
 }
 
 export const planFile = "cloving-goal-plan.md";
-export const beadActor = "cloving";
 
 export function ticketRef(ticket: Ticket): string {
   return ticket.kind === "issue"

@@ -63,20 +63,18 @@ export async function configuredIdeaFiles(
 }
 
 function ideaDeclaration(selected: IdeaSelection): string {
-  const github = ["prepare", "create-issue", "discard"];
+  const isBeads = selected.file === "usebeads";
+  const github = isBeads
+    ? ["prepare", "discard"]
+    : ["prepare", "create-issue", "discard"];
   if (selected.next !== "nothing") github.push("label");
-  if (
-    selected.review === "person" ||
-    selected.post === "person" ||
-    selected.file === "usebeads"
-  )
+  if (selected.review === "person" || selected.post === "person" || isBeads)
     github.push("capture-draft");
-  const usebeads = selected.file === "usebeads";
   return JSON.stringify({
     workflow: {
       workflowId: "idea-to-issue",
       effectLimit: 9,
-      capabilities: usebeads
+      capabilities: isBeads
         ? ["claude", "github", "usebeads"]
         : ["claude", "github"],
       input: { maximumBytes: 65536, fields: { idea: { type: "string" } } },
@@ -85,7 +83,7 @@ function ideaDeclaration(selected: IdeaSelection): string {
     methods: {
       claude: ["run-turn"],
       github,
-      ...(usebeads ? { usebeads: ["create"] } : {}),
+      ...(isBeads ? { usebeads: ["create"] } : {}),
     },
   });
 }

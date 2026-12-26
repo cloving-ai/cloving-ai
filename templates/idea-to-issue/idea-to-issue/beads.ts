@@ -7,10 +7,22 @@ import {
 } from "./effects.ts";
 import { captureDraft } from "./review.ts";
 
-export const beadActor = "cloving";
-
-const beadIdPattern = /^[A-Za-z0-9._:-]{1,64}$/;
+const beadIdPattern = /^[A-Za-z0-9](?:[A-Za-z0-9._:-]{0,62}[A-Za-z0-9])?$/;
+const beadTitleBytes = 500;
 const titlePattern = /^#\s+(\S.*)$/;
+
+function titleOf(text: string): string {
+  const utf8 = new TextEncoder();
+  let title = "";
+  let bytes = 0;
+  for (const character of text) {
+    const size = utf8.encode(character).length;
+    if (bytes + size > beadTitleBytes) break;
+    title += character;
+    bytes += size;
+  }
+  return title.trimEnd();
+}
 
 export async function postBead(
   input: IdeaInput,
@@ -46,10 +58,9 @@ function beadFields(text: string): Record<string, unknown> {
   const lines = text.split(/\r?\n/);
   const heading = titlePattern.exec(lines[0] ?? "");
   if (heading === null) throw new Error("invalid-draft");
-  const title = String(heading[1]).trim();
+  const title = titleOf(String(heading[1]).trim());
   const description = lines.slice(1).join("\n").trim();
   return {
-    actor: beadActor,
     title,
     issue_type: "task",
     description,

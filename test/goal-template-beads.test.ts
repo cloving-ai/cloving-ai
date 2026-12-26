@@ -116,7 +116,6 @@ await test("CLV-302 filing the epic collapses whitespace in its title and keeps 
   assert.ok(request && request[0] === "effect");
   const payload: unknown = JSON.parse(request[1].payload);
   assert.deepEqual(payload, {
-    actor: "cloving",
     title: "Add run tags.",
     description: goal,
     issue_type: "epic",
@@ -145,7 +144,6 @@ await test("CLV-302 a draft with no blockers files ready under the epic", async 
   assert.ok(request && request[0] === "effect");
   const payload: unknown = JSON.parse(request[1].payload);
   assert.deepEqual(payload, {
-    actor: "cloving",
     title: "Step 1",
     description: "## Problem\nStep 1 is missing.\n\n## Dependencies\n\nNone.",
     issue_type: "task",
@@ -195,7 +193,6 @@ await test("CLV-302 a draft with blockers files not ready with sorted unique edg
   assert.ok(request && request[0] === "effect");
   const payload: unknown = JSON.parse(request[1].payload);
   assert.deepEqual(payload, {
-    actor: "cloving",
     title: "Step 2",
     description:
       "## Problem\nStep 2 is missing.\n\n## Dependencies\n\nNeeds #cloving-cos-91\nNeeds #cloving-cos-91\nNeeds #CLV-7",
@@ -225,7 +222,6 @@ await test("CLV-302 a draft that only references an outside issue is not ready a
   assert.ok(request && request[0] === "effect");
   const payload: unknown = JSON.parse(request[1].payload);
   assert.deepEqual(payload, {
-    actor: "cloving",
     title: "Step 1",
     description:
       "## Problem\nStep 1 is missing.\n\n## Dependencies\n\nNeeds #586",
@@ -305,4 +301,36 @@ await test("CLV-302 filing a plan creates the epic first and a child bead for ev
   assert.deepEqual(field(payloads[3], "dependencies"), [
     { target_id: beadId(2), type: "blocks" },
   ]);
+});
+
+await test("CLV-302 filing an epic caps its title at 500 UTF-8 bytes", async () => {
+  const goal = "é".repeat(300);
+  using bridge = fakeStepBridge({
+    effects: { "usebeads create": [bead(epicId)] },
+  });
+  assert.equal(await fileEpic({ cycleId: "goal-1", input: { goal } }), epicId);
+  const request = bridge.requests.at(0);
+  assert.ok(request && request[0] === "effect");
+  const payload: unknown = JSON.parse(request[1].payload);
+  assert.equal(field(payload, "title"), "é".repeat(250));
+  assert.equal(field(payload, "description"), goal);
+});
+
+await test("CLV-302 filing a draft caps its title at 500 UTF-8 bytes", async () => {
+  const title = "é".repeat(300);
+  const plan = checkedPlan(
+    draftText(1, []).replace("# Draft 1: Step 1", `# Draft 1: ${title}`),
+  );
+  assert.ok(plan.kind === "plan");
+  const draft = plan.order.at(0);
+  assert.ok(draft);
+  using bridge = fakeStepBridge({
+    effects: { "usebeads create": [bead(beadId(1))] },
+  });
+  const posted = await fileDraft({ input, draft, epic: epicId, tickets: [] });
+  assert.equal(posted.title, "é".repeat(250));
+  const request = bridge.requests.at(0);
+  assert.ok(request && request[0] === "effect");
+  const payload: unknown = JSON.parse(request[1].payload);
+  assert.equal(field(payload, "title"), "é".repeat(250));
 });

@@ -16,7 +16,6 @@ export const readyLabel = {
 };
 export const beadId = "cloving-cos-1";
 export const beadPayload = {
-  actor: "cloving",
   title: "Run costs",
   issue_type: "task",
   description: "Show the cost.",
