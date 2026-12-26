@@ -70,7 +70,7 @@
         {
           "id": "usebeads",
           "label": "One UseBeads epic with a child bead per draft",
-          "summary": "Create one epic bead titled with the goal, then one task bead per draft in dependency order with parent_id set to the epic and a blocks dependency for each Needs draft N line naming the bead created for draft N or each Needs #<id> line naming an existing bead. The epic and each child bead have fixed effect identities, so a replay creates no duplicate bead. A refused create stops the run with the beads already created kept.",
+          "summary": "Create one epic bead titled with the goal, then one task bead per draft in dependency order with parent_id set to the epic and a blocks dependency for each Needs draft N line naming the bead created for draft N or each Needs #<id> line naming an existing bead (a numeric Needs #<number> stays plain text). The epic and each child bead have fixed effect identities, so a replay creates no duplicate bead. A refused create stops the run with the beads already created kept.",
           "change": "In goal-to-tickets.ts replace postPlan from \"./goal-to-tickets/post.ts\" with filePlan as postPlan from \"./goal-to-tickets/beads.ts\". In goal-to-tickets.declaration.json, remove create-issue from methods.github, keep label unless you also select next.nothing, add usebeads to workflow.capabilities and methods.usebeads: [create]. Set selection.file to usebeads in goal-to-tickets/scenarios.ts. In goal-to-tickets/turn.ts, add to the Dependencies sentence that a Needs #<id> line may name an existing bead that must close first.",
           "requires": { "next": ["develop", "nothing"] },
           "needs": ["gh-login", "github-origin", "private-texts"]
