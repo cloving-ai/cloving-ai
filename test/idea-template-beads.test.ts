@@ -1,0 +1,145 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { fakeStepBridge } from "../src/testing.ts";
+import { postBead } from "../templates/idea-to-issue/idea-to-issue/beads.ts";
+import {
+  beadId,
+  completed,
+  digest,
+  text,
+  input,
+} from "../templates/idea-to-issue/idea-to-issue/scenarios.ts";
+
+await test("CLV-222 a bead post sends the captured heading and body to usebeads create", async () => {
+  using bridge = fakeStepBridge({
+    effects: {
+      "github capture-draft": [completed({ text, digest })],
+      "usebeads create": [completed({ data: { id: beadId } })],
+    },
+  });
+  assert.deepEqual(await postBead(input, []), { kind: "bead", id: beadId });
+  assert.equal(bridge.requests.length, 2);
+  const capture = bridge.requests.at(0);
+  assert.ok(capture && capture[0] === "effect");
+  assert.equal(capture[1].capability, "github");
+  assert.equal(capture[1].method, "capture-draft");
+  const create = bridge.requests.at(1);
+  assert.ok(create && create[0] === "effect");
+  assert.equal(create[1].capability, "usebeads");
+  assert.equal(create[1].method, "create");
+  assert.deepEqual(create[1].scope, {
+    phase: "idea",
+    operation: "post",
+    round: 1,
+  });
+  assert.equal(create[1].target, input.cycleId);
+  assert.equal(create[1].units, 1);
+  assert.deepEqual(JSON.parse(create[1].payload), {
+    actor: "cloving",
+    title: "Run costs",
+    issue_type: "task",
+    description: "Show the cost.",
+  });
+});
+
+await test("CLV-222 a bead post trims CRLF drafts and accepts a pinned matching digest", async () => {
+  const longId = "a".repeat(64);
+  using bridge = fakeStepBridge({
+    effects: {
+      "github capture-draft": [
+        completed({
+          text: "#   Run   costs  \r\n\r\nLine one\r\nLine two\r\n",
+          digest,
+        }),
+      ],
+      "usebeads create": [completed({ data: { id: longId } })],
+    },
+  });
+  assert.deepEqual(
+    await postBead(input, [digest, `sha256:${"b".repeat(64)}`]),
+    { kind: "bead", id: longId },
+  );
+  const create = bridge.requests.at(1);
+  assert.ok(create && create[0] === "effect");
+  assert.deepEqual(JSON.parse(create[1].payload), {
+    actor: "cloving",
+    title: "Run   costs",
+    issue_type: "task",
+    description: "Line one\nLine two",
+  });
+});
+
+await test("CLV-222 a bead post rejects a capture whose digest differs from the expected one", async () => {
+  using bridge = fakeStepBridge({
+    effects: {
+      "github capture-draft": [completed({ text, digest })],
+    },
+  });
+  await assert.rejects(
+    postBead(input, [`sha256:${"b".repeat(64)}`]),
+    /^Error: draft-changed$/,
+  );
+  assert.equal(bridge.requests.length, 1);
+});
+
+await test("CLV-222 malformed bead results stop the post with invalid-bead-result", async () => {
+  const cases = [
+    { ...completed(), result: "not json" },
+    {
+      kind: "completed" as const,
+      operationId: "operation",
+      receipt: null,
+      result: null,
+    },
+    { ...completed(), result: "[]" },
+    completed(),
+    completed({}),
+    completed({ data: null }),
+    completed({ data: [] }),
+    completed({ data: "cloving-cos-1" }),
+    completed({ data: {} }),
+    completed({ data: { id: 7 } }),
+    completed({ data: { id: "" } }),
+    completed({ data: { id: "not a bead id" } }),
+    completed({ data: { id: "a".repeat(65) } }),
+  ];
+  for (const result of cases) {
+    using bridge = fakeStepBridge({
+      effects: {
+        "github capture-draft": [completed({ text, digest })],
+        "usebeads create": [result],
+      },
+    });
+    await assert.rejects(postBead(input, []), /^Error: invalid-bead-result$/);
+    assert.equal(bridge.requests.length, 2);
+  }
+});
+
+await test("CLV-222 a refused usebeads create stops the bead post", async () => {
+  using bridge = fakeStepBridge({
+    effects: {
+      "github capture-draft": [completed({ text, digest })],
+      "usebeads create": [
+        { kind: "refused", reason: "usebeads-not-configured" },
+      ],
+    },
+  });
+  await assert.rejects(postBead(input, []), /^Error: usebeads-not-configured$/);
+  assert.equal(bridge.requests.length, 2);
+});
+
+await test("CLV-222 a captured draft without a heading is rejected before any bead create", async () => {
+  for (const captured of [
+    "No heading.\n\nBody.\n",
+    "#NoSpace\n\nBody.\n",
+    " # Indented\n\nBody.\n",
+  ]) {
+    using bridge = fakeStepBridge({
+      effects: {
+        "github capture-draft": [completed({ text: captured, digest })],
+      },
+    });
+    await assert.rejects(postBead(input, []), /^Error: invalid-draft$/);
+    assert.equal(bridge.requests.length, 1);
+  }
+});
