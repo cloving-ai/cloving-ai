@@ -53,7 +53,12 @@ export async function packedReviewTemplate(packageRoot: string): Promise<void> {
         Object.fromEntries(
           Object.entries(
             await configuredIdeaFiles(
-              { review: "turn", post: "privacy", next: "nothing" },
+              {
+                review: "turn",
+                post: "privacy",
+                next: "nothing",
+                file: "github",
+              },
               join(packageRoot, "templates/idea-to-issue"),
             ),
           ).filter(([path]) => path.includes("/idea-to-issue")),

@@ -1,6 +1,6 @@
 # Idea to issue
 
-Copy this template with `cloving templates copy idea-to-issue`. Answer its three
+Copy this template with `cloving templates copy idea-to-issue`. Answer its four
 questions using `cloving templates show idea-to-issue --json`, apply the indicated
 imports and declaration edits, and run `cloving workflows test idea-to-issue`.
 The copied workflow accepts an `idea` string.
@@ -21,7 +21,23 @@ To queue the issue, select `next.queue`; this adds `cloving: ready`. To leave it
 alone, select `next.nothing`. Both declarations have `handoffs: []`, and neither
 needs a develop workflow. A failed handoff returns the issue to the queue.
 
-Every post requires `privateTexts` containing at least one nonblank item. Human
-approval does not bypass the privacy check. Run `cloving doctor` for the `needs`
-codes in the selected options. Update `selection` in `idea-to-issue/scenarios.ts`
+To file the draft as a UseBeads bead instead of a GitHub issue, select
+`file.usebeads`. The post captures the draft with `github capture-draft` and then
+creates one bead with `usebeads create`, using the draft heading as the title and
+the rest of the draft as the description. A bead title stops at 500 UTF-8
+bytes, and the full draft stays in the description. That selection requires `post.privacy`
+and either `next.develop` or `next.nothing`, because a bead has no GitHub issue to
+label. Add `usebeads` to `workflow.capabilities` and `methods.usebeads: ["create"]`.
+In `methods.github`, add `capture-draft` and remove `create-issue`; keep `label`
+with `next.develop`, where `next.ts` still reaches the queue step, and remove it
+with `next.nothing`. A failed handoff leaves the bead in place and adds no label.
+The current daemon scans GitHub issue text against `privateTexts` in
+`create-issue` only, so the UseBeads post runs no private-text check and bead
+text is not scanned for private strings. `private-texts` stays in the `needs` of
+the selected options. A replay of the same post reuses the effect's idempotency
+key so no duplicate bead is created. The handoff passes the bead ID as `ticket`.
+
+Every GitHub issue post requires `privateTexts` containing at least one nonblank
+item. Human approval does not bypass the privacy check. Run `cloving doctor` for
+the `needs` codes in the selected options. Update `selection` in `idea-to-issue/scenarios.ts`
 to match the choices so the copied tests verify their expected behavior.

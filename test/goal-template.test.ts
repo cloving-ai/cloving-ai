@@ -16,7 +16,7 @@ import {
 
 const root = new URL("../templates/goal-to-tickets/", import.meta.url);
 
-await test("CLV-302 goal-to-tickets declares the review and next choices with the hands-off defaults first", async () => {
+await test("CLV-302 goal-to-tickets declares the review, next and file choices with the hands-off defaults first", async () => {
   const document = manifest(
     JSON.parse(await readFile(new URL("template.json", root), "utf8")),
   );
@@ -40,6 +40,13 @@ await test("CLV-302 goal-to-tickets declares the review and next choices with th
           ["queue", "Put the ready tickets in the queue"],
           ["develop", "Hand the first ready ticket to develop"],
           ["nothing", "Do nothing"],
+        ],
+      ],
+      [
+        "file",
+        [
+          ["github", "GitHub issues"],
+          ["usebeads", "One UseBeads epic with a child bead per draft"],
         ],
       ],
     ],
@@ -76,12 +83,16 @@ await test("CLV-302 the goal-to-tickets README names the plan format, the cycle 
     "privateTexts",
     "cloving: ready",
     "effectLimit",
+    "usebeads",
+    "epic",
+    "parent_id",
+    "blocks",
   ])
     assert.ok(readme.includes(requirement), requirement);
 });
 
 for (const selection of goalSelections)
-  await test(`CLV-302 copied goal-to-tickets with ${selection.review}/${selection.next} admits and passes workflows test`, async () => {
+  await test(`CLV-302 copied goal-to-tickets with ${selection.review}/${selection.next}/${selection.file} admits and passes workflows test`, async () => {
     await withFiles(await configuredGoalFiles(selection), async (directory) => {
       const loaded = await loadWorkflowFolders(folderInput(directory));
       assert.deepEqual(loaded.refusals, []);
@@ -101,11 +112,16 @@ for (const selection of goalSelections)
   });
 
 for (const selection of [
-  { review: "person", next: "queue" },
-  { review: "turn", next: "nothing" },
+  { review: "person", next: "queue", file: "github" },
+  { review: "turn", next: "nothing", file: "github" },
+  { review: "turn", next: "develop", file: "usebeads" },
 ])
-  await test(`CLV-302 a copy with the default imports and the ${selection.review}/${selection.next} selection fails workflows test`, async () => {
-    const files = await configuredGoalFiles({ review: "turn", next: "queue" });
+  await test(`CLV-302 a copy with the default imports and the ${selection.review}/${selection.next}/${selection.file} selection fails workflows test`, async () => {
+    const files = await configuredGoalFiles({
+      review: "turn",
+      next: "queue",
+      file: "github",
+    });
     selected(files, { path: "goal-to-tickets/scenarios.ts", selection });
     await withFiles(files, (directory) => {
       const result = cli(directory, {

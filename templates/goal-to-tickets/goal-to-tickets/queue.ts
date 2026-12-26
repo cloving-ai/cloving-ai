@@ -2,8 +2,11 @@ import type { CycleOutcome } from "cloving/workflows";
 import { protectedEffect } from "cloving/workflows/steps/protected-effect";
 import {
   effectResult,
+  ticketRef,
   ticketsOutcome,
   type GoalInput,
+  type IssueTicket,
+  type Posted,
   type Ticket,
 } from "./effects.ts";
 
@@ -11,12 +14,12 @@ export const readyLabel = "cloving: ready";
 
 export function numbersText(tickets: readonly Ticket[]): string {
   if (tickets.length === 0) return "none";
-  return tickets.map((ticket) => `#${String(ticket.number)}`).join(", ");
+  return tickets.map(ticketRef).join(", ");
 }
 
 export async function labelReady(request: {
   readonly input: GoalInput;
-  readonly ticket: Ticket;
+  readonly ticket: IssueTicket;
 }): Promise<void> {
   const { input, ticket } = request;
   effectResult(
@@ -35,18 +38,24 @@ export async function labelReady(request: {
   );
 }
 
+function issueTicket(ticket: Ticket): IssueTicket {
+  if (ticket.kind !== "issue") throw new Error("queue-needs-github-issues");
+  return ticket;
+}
+
 export async function queueReady(
   input: GoalInput,
-  tickets: readonly Ticket[],
+  posted: Posted,
 ): Promise<CycleOutcome> {
+  const { tickets } = posted;
   for (let index = 0; index < 12; index += 1) {
     const ticket = tickets.at(index);
     if (ticket !== undefined)
-      await labelReady({ input: input, ticket: ticket });
+      await labelReady({ input: input, ticket: issueTicket(ticket) });
   }
   const waiting = tickets.filter((ticket) => !ticket.ready);
   return ticketsOutcome(input, {
-    tickets: tickets,
+    posted: posted,
     next: `Put in the queue: ${numbersText(tickets)}. Waiting for a blocker: ${numbersText(waiting)}.`,
   });
 }

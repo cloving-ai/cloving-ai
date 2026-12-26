@@ -7,6 +7,20 @@ export interface IdeaInput {
 
 export const draft = "cloving-prd-draft.md";
 
+export interface PostedIssue {
+  readonly kind: "issue";
+  readonly number: number;
+  readonly owner: string;
+  readonly repository: string;
+}
+
+export interface PostedBead {
+  readonly kind: "bead";
+  readonly id: string;
+}
+
+export type Posted = PostedIssue | PostedBead;
+
 export function failureReason(failure: unknown, fallback: string): string {
   if (typeof failure !== "object" || failure === null) return fallback;
   const cause = "cause" in failure ? failure.cause : failure;
@@ -39,14 +53,17 @@ export function resultFields(result: string | null): Record<string, unknown> {
   return value;
 }
 
-function resultObject(value: unknown): value is Record<string, unknown> {
+export function resultObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function issueOutcome(input: IdeaInput, number: number): CycleOutcome {
+export function postedOutcome(input: IdeaInput, posted: Posted): CycleOutcome {
   return {
     kind: "handoff_requested",
     cycleId: input.cycleId,
-    promotionId: `issue-${String(number)}`,
+    promotionId:
+      posted.kind === "issue"
+        ? `issue-${String(posted.number)}`
+        : `bead-${posted.id}`,
   };
 }

@@ -94,6 +94,7 @@ await test("CLV-222 a post approval preserves both the earlier review and latest
     decisions: [{ decision: "approved", answer: null }],
   });
   assert.deepEqual(await postByPerson(input, [earlier]), {
+    kind: "issue",
     number: 42,
     owner: "acme",
     repository: "demo",
@@ -109,7 +110,12 @@ await test("CLV-222 a post approval preserves both the earlier review and latest
 await test("CLV-222 leaving an issue alone uses no effect or handoff", async () => {
   using bridge = fakeStepBridge({});
   assert.deepEqual(
-    await leaveIssue(input, { number: 42, owner: "acme", repository: "demo" }),
+    await leaveIssue(input, {
+      kind: "issue",
+      number: 42,
+      owner: "acme",
+      repository: "demo",
+    }),
     {
       kind: "handoff_requested",
       cycleId: input.cycleId,

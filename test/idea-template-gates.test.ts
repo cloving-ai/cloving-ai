@@ -23,6 +23,7 @@ for (const point of ["review", "post"])
         review: point === "review" ? "person" : "turn",
         post: point === "post" ? "person" : "privacy",
         next: "nothing",
+        file: "github",
       }),
       async (directory) => {
         const result = await runScenario({
@@ -63,6 +64,7 @@ for (const point of ["review", "post"])
         review: point === "review" ? "person" : "turn",
         post: point === "post" ? "person" : "privacy",
         next: "nothing",
+        file: "github",
       };
       await withFiles(
         await configuredIdeaFiles(selected),
