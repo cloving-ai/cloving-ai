@@ -1,9 +1,9 @@
 # Weekly maintenance dry runs
 
 These checks run the `docs-drift` and `dependency-audit` templates against a
-fresh clone of this repository without changing the clone, opening issues, or
-opening pull requests. Run them from a checkout with its dependencies installed
-(`npm ci --ignore-scripts`).
+fresh clone of this repository without changing tracked files in the clone,
+opening issues, or opening pull requests. Run them from a checkout with its
+dependencies installed (`npm ci --ignore-scripts`).
 
 ```sh
 SOURCE="$(git rev-parse --show-toplevel)"
@@ -24,7 +24,8 @@ tests.
 
 For the read-only invocations, authenticate a throwaway GitHub CLI configuration
 folder, then run each template's scan script from the clone. Neither script
-writes its output file, edits the clone, or posts a GitHub issue.
+writes its output file, changes tracked files in the clone, or posts a GitHub
+issue.
 
 ```sh
 mkdir -p "$ROOT/gh" "$ROOT/state"
@@ -47,5 +48,6 @@ it installs and audits inside a temporary git worktree, then removes it.
 To run that behavior as a test (using fake GitHub and npm commands):
 
 ```sh
+cd "$SOURCE"
 node --test test/dogfood-maintenance.test.ts
 ```
