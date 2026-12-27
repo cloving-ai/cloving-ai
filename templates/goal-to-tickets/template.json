@@ -1,7 +1,7 @@
 {
   "version": 1,
   "name": "goal-to-tickets",
-  "summary": "Plan a goal as 1 to 12 linked tickets, check the plan for a dependency cycle, review it, post the tickets in dependency order with the real blocker numbers and choose what happens next. The first option at every point is the default.",
+  "summary": "Plan a goal as 1 to 12 linked tickets, check the plan for a dependency cycle, review it, post the tickets in dependency order with the real blocker numbers and choose what happens next. Post them as GitHub issues or as one UseBeads epic with a child bead per draft. The first option at every point is the default.",
   "points": [
     {
       "id": "review",
@@ -40,7 +40,7 @@
         {
           "id": "develop",
           "label": "Hand the first ready ticket to develop",
-          "summary": "Start the repository-declared develop workflow on the first posted ticket that has no blocker. If the handoff fails, add cloving: ready to that ticket.",
+          "summary": "Start the repository-declared develop workflow on the first posted ticket that has no blocker. If the handoff fails, add cloving: ready to that GitHub issue; a child bead gets no label.",
           "change": "In goal-to-tickets.ts replace queueReady as nextTickets from \"./goal-to-tickets/queue.ts\" with handoffFirst as nextTickets from \"./goal-to-tickets/develop.ts\". Set workflow.handoffs in goal-to-tickets.declaration.json to [\"develop\"], or to the ID in targetWorkflow of goal-to-tickets/develop.ts. Set selection.next to develop in goal-to-tickets/scenarios.ts.",
           "requires": {},
           "needs": ["gh-login", "github-origin", "private-texts"]
@@ -51,6 +51,28 @@
           "summary": "Leave the posted tickets for a person.",
           "change": "In goal-to-tickets.ts replace queueReady as nextTickets from \"./goal-to-tickets/queue.ts\" with leaveTickets as nextTickets from \"./goal-to-tickets/leave.ts\". Remove label from methods.github in goal-to-tickets.declaration.json. Set selection.next to nothing in goal-to-tickets/scenarios.ts.",
           "requires": {},
+          "needs": ["gh-login", "github-origin", "private-texts"]
+        }
+      ]
+    },
+    {
+      "id": "file",
+      "question": "Where do the checked drafts go?",
+      "options": [
+        {
+          "id": "github",
+          "label": "GitHub issues",
+          "summary": "Create one GitHub issue per draft in dependency order, each Needs line naming the real issue number of its blocker.",
+          "change": "Keep postPlan from goal-to-tickets/post.ts in goal-to-tickets.ts and create-issue in methods.github.",
+          "requires": {},
+          "needs": []
+        },
+        {
+          "id": "usebeads",
+          "label": "One UseBeads epic with a child bead per draft",
+          "summary": "Create one epic bead titled with the goal, then one task bead per draft in dependency order with parent_id set to the epic and a blocks dependency for each Needs draft N line naming the bead created for draft N or each Needs #<id> line naming an existing bead (a numeric Needs #<number> stays plain text). The epic and each child bead have fixed effect identities, so a replay creates no duplicate bead. A refused create stops the run with the beads already created kept.",
+          "change": "In goal-to-tickets.ts replace postPlan from \"./goal-to-tickets/post.ts\" with filePlan as postPlan from \"./goal-to-tickets/beads.ts\". In goal-to-tickets.declaration.json, remove create-issue from methods.github, keep label unless you also select next.nothing, add usebeads to workflow.capabilities and methods.usebeads: [create]. Set selection.file to usebeads in goal-to-tickets/scenarios.ts. In goal-to-tickets/turn.ts, add to the Dependencies sentence that a Needs #<id> line may name an existing bead that must close first.",
+          "requires": { "next": ["develop", "nothing"] },
           "needs": ["gh-login", "github-origin", "private-texts"]
         }
       ]

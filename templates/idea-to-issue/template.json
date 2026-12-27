@@ -76,6 +76,31 @@
           "needs": []
         }
       ]
+    },
+    {
+      "id": "file",
+      "question": "Where does the checked draft go?",
+      "options": [
+        {
+          "id": "github",
+          "label": "Post a GitHub issue",
+          "summary": "Create the issue through the GitHub issue methods after the privacy check.",
+          "change": "Keep postAfterPrivacy as postDraft in idea-to-issue.ts and create-issue in methods.github.",
+          "requires": {},
+          "needs": []
+        },
+        {
+          "id": "usebeads",
+          "label": "File one UseBeads bead",
+          "summary": "Capture the checked draft and create one bead titled with the draft heading and described by the draft body. A replay of the same post reuses the idempotency key of that effect, so no duplicate bead is created.",
+          "change": "Import postBead as postDraft from idea-to-issue/beads.ts in idea-to-issue.ts. In methods.github, add capture-draft and remove create-issue; keep label with next.develop and remove it with next.nothing. Add usebeads to workflow.capabilities and methods.usebeads: [create] to idea-to-issue.declaration.json, and set selection.file to usebeads in idea-to-issue/scenarios.ts.",
+          "requires": {
+            "post": ["privacy"],
+            "next": ["develop", "nothing"]
+          },
+          "needs": ["gh-login", "github-origin", "private-texts"]
+        }
+      ]
     }
   ]
 }

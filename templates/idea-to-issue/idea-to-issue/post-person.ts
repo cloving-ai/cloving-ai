@@ -1,7 +1,7 @@
 import { waitForDecision } from "cloving/workflows/steps/wait-for-decision";
 import { captureDraft } from "./review.ts";
-import { postAfterPrivacy, type PostedIssue } from "./post.ts";
-import type { IdeaInput } from "./effects.ts";
+import { postAfterPrivacy } from "./post.ts";
+import type { IdeaInput, PostedIssue } from "./effects.ts";
 
 export async function postByPerson(
   input: IdeaInput,

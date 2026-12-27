@@ -13,6 +13,7 @@ import { packedCommand } from "./packed-install-fixture.ts";
 export const packedIdeaSources = [
   "templates/idea-to-issue/idea-to-issue.test.ts",
   "templates/idea-to-issue/idea-to-issue.ts",
+  "templates/idea-to-issue/idea-to-issue/beads.ts",
   "templates/idea-to-issue/idea-to-issue/effects.ts",
   "templates/idea-to-issue/idea-to-issue/leave.ts",
   "templates/idea-to-issue/idea-to-issue/next.ts",

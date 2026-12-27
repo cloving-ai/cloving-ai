@@ -23,6 +23,7 @@ for (const selected of reviewSelections)
               review: "turn",
               post: "privacy",
               next: "nothing",
+              file: "github",
             }),
           ).filter(([path]) => path.includes("/idea-to-issue")),
         ),

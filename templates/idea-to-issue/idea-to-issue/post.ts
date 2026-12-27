@@ -4,13 +4,8 @@ import {
   effectResult,
   resultFields,
   type IdeaInput,
+  type PostedIssue,
 } from "./effects.ts";
-
-export interface PostedIssue {
-  readonly number: number;
-  readonly owner: string;
-  readonly repository: string;
-}
 
 export async function postAfterPrivacy(
   input: IdeaInput,
@@ -46,5 +41,10 @@ export async function postAfterPrivacy(
     Number(match[3]) !== number
   )
     throw new Error("invalid-issue-result");
-  return { number, owner: String(match[1]), repository: String(match[2]) };
+  return {
+    kind: "issue",
+    number,
+    owner: String(match[1]),
+    repository: String(match[2]),
+  };
 }

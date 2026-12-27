@@ -75,9 +75,9 @@ await test("CLV-223 templates list gives each template with its summary and poin
       {
         name: "goal-to-tickets",
         summary: summaryOf("goal-to-tickets"),
-        points: 2,
+        points: 3,
       },
-      { name: "idea-to-issue", summary: summaryOf("idea-to-issue"), points: 3 },
+      { name: "idea-to-issue", summary: summaryOf("idea-to-issue"), points: 4 },
       { name: "patrol", summary: summaryOf("patrol"), points: 1 },
       { name: "release", summary: summaryOf("release"), points: 2 },
       { name: "rescue-pr", summary: summaryOf("rescue-pr"), points: 2 },
@@ -88,7 +88,7 @@ await test("CLV-223 templates list gives each template with its summary and poin
     const human = templates(root, ["list"]);
     assert.match(
       human.stdout,
-      /^agent-loop: .+ \(1 decision points\)\nanswer-review: .+ \(1 decision points\)\ndependency-audit: .+ \(0 decision points\)\ndependency-ticket: .+ \(0 decision points\)\ndevelop: .+ \(9 decision points\)\ndocs-drift: .+ \(0 decision points\)\ngoal-to-tickets: .+ \(2 decision points\)\nidea-to-issue: .+ \(3 decision points\)\npatrol: .+ \(1 decision points\)\nrelease: .+ \(2 decision points\)\nrescue-pr: .+ \(2 decision points\)\nreview-checks: .+ \(0 decision points\)\nreview-day: .+ \(2 decision points\)\ntriage-issue: .+ \(1 decision points\)\n$/,
+      /^agent-loop: .+ \(1 decision points\)\nanswer-review: .+ \(1 decision points\)\ndependency-audit: .+ \(0 decision points\)\ndependency-ticket: .+ \(0 decision points\)\ndevelop: .+ \(9 decision points\)\ndocs-drift: .+ \(0 decision points\)\ngoal-to-tickets: .+ \(3 decision points\)\nidea-to-issue: .+ \(4 decision points\)\npatrol: .+ \(1 decision points\)\nrelease: .+ \(2 decision points\)\nrescue-pr: .+ \(2 decision points\)\nreview-checks: .+ \(0 decision points\)\nreview-day: .+ \(2 decision points\)\ntriage-issue: .+ \(1 decision points\)\n$/,
     );
   }));
 

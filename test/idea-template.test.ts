@@ -24,7 +24,7 @@ await test("CLV-222 loads the idea-to-issue template manifest", async () => {
   assert.equal(manifest(document).name, "idea-to-issue");
 });
 
-await test("CLV-222 declares three decisions with hands-off defaults and private post prerequisites", async () => {
+await test("CLV-222 declares four decisions with hands-off defaults and private post prerequisites", async () => {
   const document = await ideaManifest();
   assert.deepEqual(
     document.points.map((point) => [
@@ -35,6 +35,7 @@ await test("CLV-222 declares three decisions with hands-off defaults and private
       ["review", ["turn", "person"]],
       ["post", ["privacy", "person"]],
       ["next", ["develop", "queue", "nothing"]],
+      ["file", ["github", "usebeads"]],
     ],
   );
   assert.deepEqual(
@@ -42,10 +43,29 @@ await test("CLV-222 declares three decisions with hands-off defaults and private
       review: "turn",
       post: "privacy",
       next: "develop",
+      file: "github",
+    }),
+    [],
+  );
+  assert.deepEqual(
+    configurationErrors(document, {
+      review: "turn",
+      post: "privacy",
+      next: "develop",
+      file: "usebeads",
     }),
     [],
   );
   for (const option of document.points.find((point) => point.id === "post")
     ?.options ?? [])
     assert.ok(option.needs.includes("private-texts"));
+  for (const option of (
+    document.points.find((point) => point.id === "file")?.options ?? []
+  ).filter((candidate) => candidate.id === "usebeads")) {
+    assert.ok(option.needs.includes("private-texts"));
+    assert.deepEqual(option.requires, {
+      post: ["privacy"],
+      next: ["develop", "nothing"],
+    });
+  }
 });

@@ -1,10 +1,9 @@
 import type { CycleOutcome } from "cloving/workflows";
-import { issueOutcome, type IdeaInput } from "./effects.ts";
-import type { PostedIssue } from "./post.ts";
+import { postedOutcome, type IdeaInput, type Posted } from "./effects.ts";
 
 export async function leaveIssue(
   input: IdeaInput,
-  issue: PostedIssue,
+  posted: Posted,
 ): Promise<CycleOutcome> {
-  return Promise.resolve(issueOutcome(input, issue.number));
+  return Promise.resolve(postedOutcome(input, posted));
 }

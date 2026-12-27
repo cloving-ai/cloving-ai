@@ -10,7 +10,13 @@ import {
   selection,
   effectPayloads,
   readyLabel,
+  beadId,
+  beadPayload,
 } from "./idea-to-issue/scenarios.ts";
+
+const beads = selection.file === "usebeads";
+const humanCount =
+  Number(selection.review === "person") + Number(selection.post === "person");
 
 await test("CLV-222 the selected complete configuration posts and delivers the issue", async () => {
   using bridge = fakeStepBridge({
@@ -19,15 +25,13 @@ await test("CLV-222 the selected complete configuration posts and delivers the i
       { decision: "approved", answer: null },
       { decision: "approved", answer: null },
     ],
-    effectLimit: 9,
+    ...(beads ? {} : { effectLimit: 9 }),
   });
   assert.deepEqual(await ideaToIssue(input), {
     kind: "handoff_requested",
     cycleId: input.cycleId,
-    promotionId: "issue-42",
+    promotionId: beads ? `bead-${beadId}` : "issue-42",
   });
-  const humanCount =
-    Number(selection.review === "person") + Number(selection.post === "person");
   const gates = bridge.requests.filter(
     (request) => request[0] === "waitForDecision",
   );
@@ -35,15 +39,32 @@ await test("CLV-222 the selected complete configuration posts and delivers the i
   for (const gate of gates) assert.ok(gate[1].prompt.includes(text));
   const post = bridge.requests.find(
     (request) =>
-      request[0] === "effect" && request[1].method === "create-issue",
+      request[0] === "effect" &&
+      request[1].method === (beads ? "create" : "create-issue"),
   );
   assert.ok(post && post[0] === "effect");
-  assert.deepEqual(JSON.parse(post[1].payload), {
-    draft: "cloving-prd-draft.md",
-    ...(humanCount === 0
-      ? {}
-      : { expectedDigests: Array.from({ length: humanCount }, () => digest) }),
-  });
+  assert.equal(post[1].capability, beads ? "usebeads" : "github");
+  assert.deepEqual(
+    JSON.parse(post[1].payload),
+    beads
+      ? beadPayload
+      : {
+          draft: "cloving-prd-draft.md",
+          ...(humanCount === 0
+            ? {}
+            : {
+                expectedDigests: Array.from(
+                  { length: humanCount },
+                  () => digest,
+                ),
+              }),
+        },
+  );
+  const capture = bridge.requests.findLastIndex(
+    (request) =>
+      request[0] === "effect" && request[1].method === "capture-draft",
+  );
+  assert.equal(capture === bridge.requests.indexOf(post) - 1, beads);
   assert.equal(
     bridge.requests.filter((request) => request[0] === "handoff").length,
     Number(selection.next === "develop"),
@@ -55,13 +76,15 @@ await test("CLV-222 the selected complete configuration posts and delivers the i
 });
 
 await test("CLV-222 a refused post preserves the draft and stops delivery", async () => {
+  const failed = {
+    kind: "failed" as const,
+    operationId: "post",
+    reason: "draft-changed",
+  };
   using bridge = fakeStepBridge({
-    effects: {
-      ...effects(),
-      "github create-issue": [
-        { kind: "failed", operationId: "post", reason: "draft-changed" },
-      ],
-    },
+    effects: beads
+      ? { ...effects(), "usebeads create": [failed] }
+      : { ...effects(), "github create-issue": [failed] },
     decisions: [
       { decision: "approved", answer: null },
       { decision: "approved", answer: null },
@@ -75,5 +98,9 @@ await test("CLV-222 a refused post preserves the draft and stops delivery", asyn
   });
   assert.ok(bridge.requests.every((request) => request[0] !== "handoff"));
   const last = bridge.requests.at(-1);
-  assert.ok(last && last[0] === "effect" && last[1].method === "create-issue");
+  assert.ok(
+    last &&
+      last[0] === "effect" &&
+      last[1].method === (beads ? "create" : "create-issue"),
+  );
 });

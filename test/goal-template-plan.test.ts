@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  beadRefs,
   checkedPlan,
   planDrafts,
   ticketText,
@@ -67,8 +68,18 @@ await test("CLV-302 the ticket text names the posted number of each blocker and 
   );
   assert.ok(store);
   assert.equal(
-    ticketText(store, [{ draft: 1, number: 41, title: "Parser", ready: true }]),
+    ticketText(store, [
+      { kind: "issue", draft: 1, number: 41, title: "Parser", ready: true },
+    ]),
     "# Store\n\n## Problem\nSee draft 1.\n\n## Dependencies\n\nNeeds #41\nNeeds #41. Needs #586.\n",
   );
   assert.match(ticketText(store, []), /^Needs draft 1$/m);
+});
+
+await test("CLV-302 bead references drop punctuation around an id", () => {
+  const [store] = planDrafts(
+    "# Draft 1: Store\n\n## Dependencies\n\nNeeds #cloving-cos-7. Then #cloving-cos-73o.1.5: done. Needs #7.\n",
+  );
+  assert.ok(store);
+  assert.deepEqual(beadRefs(store), ["cloving-cos-7", "cloving-cos-73o.1.5"]);
 });
