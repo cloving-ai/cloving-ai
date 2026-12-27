@@ -227,7 +227,14 @@ await test("CLV-097 a confirmed missing version publishes publicly before creati
   assert.deepEqual(result.statuses, [0]);
   assert.deepEqual(result.commands, [
     ["npm", "view", `cloving@${packageVersion}`, "version", "--json"],
-    ["npm", "publish", "--access", "public", "--ignore-scripts"],
+    [
+      "npm",
+      "publish",
+      "--access",
+      "public",
+      "--ignore-scripts",
+      "--provenance",
+    ],
     [
       "gh",
       "api",
