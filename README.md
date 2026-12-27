@@ -1,6 +1,6 @@
 # Cloving: plumbing for software and chief of staff factories
 
-[![CI](https://img.shields.io/github/actions/workflow/status/cloving-ai/cloving-ai/ci.yml?branch=main&label=CI)](https://github.com/cloving-ai/cloving-ai/actions/workflows/ci.yml) [![npm version](https://img.shields.io/npm/v/cloving)](https://www.npmjs.com/package/cloving) [![npm downloads](https://img.shields.io/npm/dm/cloving)](https://www.npmjs.com/package/cloving) [![License: MIT](https://img.shields.io/github/license/cloving-ai/cloving-ai)](LICENSE) [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/cloving-ai/cloving-ai/badge)](https://scorecard.dev/viewer/?uri=github.com/cloving-ai/cloving-ai)
+[![CI](https://img.shields.io/github/actions/workflow/status/cloving-ai/cloving-ai/ci.yml?branch=main&label=CI)](https://github.com/cloving-ai/cloving-ai/actions/workflows/ci.yml) [![npm version](https://img.shields.io/npm/v/cloving)](https://www.npmjs.com/package/cloving) [![npm downloads](https://img.shields.io/npm/dm/cloving)](https://www.npmjs.com/package/cloving) [![License: MIT](https://img.shields.io/github/license/cloving-ai/cloving-ai)](LICENSE)
 
 Cloving is plumbing for the factory you build. A factory is a set of workflows. A workflow is a TypeScript file that plans, implements, reviews, revises or ships a piece of work, hands the result to the next workflow, and stops for a person at the decisions you choose. Cloving keeps the state of each run and a record of each step, and a run continues after a restart of the service.
 
