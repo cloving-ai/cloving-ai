@@ -24,6 +24,7 @@ const metadataNames = new Set([
   "LICENSE",
   ".github/dependabot.yml",
   ".github/workflows/ci.yml",
+  ".github/workflows/codeql.yml",
   ".github/workflows/scorecard.yml",
   "assets/watch-fonts/barlow-latin-400-normal.woff2",
   "assets/watch-fonts/barlow-latin-500-normal.woff2",

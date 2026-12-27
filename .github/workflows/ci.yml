@@ -367,7 +367,7 @@
         {
           "id": "publish-package",
           "name": "Publish a confirmed missing version with OIDC",
-          "run": "version=\"$(node -p 'require(\"./package.json\").version')\"\nmetadata=\"$(mktemp)\"\ntrap 'rm -f \"$metadata\"' EXIT\nif npm view \"cloving@$version\" version --json > \"$metadata\"; then\n  node --input-type=module -e 'import { readFileSync } from \"node:fs\"; if (JSON.parse(readFileSync(process.argv[1], \"utf8\")) !== process.argv[2]) throw new Error(\"unexpected-registry-version\");' \"$metadata\" \"$version\"\nelse\n  node --input-type=module -e 'import { readFileSync } from \"node:fs\"; if (JSON.parse(readFileSync(process.argv[1], \"utf8\"))?.error?.code !== \"E404\") throw new Error(\"registry-lookup-failed\");' \"$metadata\"\n  npm publish --access public --ignore-scripts\nfi"
+          "run": "version=\"$(node -p 'require(\"./package.json\").version')\"\nmetadata=\"$(mktemp)\"\ntrap 'rm -f \"$metadata\"' EXIT\nif npm view \"cloving@$version\" version --json > \"$metadata\"; then\n  node --input-type=module -e 'import { readFileSync } from \"node:fs\"; if (JSON.parse(readFileSync(process.argv[1], \"utf8\")) !== process.argv[2]) throw new Error(\"unexpected-registry-version\");' \"$metadata\" \"$version\"\nelse\n  node --input-type=module -e 'import { readFileSync } from \"node:fs\"; if (JSON.parse(readFileSync(process.argv[1], \"utf8\"))?.error?.code !== \"E404\") throw new Error(\"registry-lookup-failed\");' \"$metadata\"\n  npm publish --access public --ignore-scripts --provenance\nfi"
         },
         {
           "id": "github-release",
