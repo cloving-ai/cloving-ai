@@ -45,12 +45,15 @@ with the person or team that owns them.
    built-in templates, such as `idea-to-issue`, `goal-to-tickets`, `develop`,
    `review-day`, `docs-drift` and `dependency-audit`. `cloving templates copy`
    writes the workflow file, its helper folder, its declaration and its test
-   into `.cloving/workflows/`. The first option at each decision point is the
-   hands-off default; edit the copied files to change it.
+   into `.cloving/workflows/`. Edit the copied files to change a decision
+   point: in `develop`, the first option at each point is the hands-off
+   default, while some templates, such as `agent-loop` and `patrol`, default
+   to asking a person first.
 3. **Run and decide.** `cloving start` runs the service and the watch page on
-   loopback. `cloving watch` shows each run and its steps, `cloving questions`
-   lists open decisions, and `cloving approve` or `cloving deny` answers one. A
-   workflow can hand its result to the next workflow.
+   loopback. `cloving watch` shows each run and its steps. `cloving questions`
+   lists open decisions with the command to answer each one:
+   `cloving approve` or `cloving deny` for an approval, and `cloving answer`
+   for a design question. A workflow can hand its result to the next workflow.
 4. **Review and merge.** `merge.mode` selects `direct`, where Cloving merges a
    pull request after the checks and CI pass, or `queue`, which merges through
    the GitHub merge queue. In the `develop` template, the `merge` decision

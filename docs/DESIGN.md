@@ -24,8 +24,9 @@ isolation or replay proof. Generated handlers are development artifacts and do
 not grant authority to execute effects.
 
 `quality/module-policy.json` records the repository's own module policy:
-`roles`, `allowed`, `forbiddenReachability`, `reserved` and `automaticPaths`,
-with keys in ascending code-unit order. The catalog and checker configuration
+`roles`, `allowed`, `forbiddenReachability`, `reserved` and `automaticPaths`.
+The `roles`, `allowed`, `forbiddenReachability` and `automaticPaths` maps keep
+their keys in ascending code-unit order. The catalog and checker configuration
 are local proposals; the quality gate runs them on every pull request.
 
 ## Effect budgets and capability boundaries
@@ -61,9 +62,12 @@ after a restart.
   merge. When Cloving cannot tell whether a post completed, the result is
   `post-uncertain`.
 - A Claude Code or Codex turn in work resumes its recorded session, at most two
-  times per turn. A turn of another agent, or a turn with no recorded session,
-  ends with `claude-turn-interrupted`, and `develop` starts the turn again once
-  in the same work tree.
+  times per turn. Native Pi and omp turns resume their recorded private
+  session; after a confirmed daemon shutdown a native Pi turn can continue
+  from a validated private checkpoint, at most two times per logical turn. A
+  turn of another agent, or a turn with no recorded session, ends with
+  `claude-turn-interrupted`, and `develop` starts the turn again once in the
+  same work tree.
 - A command in work does not start again. It fails with `command-interrupted`,
   because it can have written data.
 - Gate IDs belong to a run, so different runs can use the same gate ID. An

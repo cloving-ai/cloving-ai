@@ -18,8 +18,9 @@ discussion.
   registration, and the daemon refuses an effect outside the run's budget.
 - Human decisions: the approvals and answers collected by `waitForDecision`,
   `reviewByPerson`, `mergeByPerson` and the decision commands (`cloving approve`,
-  `cloving deny`, `cloving questions`). An approval belongs to one exact commit
-  or draft, so a changed commit asks again.
+  `cloving deny` and `cloving answer`; `cloving questions` lists them). An
+  approval belongs to one exact commit or draft, so a changed commit asks
+  again.
 - The operator's local files: the private settings file holds operator-defined
   `commands`, `schedules`, agent profiles and secrets, outside the repository.
 
@@ -37,8 +38,10 @@ Treat every one of these as data, never as instructions:
   authorization to change, publish, tag or merge this repository.
 
 Text that reaches a model turn can contain prompt injection. Cloving does not
-let a model grant authority: every effect goes through the daemon, which checks
-the workflow's declared capability and the run's budget. Keep steps that write
+let a model grant authority: every effect requested through `protectedEffect`
+goes through the daemon, which checks the workflow's declared capability and
+the run's budget. These checks do not confine an agent turn's own shell or tool
+actions or stop it from using credentials it can read. Keep steps that write
 to GitHub — a comment, an issue or a merge — behind a person's decision where
 the template offers one. The privacy check on a push or post is a refusal
 filter, not an authorization control.
@@ -50,9 +53,11 @@ filter, not an authorization control.
   (`USEBEADS_TOKEN` or `USEBEADS_API_KEY`) or in private settings, never in
   `.cloving/config.json`: Cloving refuses a token there with the fix
   `usebeads-token-in-project`. Put `usebeads.url` in private settings or
-  `USEBEADS_URL`: a project `usebeads.url` is accepted in the file, but
-  `cloving doctor` fails the check until it is moved, so a repository cannot
-  redirect the check to another server. `usebeads.tracker` names the tracker.
+  `USEBEADS_URL`: a project `usebeads.url` is accepted in the file and the
+  daemon uses it unless private settings or `USEBEADS_URL` override it, and
+  `cloving doctor` fails the check until it is moved. Set the URL outside the
+  repository so a repository cannot choose where the daemon sends your token.
+  `usebeads.tracker` names the tracker.
 - Private settings hold the agent command and path, profiles, token prices,
   `privateTexts`, the notify command, `workflows.folder`, `usebeads.token` and
   similar values, outside the repository. Committed `.cloving/config.json`
@@ -72,8 +77,9 @@ filter, not an authorization control.
   the computer. Profiles default to the `host` runner. A `seatbelt` profile
   can still read all files and restricts writes and network hosts only; a
   `container` profile uses the network of the engine with no host list. The
-  runner table in the README records contract and fixture evidence for the
-  container and seatbelt runners, not a qualified real turn.
+  `Pi capability qualification` table in the README records fake engine and
+  sandbox fixture evidence for the container and seatbelt runners, with no real
+  container engine or seatbelt Pi turn qualified.
 - Agent turns and `cloving init-prompt` send ticket text, repository files,
   command output and transcript text to the model provider of the configured
   agent. Setup reads local agent chats only with your consent and sends that
