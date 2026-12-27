@@ -10,9 +10,12 @@ contract, and [Threat model](THREAT-MODEL.md) covers trust boundaries.
 A workflow is a TypeScript file whose exported function starts with the
 `"use workflow"` directive. The directive needs the compiler of the Workflow
 SDK, not TypeScript emission alone. A `<name>.declaration.json` beside the file
-declares the workflow: `workflowId`, `effectLimit`, optional `chainLimit` and
-`spendLimitUsd`, `capabilities`, `input`, optional `stages`, `handoffs`,
-`commands`, `commandWaits`, `queue` and `schedule`.
+declares the workflow: a `workflow` object (`workflowId`, `effectLimit`,
+optional `chainLimit` and `spendLimitUsd`, `capabilities`, `input`, optional
+`stages`, `handoffs`, `commands`, `commandWaits`, `queue` and `schedule`) and a
+top-level `methods` map that lists the allowed methods of each declared
+capability, for example `{"github": ["open-pr", "merge"]}`. An optional
+`template` field names the template.
 
 Cloving checks and compiles each workflow before registering it (`cloving
 workflows test`). Admission inspects the declaration, toolchain identity,
@@ -21,9 +24,9 @@ isolation or replay proof. Generated handlers are development artifacts and do
 not grant authority to execute effects.
 
 `quality/module-policy.json` records the repository's own module policy:
-`roles`, `allowed`, `forbiddenReachability` and `automaticPaths`, with keys in
-ascending code-unit order. The catalog and checker configuration are local
-proposals; the quality gate runs them on every pull request.
+`roles`, `allowed`, `forbiddenReachability`, `reserved` and `automaticPaths`,
+with keys in ascending code-unit order. The catalog and checker configuration
+are local proposals; the quality gate runs them on every pull request.
 
 ## Effect budgets and capability boundaries
 
@@ -33,7 +36,9 @@ or `usebeads`) and a method. Admission gives each run a budget from the
 declaration:
 
 - `effectLimit` bounds the effect units of the run.
-- `capabilities` is the allowlist of capabilities and their methods.
+- `capabilities` names the capabilities of the run, and the declaration's
+  `methods` map lists each capability's allowed methods. An effect outside
+  them is refused at admission as `undeclared-effect`.
 - `spendLimitUsd`, when set, bounds the recorded cost of the turns of the run.
 - `handoffs` limits where the run may pass work, and `chainLimit` bounds the
   length of the chain of runs.
@@ -79,7 +84,9 @@ and README, and a template change carries its test update.
   `checks.beforeMerge`, `checks.required` and `merge.mode`. Each person keeps
   the agent, profiles, `privateTexts`, the notify command and tokens in a
   private settings file outside the repository. A private queue field overrides
-  the same project field; an environment value still wins.
+  the same project field; after a queue-lane edit the private `queues` field
+  takes precedence over `CLOVING_QUEUE_LANES` after a restart, and
+  `CLOVING_QUEUES` refuses the edit.
 - A run works in its own git work tree on its own branch.
 
 ## Working rules

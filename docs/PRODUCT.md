@@ -19,9 +19,9 @@ with the person or team that owns them.
   it and commit it. Cloving supplies the steps, the effect budgets and the
   service; the plan stays in files you can read.
 - **The agent stays yours.** Cloving runs the coding agents and profiles you
-  configure. Each agent turn works on a new branch in its own git work tree,
-  runs your checks, and sends review findings and failed checks back for
-  another round.
+  configure. Each run works in its own git work tree on its own branch; agent
+  turns commit to that branch, run your checks, and review findings and failed
+  checks go back for another round.
 - **People hold the decisions.** You choose where a run requires draft, review
   and merge approval. An approval belongs to one exact commit or draft, so a
   changed commit asks again.
@@ -32,11 +32,15 @@ with the person or team that owns them.
 
 ## Core user loop
 
-1. **Start the factory.** Run `npx cloving init` in a git repository. Setup
-   checks the repository, asks about the code host, the coding agent and the
-   decision points, writes `.cloving/config.json` and the factory workflows, and
-   can post the first issue. `npx cloving init --local` builds a smaller
-   factory for one local task.
+1. **Start the factory.** Run `npx cloving init` in a git repository. It saves
+   the coding agent you choose in private settings and, for a factory, starts
+   that agent with the instruction to run `cloving init-prompt`. The prompt
+   runs `cloving doctor`, asks for the ticket source, the check command, your
+   private texts and each decision point, tests the workflow copy and shows
+   the `.cloving/` diff before a commit; it prints the start and first-run
+   commands, does not start the service or submit a run, and makes no GitHub
+   write without your yes. `npx cloving init --local` builds a smaller factory
+   for one local task.
 2. **Start from a template or a copy.** `cloving templates list` shows the
    built-in templates, such as `idea-to-issue`, `goal-to-tickets`, `develop`,
    `review-day`, `docs-drift` and `dependency-audit`. `cloving templates copy`
@@ -47,9 +51,12 @@ with the person or team that owns them.
    loopback. `cloving watch` shows each run and its steps, `cloving questions`
    lists open decisions, and `cloving approve` or `cloving deny` answers one. A
    workflow can hand its result to the next workflow.
-4. **Review and merge.** Depending on `merge.mode`, Cloving merges a pull
-   request after the checks and CI pass, merges through the GitHub merge queue,
-   waits for a person's approval, or leaves the branch for you.
+4. **Review and merge.** `merge.mode` selects `direct`, where Cloving merges a
+   pull request after the checks and CI pass, or `queue`, which merges through
+   the GitHub merge queue. In the `develop` template, the `merge` decision
+   point chooses whether Cloving merges after the checks and CI pass (`green`),
+   waits for a person's approval (`person`), or leaves the branch for you to
+   merge by hand (`local`).
 
 ## Who it is for
 
