@@ -33,7 +33,6 @@ const templatesToCopy = [
   "dependency-audit",
   "dependency-ticket",
 ] as const;
-const testedTemplates = ["docs-drift", "dependency-audit"] as const;
 const maintenanceTemplates = [
   "templates/docs-drift",
   "templates/dependency-audit",
@@ -152,7 +151,7 @@ function assertTemplateTests(root: string): void {
   const admitted = admittedWorkflows(JSON.parse(listed.stdout));
   for (const template of templatesToCopy)
     assert.equal(admitted.get(template), true, `${template} was not admitted`);
-  for (const template of testedTemplates) {
+  for (const template of templatesToCopy) {
     const tested = cli(root, { args: ["test", template] });
     assert.equal(tested.status, 0, tested.stderr);
   }

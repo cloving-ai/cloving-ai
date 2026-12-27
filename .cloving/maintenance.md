@@ -16,6 +16,7 @@ cloving templates copy dependency-audit --repository "$ROOT/repo"
 cloving templates copy dependency-ticket --repository "$ROOT/repo"
 cloving workflows test docs-drift --repository "$ROOT/repo"
 cloving workflows test dependency-audit --repository "$ROOT/repo"
+cloving workflows test dependency-ticket --repository "$ROOT/repo"
 ```
 
 `dependency-audit` hands findings to `dependency-ticket`, so copy both templates
@@ -39,11 +40,12 @@ node "$ROOT/repo/.cloving/workflows/dependency-audit/audit-candidates.mts" \
   "$ROOT/gh"
 ```
 
-`docs-candidates.mts` prints a JSON list of documentation candidates with the
-commit, branch, and count of changed code names mentioned by each document.
-`audit-candidates.mts` prints a JSON list of dependency advisories from
-`npm audit`, the installed dependency tree, and open `cloving: security` issues;
-it installs and audits inside a temporary git worktree, then removes it.
+`docs-candidates.mts` prints a JSON object with the commit, branch, and a list
+of documentation candidates with the count of changed code names mentioned by
+each document. `audit-candidates.mts` prints a JSON array of vulnerable package
+candidates from `npm audit`, the installed dependency tree, and open
+`cloving: security` issues; it installs and audits inside a temporary git
+worktree, then removes it.
 
 To run that behavior as a test (using fake GitHub and npm commands):
 
