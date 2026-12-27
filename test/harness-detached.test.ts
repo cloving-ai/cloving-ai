@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {
+import fs, {
   chmodSync,
   existsSync,
   mkdirSync,
@@ -242,6 +242,23 @@ await test("CLV-349 a stop of a kept gemini turn that no worker follows is unkno
       stopHarnessGroups(harness);
     }
   }));
+
+await test("withScene cleanup forwards rmSync retry options", async () => {
+  const remove = fs.rmSync;
+  let options: Parameters<typeof remove>[1] | undefined;
+  fs.rmSync = (path, settings) => {
+    options = settings;
+    remove(path, settings);
+  };
+  try {
+    const dir = await withScene((scene) => Promise.resolve(scene.directory));
+    assert.equal(existsSync(dir), false);
+    assert.equal(options?.recursive, true);
+    assert.ok(options.force === true && options.maxRetries === 5);
+  } finally {
+    fs.rmSync = remove;
+  }
+});
 
 await test("CLV-349 a shell harness turn keeps its process group through a restart and ends with its result", () =>
   withScene(async (scene) => {
