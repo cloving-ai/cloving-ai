@@ -253,3 +253,24 @@ await test("CLV-222 a bead post caps its title at 500 UTF-8 bytes", async () => 
     description: `${title}\n\nBody`,
   });
 });
+
+await test("CLV-222 a capped bead title of a heading-only draft is the whole description", async () => {
+  const title = "é".repeat(300);
+  using bridge = fakeStepBridge({
+    effects: {
+      "github capture-draft": [completed({ text: `# ${title}\n`, digest })],
+      "usebeads create": [completed({ data: { id: beadId } })],
+    },
+  });
+  assert.deepEqual(await postBead(input, [digest]), {
+    kind: "bead",
+    id: beadId,
+  });
+  const create = bridge.requests.at(1);
+  assert.ok(create && create[0] === "effect");
+  assert.deepEqual(JSON.parse(create[1].payload), {
+    title: "é".repeat(250),
+    issue_type: "task",
+    description: title,
+  });
+});

@@ -338,3 +338,20 @@ await test("CLV-302 filing a draft caps its title at 500 UTF-8 bytes", async () 
     `${title}\n\n## Problem\nStep 1 is missing.\n\n## Dependencies\n\nNone.`,
   );
 });
+
+await test("CLV-302 filing a capped draft with an empty body keeps its full title as the description", async () => {
+  const title = "é".repeat(300);
+  const plan = checkedPlan(`# Draft 1: ${title}\n`);
+  assert.ok(plan.kind === "plan");
+  const draft = plan.order.at(0);
+  assert.ok(draft);
+  using bridge = fakeStepBridge({
+    effects: { "usebeads create": [bead(beadId(1))] },
+  });
+  const posted = await fileDraft({ input, draft, epic: epicId, tickets: [] });
+  assert.equal(posted.title, "é".repeat(250));
+  const request = bridge.requests.at(0);
+  assert.ok(request && request[0] === "effect");
+  const payload: unknown = JSON.parse(request[1].payload);
+  assert.equal(field(payload, "description"), title);
+});
