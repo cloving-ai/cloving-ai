@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { withDoctor } from "./doctor-fixture.ts";
 import { privateSettingsPath } from "../src/cli/project-settings.ts";
 import { operatorFiles } from "./workflow-folder-fixture.ts";
+import { testMilliseconds } from "./test-timing.ts";
 
 const entry = resolve("src/cli.ts");
 
@@ -13,7 +14,7 @@ await test("CLV-225 init-prompt has discoverable help and rejects unsupported ar
   const cli = (...args: string[]) =>
     spawnSync(process.execPath, [entry, ...args], {
       encoding: "utf8",
-      timeout: 15000,
+      timeout: testMilliseconds(15000),
     });
   assert.match(cli("--help").stdout, /init-prompt/);
   assert.match(
@@ -58,7 +59,7 @@ await test("CLV-225 init-prompt uses the configured GitHub command and user fold
       cwd: nested,
       env: scene.environment,
       encoding: "utf8",
-      timeout: 30000,
+      timeout: testMilliseconds(30000),
     });
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /custom-user/);
@@ -73,7 +74,7 @@ await test("CLV-225 init-prompt uses the configured GitHub command and user fold
       cwd: nested,
       env: { ...scene.environment, CLOVING_WORKER: "amp" },
       encoding: "utf8",
-      timeout: 30000,
+      timeout: testMilliseconds(30000),
     });
     assert.equal(mismatched.status, 0, mismatched.stderr);
     assert.match(mismatched.stdout, /no worker; ask for harness.turn/);
@@ -92,7 +93,7 @@ await test("CLV-225 missing origin, login and native worker are explicit facts",
           CLOVING_GH_COMMAND: '["missing-gh"]',
         },
         encoding: "utf8",
-        timeout: 15000,
+        timeout: testMilliseconds(15000),
       },
     );
     assert.equal(result.status, 0, result.stderr);
@@ -101,7 +102,7 @@ await test("CLV-225 missing origin, login and native worker are explicit facts",
     const invalid = spawnSync(
       process.execPath,
       [entry, "init-prompt", "--repository", join(scene.root, "absent")],
-      { encoding: "utf8", timeout: 15000 },
+      { encoding: "utf8", timeout: testMilliseconds(15000) },
     );
     assert.equal(invalid.status, 1);
     assert.match(invalid.stderr, /init-prompt-failed/);
