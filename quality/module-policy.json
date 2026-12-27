@@ -1466,6 +1466,7 @@
     "test/doctor-theme.test.ts": "test",
     "test/doctor-thread-pool.test.ts": "test",
     "test/doctor-turn-environment.test.ts": "test",
+    "test/doctor-usebeads.test.ts": "test",
     "test/doctor-work-tree.test.ts": "test",
     "test/effect-authorization.test.ts": "test",
     "test/effect-budget.test.ts": "test",

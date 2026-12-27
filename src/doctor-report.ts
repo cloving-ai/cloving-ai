@@ -35,6 +35,7 @@ export const doctorCodes = [
   "retention",
   "theme",
   "demo-tool",
+  "usebeads",
 ] as const;
 
 export type DoctorCode = (typeof doctorCodes)[number];
@@ -93,6 +94,7 @@ export function doctorFixes(
     retention: `Set a retention period: ${client} config set retention.days 30 --private`,
     theme: `See the refusal codes: ${client} themes list; fix the theme folder, or select another theme: ${client} config set watch.theme auto`,
     "demo-tool": `Set the absolute path of the instruction file or folder of the demo tool: ${client} config set demo.tool /ABSOLUTE/PATH`,
+    usebeads: `Set up UseBeads: export USEBEADS_TOKEN (never put usebeads.token in .cloving/config.json); set the tracker: ${client} config set usebeads.tracker <tracker>; then run: ${client} doctor`,
   };
 }
 

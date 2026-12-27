@@ -18,6 +18,7 @@ import { githubObservations } from "./doctor-github.ts";
 import {
   doctorWorkflows,
   queueFeedObservation,
+  usebeadsObservation,
   workflowObservation,
 } from "./doctor-workflows.ts";
 import { runtimeObservation, serviceObservation } from "./doctor-runtime.ts";
@@ -110,15 +111,17 @@ export async function doctorReport(
     "git-repository": git,
   };
   const fixes = doctorFixes(clientProgram());
-  const checks = doctorCodes.map((code): DoctorCheck => ({
-    code,
-    required: found.required.includes(code),
-    fix: fixes[code],
-    ...(observations[code] ?? {
-      result: "skip",
-      detail: "Repository prerequisite unavailable",
-    }),
-  }));
+  const checks = doctorCodes
+    .filter((code) => code !== "usebeads" || observations[code] !== undefined)
+    .map((code): DoctorCheck => ({
+      code,
+      required: found.required.includes(code),
+      fix: fixes[code],
+      ...(observations[code] ?? {
+        result: "skip",
+        detail: "Repository prerequisite unavailable",
+      }),
+    }));
   return { version: 1, checks };
 }
 
@@ -195,7 +198,12 @@ async function settingObservations(context: {
     ...context,
     profiles: context.profiles ?? {},
   });
+  const usebeads = await usebeadsObservation({
+    environment,
+    repository: context.repository,
+  });
   return {
+    ...(usebeads === undefined ? {} : { usebeads }),
     "demo-tool": await demoToolObservation(environment["CLOVING_DEMO_TOOL"]),
     "merge-mode": mergeModeObservation(environment["CLOVING_MERGE_MODE"]),
     "turn-environment": turnEnvironmentObservation(environment),
