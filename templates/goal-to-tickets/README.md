@@ -66,8 +66,8 @@ a `parent-child` edge. Each child carries a `blocks` dependency for every
 character names a bead; a numeric `#<number>` stays plain text. The description
 of a child is the body of the draft with `Needs draft N` replaced by `#<bead
 id>`. A child with no blocker and no outside reference is ready. A bead title
-stops at 500 UTF-8 bytes, and the full goal or draft title stays in the
-description.
+stops at 500 UTF-8 bytes; the epic description is the full goal, and a shortened
+draft title starts the description.
 
 The epic has the target `<cycle>:epic` and each child has `<cycle>:draft-<N>`,
 so a replay of the same plan sends the same idempotency key and creates no

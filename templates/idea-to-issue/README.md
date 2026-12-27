@@ -25,7 +25,8 @@ To file the draft as a UseBeads bead instead of a GitHub issue, select
 `file.usebeads`. The post captures the draft with `github capture-draft` and then
 creates one bead with `usebeads create`, using the draft heading as the title and
 the rest of the draft as the description. A bead title stops at 500 UTF-8
-bytes, and the full draft stays in the description. That selection requires `post.privacy`
+bytes; when the heading is shortened, the full heading starts the description.
+That selection requires `post.privacy`
 and either `next.develop` or `next.nothing`, because a bead has no GitHub issue to
 label. Add `usebeads` to `workflow.capabilities` and `methods.usebeads: ["create"]`.
 In `methods.github`, add `capture-draft` and remove `create-issue`; keep `label`

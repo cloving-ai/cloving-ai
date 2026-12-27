@@ -58,8 +58,13 @@ function beadFields(text: string): Record<string, unknown> {
   const lines = text.split(/\r?\n/);
   const heading = titlePattern.exec(lines[0] ?? "");
   if (heading === null) throw new Error("invalid-draft");
-  const title = titleOf(String(heading[1]).trim());
-  const description = lines.slice(1).join("\n").trim();
+  const fullTitle = String(heading[1]).trim();
+  const title = titleOf(fullTitle);
+  const body = lines.slice(1).join("\n").trim();
+  const description =
+    title === fullTitle
+      ? body
+      : [fullTitle, body].filter((part) => part !== "").join("\n\n");
   return {
     title,
     issue_type: "task",

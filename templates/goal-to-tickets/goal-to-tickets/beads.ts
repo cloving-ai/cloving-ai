@@ -97,12 +97,17 @@ export async function fileDraft(request: {
   const { input, draft, epic, tickets } = request;
   const blockers = blockersOf(draft, tickets);
   const title = titleOf(draft.title);
+  const body = draftBody(draft, tickets);
+  const description =
+    title === draft.title
+      ? body
+      : [draft.title, body].filter((part) => part !== "").join("\n\n");
   const id = await createBead({
     round: draft.number,
     target: `${input.cycleId}:draft-${String(draft.number)}`,
     payload: {
       title,
-      description: draftBody(draft, tickets),
+      description,
       issue_type: taskType,
       parent_id: epic,
       dependencies: blockers.map((target) => ({

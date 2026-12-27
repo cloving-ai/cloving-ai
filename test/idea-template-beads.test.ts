@@ -250,6 +250,6 @@ await test("CLV-222 a bead post caps its title at 500 UTF-8 bytes", async () => 
   assert.deepEqual(payload, {
     title: "é".repeat(250),
     issue_type: "task",
-    description: "Body",
+    description: `${title}\n\nBody`,
   });
 });

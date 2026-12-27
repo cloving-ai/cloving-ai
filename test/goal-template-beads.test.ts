@@ -333,4 +333,8 @@ await test("CLV-302 filing a draft caps its title at 500 UTF-8 bytes", async () 
   assert.ok(request && request[0] === "effect");
   const payload: unknown = JSON.parse(request[1].payload);
   assert.equal(field(payload, "title"), "é".repeat(250));
+  assert.equal(
+    field(payload, "description"),
+    `${title}\n\n## Problem\nStep 1 is missing.\n\n## Dependencies\n\nNone.`,
+  );
 });
