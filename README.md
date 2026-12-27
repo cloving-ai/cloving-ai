@@ -942,7 +942,7 @@ Operator values combine GitHub merges and repository issue-label events with dae
 
 `cloving start` compiles and registers only project and user workflows. The start guide lists each registered workflow with a run command that matches its input contract. With no workflow, the service still starts and prints "No workflow. Run: cloving init". Status continues to show stored runs after their workflows have been removed.
 
-To add, change or remove a workflow file while the service runs, run `cloving reload`. The service checks and compiles the workflow files again in a child process. New runs use the new bundle. A run that started before the reload stays on the bundle of its pin, and its agent turn continues. When a workflow file gets a new refusal, for example a compile error, the reload keeps the current workflows and shows the reason. A change of the queue workflow or of a schedule needs a restart. After you remove all workflow files, a reload removes all workflows. `cloving status --json` shows the current `bundleDigest`.
+To add, change or remove a workflow file while the service runs, run `cloving reload`. The service checks and compiles the workflow files again in a child process. New runs use the new bundle. A run that started before the reload stays on the bundle of its pin, and its agent turn continues. When a workflow file gets a new refusal, for example a compile error, the reload keeps the current workflows and shows the reason. A change of the queue workflow or of a schedule needs a restart. After you remove all workflow files, a reload removes all workflows. `cloving status --json` shows the current `bundleDigest`. See [Pinning, reload and run recovery](#pinning-reload-and-run-recovery) for what a run keeps across a reload and how a stopped run continues on the current workflow.
 
 The reload also reads the settings files and the profiles file again. It applies changes of `profiles`, `fallbackModels`, `tokenPrices`, `workflows.folder`, `queue.lanes`, `queue.workingLanes`, `queue.globalLanes`, `queue.globalWorkingLanes`, `queue.maxLoadPerCore`, `queue.maxMemoryPressure` and `effects.reserved`. It also applies the `lanes` and `workingLanes` of each workflow in `queues`. A change of `state` or `everySeconds`, or an added or removed entry in `queues`, puts `queues` in `restartFields`. Lane edits within an existing entry apply without a restart. New turns and new queue starts use the new values. Fewer lanes stop new starts and do not stop active runs. A turn in work keeps the values of its start. A changed `workflows.folder` applies to the workflow part of the same reload. The reply lists these fields in `reloadedFields`. It lists each other changed field in `restartFields`, and the service keeps the old value of that field until a restart. The environment variables of the start keep their precedence over the files. An invalid settings file, an invalid profiles file or a profile that names a harness with no worker at the start of the service refuses the reload with its code, for example `invalid-config-json`, `invalid-profiles` or `harness-no-worker`. Then nothing changes.
 
@@ -1731,7 +1731,29 @@ A docs-only change needs no test suite. The verifier then removes `ready-to-veri
 
 #### Pinning and recovery
 
-A reload does not move a run in work to a new workflow. The run stays on the bundle of its pin (see [Daily development](#daily-development)). To restart a stopped run, see [Continue a stopped run](#continue-a-stopped-run). Issue [#891](https://github.com/cloving-ai/cloving-ai/issues/891) tracks one section about pinning and recovery.
+A reload does not move a run in work to a new workflow. The run stays on the bundle of its pin (see [Daily development](#daily-development)). To restart a stopped run, see [Continue a stopped run](#continue-a-stopped-run). [Pinning, reload and run recovery](#pinning-reload-and-run-recovery) puts the pin, the reload and both continue modes side by side. Issue [#891](https://github.com/cloving-ai/cloving-ai/issues/891) tracks that section.
+
+### Pinning, reload and run recovery
+
+Each compiled workflow is a bundle, and a run is pinned to the bundle that started it. `cloving reload` compiles the workflow files again and makes the new bundle current; it does not move a run that is already in work. A stopped run can continue with its kept bundle or with the current workflow.
+
+| Case | What happens |
+| --- | --- |
+| `cloving reload` | New runs use the new bundle. A run that started before the reload keeps the bundle of its pin, and its agent turn continues. `cloving status --json` shows the current `bundleDigest`. |
+| A pinned run | The run keeps its bundle, branch and work tree. A stopped run also keeps its completed effects and its cycle, so a continuation uses the same branch, work tree and pull request. |
+| `cloving run continue <run-id> --from <step>` | The new run uses the kept bundle of the old run. An effect whose scope (phase, operation, round and key) is the same as a completed effect of the old run gets the old result with disposition `existing`; the worker does not do it again. Without `--from`, the run starts at the failed effect, and the failed effect and all effects after it run again. With `--from`, the first visit of the step that you name and all steps after it run again. GitHub label effects always run again. If the bundle is not kept, the command refuses with `pinned-workflow-unavailable`. |
+| `cloving run continue <run-id> --from <step> --bundle current` | The new run uses the current workflow. Completed effects whose scope is unchanged are reused with disposition `existing`, and a step whose scope changed runs again. Without `--from`, the run starts at the failed effect; with `--from`, the first visit of the step that you name and all steps after it run again. GitHub label effects always run again. |
+
+A blocked run has no failed effect, so it needs `--from`. A continuation keeps the old run's state; `cloving status` shows `Continued by: <new run>` on the old run and `Continues: <old run>` on the new run.
+
+#### Worked example: recover a stopped run on the current workflow
+
+A run is pinned to bundle A. Its worker turn commits the tested change, and the workflow pushes the branch and opens pull request #12. The next step applies a workflow rule that you added, and the run stops on it.
+
+1. You fix the rule in the workflow file, then run `cloving reload`. The service compiles bundle B, and new runs use it. The stopped run stays on bundle A.
+2. You run `cloving run continue <run-id> --from <step> --bundle current`, where `<step>` names the step that stopped. The new run uses bundle B with the same input. It keeps the cycle of the old run, so it keeps the branch, the work tree, the commit and pull request #12.
+3. The completed effects of the old run whose scope is the same in bundle B, for example the worker turn, the push and `open-pr`, are reused with disposition `existing`, so the worker does not repeat them. The step named by `--from` and all steps after it run again. A step whose scope changed in bundle B also runs again. GitHub label effects always run again.
+4. The new run finishes on bundle B. The old run still shows `Continued by: <new run>`.
 
 ### Continue a stopped run
 
@@ -1746,7 +1768,7 @@ cloving run continue <run-id> --from implement/claude-turn --note "Merge the bra
 
 The command admits a new run of the same workflow with the same input. The new run keeps the cycle of the old run, so it uses the same branch, work tree and pull request. An effect of the new run whose scope (phase, operation, round and key) is the same as a completed effect of the old run gets the old result with the disposition `existing`. The worker does not do that effect again. The failed effect and all effects after it run again. GitHub label effects always run again, so the ticket labels follow the new run. With `--from <phase>/<operation>[/<round>]`, the first visit of that step and all steps after it run again.
 
-The new run uses the kept workflow bundle of the old run. If that bundle is not kept, the command refuses with `pinned-workflow-unavailable`. With `--bundle current`, the new run uses the current workflow, and a step whose scope changed runs again. The reused effects count against the effect limit of the new run.
+The new run uses the kept workflow bundle of the old run. If that bundle is not kept, the command refuses with `pinned-workflow-unavailable`. With `--bundle current`, the new run uses the current workflow, and a step whose scope changed runs again. The reused effects count against the effect limit of the new run. See [Pinning, reload and run recovery](#pinning-reload-and-run-recovery) for a table of both continue modes and a worked example.
 
 The old run keeps its state. `cloving status` and the watch page show `Continued by: <new run>` on the old run and `Continues: <old run>` on the new run. Only a run that is `failed`, or `completed` with the outcome `blocked`, can continue. The service refuses an active run with `run-active`, a dropped run with `run-cancelled`, a completed run that is not blocked with `run-not-blocked`, and a run that already has a continuation with `run-already-continued`. A blocked run has no failed step, so it needs `--from`; without it, the service refuses with `continuation-step-required`.
 
