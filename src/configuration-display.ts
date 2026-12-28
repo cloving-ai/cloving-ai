@@ -66,8 +66,7 @@ function shownValue(setting: {
   readonly field: string;
   readonly value: DisplayValue;
 }): DisplayValue {
-  const { field, value } = setting;
-  return secretFields.has(field) && value !== null ? redactedValue : value;
+  return secretFields.has(setting.field) ? redactedValue : setting.value;
 }
 
 export function configurationEntries(input: {
@@ -135,6 +134,9 @@ function environmentSettings(input: {
   return Object.fromEntries(
     Object.entries({
       ...settingVariables,
+      "usebeads.token": "USEBEADS_TOKEN",
+      "usebeads.tracker": "USEBEADS_TRACKER",
+      "usebeads.url": "USEBEADS_URL",
       profiles: "CLOVING_PROFILES",
       ...(input.harness?.variable === undefined
         ? {}

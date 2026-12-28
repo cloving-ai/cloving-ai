@@ -77,17 +77,18 @@ export const settingVariables: Readonly<Record<string, string>> = {
   commandSeconds: "CLOVING_COMMAND_SECONDS",
   schedules: "CLOVING_SCHEDULES",
   "demo.tool": "CLOVING_DEMO_TOOL",
-  "usebeads.token": "USEBEADS_TOKEN",
-  "usebeads.tracker": "USEBEADS_TRACKER",
-  "usebeads.url": "USEBEADS_URL",
 };
 
 export function settingEnvironmentVariable(
   environment: Readonly<NodeJS.ProcessEnv>,
-  variable: string,
+  key: string,
 ): string | undefined {
-  const aliases = variable === "USEBEADS_TOKEN" ? ["USEBEADS_API_KEY"] : [];
-  return [variable, ...aliases].find((name) => environment[name] !== undefined);
+  const names = key === "USEBEADS_TOKEN" ? [key, "USEBEADS_API_KEY"] : [key];
+  return names.find((name) =>
+    key.startsWith("USEBEADS_")
+      ? Boolean(environment[name])
+      : environment[name] !== undefined,
+  );
 }
 
 const environmentOnly = [
@@ -286,7 +287,6 @@ export function withoutFileVariables(
 ): NodeJS.ProcessEnv {
   const names = new Set([
     ...Object.values(settingVariables),
-    "USEBEADS_API_KEY",
     ...harnessCommandVariables,
     "CLOVING_PROFILES",
   ]);
@@ -326,25 +326,27 @@ export function resolveSettings(
   const sources: Record<string, SettingSource> = { ...queues.sources };
   const mapped = {
     ...settingVariables,
+    "usebeads.token": "USEBEADS_TOKEN",
+    "usebeads.tracker": "USEBEADS_TRACKER",
+    "usebeads.url": "USEBEADS_URL",
     ...harnessCommandMapping(values["harness.name"], values["harness.turn"]),
     profiles: "CLOVING_PROFILES",
     ...Object.fromEntries(environmentOnly.map((name) => [name, name])),
   };
-  for (const field of Object.keys(values))
+  Object.keys(values).forEach((field) => {
     sources[field] = Object.hasOwn(privateFile, field) ? "private" : "project";
+  });
   for (const [field, variable] of Object.entries(mapped)) {
-    const value = values[field];
     const name = settingEnvironmentVariable(environment, variable);
-    if (name !== undefined) {
-      sources[field] = "environment";
-      resolved[variable] = environment[name];
-    } else if (field !== "profiles" && value !== undefined)
+    if (name !== undefined) sources[field] = "environment";
+    if (field.startsWith("usebeads.")) continue;
+    const value = values[field];
+    if (name === undefined && field !== "profiles" && value !== undefined)
       resolved[variable] = encodedSettingValue(value);
   }
-  const profiles = privateConfiguration.profiles ?? {};
   return {
     environment: resolved,
-    profiles,
+    profiles: Object.assign({}, privateConfiguration.profiles),
     sources,
     hidden: hiddenFileValues({ environment, mapped, values, privateFile }),
     values,
