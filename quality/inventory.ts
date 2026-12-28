@@ -21,6 +21,7 @@ const sourceExtensions = new Set([
 const metadataNames = new Set([
   ".gitignore",
   ".npmrc",
+  ".prettierignore",
   "LICENSE",
   ".github/dependabot.yml",
   ".github/workflows/ci.yml",

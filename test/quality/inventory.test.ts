@@ -29,6 +29,26 @@ await test("CLV-097 admits only the exact GitHub metadata paths", async () => {
     );
 });
 
+await test("QG-07 admits a root .prettierignore as metadata and refuses other unlisted root files", async () => {
+  await withFiles(
+    { "src/main.ts": "export {};", ".prettierignore": "test/snapshots/\n" },
+    async (directory) => {
+      const inventory = await inspectInventory(directory, {});
+      assert.deepEqual(inventory.metadata, [".prettierignore"]);
+      assert.deepEqual(inventory.sources, ["src/main.ts"]);
+    },
+  );
+  for (const path of [".dockerignore", ".prettierrc", "nested/.prettierignore"])
+    await withFiles(
+      { "src/main.ts": "export {};", [path]: "test/snapshots/\n" },
+      async (directory) => {
+        await assert.rejects(inspectInventory(directory, {}), {
+          message: `unsupported-inventory-file: ${path}`,
+        });
+      },
+    );
+});
+
 await test("CLV-097 rejects other YAML paths and spellings", async () => {
   for (const path of [
     "ci.yml",
