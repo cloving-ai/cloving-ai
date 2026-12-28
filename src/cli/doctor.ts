@@ -64,6 +64,7 @@ function settings(
     const resolved = projectSettings(environment, repository);
     return {
       environment: resolved.environment,
+      rawEnvironment: environment,
       sources: resolved.sources,
       harness: resolved.harness,
       profiles: resolved.profiles,
@@ -81,6 +82,7 @@ function settings(
     ];
     return {
       environment,
+      rawEnvironment: environment,
       observation: {
         result: "fail",
         detail,
@@ -188,6 +190,7 @@ async function repositoryObservations(
 
 async function settingObservations(context: {
   readonly environment: Readonly<NodeJS.ProcessEnv>;
+  readonly rawEnvironment: Readonly<NodeJS.ProcessEnv>;
   readonly harness?: HarnessSettings["harness"];
   readonly profiles?: TurnProfiles;
   readonly repository: string;
@@ -199,7 +202,7 @@ async function settingObservations(context: {
     profiles: context.profiles ?? {},
   });
   const usebeads = await usebeadsObservation({
-    environment,
+    environment: context.rawEnvironment,
     repository: context.repository,
   });
   return {

@@ -8,7 +8,7 @@ export function configScene() {
   execFileSync("git", ["init", "--quiet", fixture.repository]);
   const environment = Object.fromEntries(
     Object.entries(process.env).filter(
-      ([name]) => !name.startsWith("CLOVING_"),
+      ([name]) => !name.startsWith("CLOVING_") && !name.startsWith("USEBEADS_"),
     ),
   );
   const run = (args: readonly string[], extra: NodeJS.ProcessEnv = {}) =>

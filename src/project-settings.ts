@@ -77,7 +77,18 @@ export const settingVariables: Readonly<Record<string, string>> = {
   commandSeconds: "CLOVING_COMMAND_SECONDS",
   schedules: "CLOVING_SCHEDULES",
   "demo.tool": "CLOVING_DEMO_TOOL",
+  "usebeads.token": "USEBEADS_TOKEN",
+  "usebeads.tracker": "USEBEADS_TRACKER",
+  "usebeads.url": "USEBEADS_URL",
 };
+
+export function settingEnvironmentVariable(
+  environment: Readonly<NodeJS.ProcessEnv>,
+  variable: string,
+): string | undefined {
+  const aliases = variable === "USEBEADS_TOKEN" ? ["USEBEADS_API_KEY"] : [];
+  return [variable, ...aliases].find((name) => environment[name] !== undefined);
+}
 
 const environmentOnly = [
   "CLOVING_RUNTIME_DIR",
@@ -204,21 +215,20 @@ function hiddenFileValues(given: {
   readonly values: Readonly<Record<string, SettingValue>>;
   readonly privateFile: Readonly<Record<string, SettingValue>>;
 }): readonly HiddenFileValue[] {
-  return Object.entries(given.mapped).flatMap(
-    ([field, variable]): HiddenFileValue[] =>
-      given.environment[variable] === undefined ||
-      given.values[field] === undefined
-        ? []
-        : [
-            {
-              field,
-              variable,
-              file: Object.hasOwn(given.privateFile, field)
-                ? "private"
-                : "project",
-            },
-          ],
-  );
+  return Object.entries(given.mapped).flatMap(([field, variable]) => {
+    const name = settingEnvironmentVariable(given.environment, variable);
+    return name === undefined || given.values[field] === undefined
+      ? []
+      : [
+          {
+            field,
+            variable: name,
+            file: Object.hasOwn(given.privateFile, field)
+              ? "private"
+              : "project",
+          },
+        ];
+  });
 }
 
 export function settingSourceMap(
@@ -276,6 +286,7 @@ export function withoutFileVariables(
 ): NodeJS.ProcessEnv {
   const names = new Set([
     ...Object.values(settingVariables),
+    "USEBEADS_API_KEY",
     ...harnessCommandVariables,
     "CLOVING_PROFILES",
   ]);
@@ -323,8 +334,11 @@ export function resolveSettings(
     sources[field] = Object.hasOwn(privateFile, field) ? "private" : "project";
   for (const [field, variable] of Object.entries(mapped)) {
     const value = values[field];
-    if (environment[variable] !== undefined) sources[field] = "environment";
-    else if (field !== "profiles" && value !== undefined)
+    const name = settingEnvironmentVariable(environment, variable);
+    if (name !== undefined) {
+      sources[field] = "environment";
+      resolved[variable] = environment[name];
+    } else if (field !== "profiles" && value !== undefined)
       resolved[variable] = encodedSettingValue(value);
   }
   const profiles = privateConfiguration.profiles ?? {};
