@@ -115,6 +115,99 @@ await test("CLV-206 list and get report values, defaults, and every hidden sourc
   assert.match(fixture.run(["list"]).stdout, /queue.lanes.*default/);
 });
 
+await test("usebeads.token writes to the private file and only shows the redacted value", () => {
+  using fixture = configScene();
+  try {
+    const unset = fixture.run(["get", "usebeads.token", "--json"]);
+    assert.equal(unset.status, 0, unset.stderr);
+    assert.deepEqual(JSON.parse(unset.stdout), {
+      schemaVersion: 1,
+      field: "usebeads.token",
+      value: null,
+      source: "default",
+      hidden: [],
+    });
+    const token = "usb_pat1_config_cli_secret_1234";
+    const set = fixture.run(["set", "usebeads.token", token]);
+    assert.equal(set.status, 0, set.stdout + set.stderr);
+    assert.equal(set.stdout.includes(token), false);
+    assert.equal(existsSync(fixture.project), false);
+    assert.deepEqual(fixture.read(fixture.privateFile), {
+      version: 1,
+      usebeads: { token },
+    });
+    for (const args of [
+      ["get", "usebeads.token"],
+      ["get", "usebeads.token", "--json"],
+      ["list"],
+      ["list", "--json"],
+    ]) {
+      const result = fixture.run(args);
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      assert.equal(result.stdout.includes(token), false);
+      assert.match(result.stdout, /\[redacted\]/);
+    }
+  } finally {
+    fixture.close();
+  }
+});
+
+await test("usebeads settings report environment overrides without printing the token", () => {
+  using fixture = configScene();
+  try {
+    const token = "usb_ak1_config_cli_api_key_5678";
+    const privateToken = "usb_pat1_config_cli_private_9012";
+    fixture.write(fixture.privateFile, {
+      version: 1,
+      usebeads: { token: privateToken, tracker: "private-board" },
+    });
+    const list = fixture.run(["list", "--json"], {
+      USEBEADS_API_KEY: token,
+      USEBEADS_TRACKER: "environment-board",
+      USEBEADS_URL: "https://usebeads.example",
+    });
+    assert.equal(list.status, 0, list.stderr);
+    assert.equal(list.stdout.includes(token), false);
+    assert.equal(list.stdout.includes(privateToken), false);
+    const listed: unknown = JSON.parse(list.stdout);
+    assert.ok(
+      typeof listed === "object" &&
+        listed !== null &&
+        "settings" in listed &&
+        Array.isArray(listed.settings),
+    );
+    const settings: readonly unknown[] = listed.settings;
+    const field = (name: string): unknown =>
+      settings.find(
+        (item) =>
+          typeof item === "object" &&
+          item !== null &&
+          "field" in item &&
+          item.field === name,
+      );
+    assert.deepEqual(field("usebeads.token"), {
+      field: "usebeads.token",
+      value: "[redacted]",
+      source: "environment",
+      hidden: [{ value: "[redacted]", source: "private" }],
+    });
+    assert.deepEqual(field("usebeads.tracker"), {
+      field: "usebeads.tracker",
+      value: "environment-board",
+      source: "environment",
+      hidden: [{ value: "private-board", source: "private" }],
+    });
+    assert.deepEqual(field("usebeads.url"), {
+      field: "usebeads.url",
+      value: "https://usebeads.example",
+      source: "environment",
+      hidden: [],
+    });
+  } finally {
+    fixture.close();
+  }
+});
+
 await test("CLV-206 unset keeps unrelated settings and backups preserve the previous bytes", () => {
   using fixture = configScene();
   fixture.write(fixture.project, {

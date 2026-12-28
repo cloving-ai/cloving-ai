@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
+import { configurationEntries } from "../src/configuration-display.ts";
 import {
   settingFields,
   settingScope,
@@ -7,6 +9,7 @@ import {
 } from "../src/configuration-schema.ts";
 import {
   resolveSettings,
+  settingDigests,
   settingSourceMap,
   startSettingLines,
   withoutFileVariables,
@@ -198,4 +201,200 @@ await test("CLV-359 the project and the private file set queues, the private fil
     assert.throws(() => {
       validateSetting("queues", value);
     }, /invalid-setting: queues|unknown-setting: queues/);
+});
+
+function usebeadsSettingsScene() {
+  const token = "usb_pat1_environment_token_1234";
+  const tracker = "environment-board";
+  const url = "https://usebeads.example";
+  const privateToken = "usb_pat1_private_token_5678";
+  const privateConfig = JSON.stringify({
+    version: 1,
+    usebeads: { token: privateToken, tracker: "private-board" },
+  });
+  const projectConfig = JSON.stringify({
+    version: 1,
+    usebeads: { tracker: "project-board", url: "https://project.example" },
+  });
+  const environment = {
+    USEBEADS_TOKEN: token,
+    USEBEADS_TRACKER: tracker,
+    USEBEADS_URL: url,
+  };
+  return {
+    token,
+    tracker,
+    url,
+    privateToken,
+    privateConfig,
+    projectConfig,
+    environment,
+  };
+}
+
+await test("usebeads settings keep the token private and report environment overrides", () => {
+  const scene = usebeadsSettingsScene();
+  assert.equal(settingScope("usebeads.token"), "private");
+  assert.equal(settingScope("usebeads.tracker"), "project");
+  const resolved = resolveSettings(scene.environment, {
+    project: scene.projectConfig,
+    private: scene.privateConfig,
+  });
+  for (const field of ["usebeads.token", "usebeads.tracker", "usebeads.url"])
+    assert.equal(resolved.sources[field], "environment");
+  assert.deepEqual(
+    resolved.hidden.map((item) => [item.field, item.variable, item.file]),
+    [
+      ["usebeads.token", "USEBEADS_TOKEN", "private"],
+      ["usebeads.tracker", "USEBEADS_TRACKER", "private"],
+      ["usebeads.url", "USEBEADS_URL", "project"],
+    ],
+  );
+});
+
+await test("usebeads configuration entries and provenance never show the token", () => {
+  const scene = usebeadsSettingsScene();
+  const entries = configurationEntries({
+    project: scene.projectConfig,
+    private: scene.privateConfig,
+    environment: scene.environment,
+  });
+  assert.deepEqual(
+    entries.find((entry) => entry.field === "usebeads.token"),
+    {
+      field: "usebeads.token",
+      value: "[redacted]",
+      source: "environment",
+      hidden: [{ value: "[redacted]", source: "private" }],
+    },
+  );
+  assert.deepEqual(
+    entries
+      .filter((entry) =>
+        ["usebeads.tracker", "usebeads.url"].includes(entry.field),
+      )
+      .map((entry) => ({
+        field: entry.field,
+        value: entry.value,
+        source: entry.source,
+      })),
+    [
+      {
+        field: "usebeads.tracker",
+        value: scene.tracker,
+        source: "environment",
+      },
+      { field: "usebeads.url", value: scene.url, source: "environment" },
+    ],
+  );
+  const resolved = resolveSettings(scene.environment, {
+    project: scene.projectConfig,
+    private: scene.privateConfig,
+  });
+  const digests = settingDigests(resolved, (text) =>
+    createHash("sha256").update(text).digest("hex"),
+  );
+  const shown = JSON.stringify({
+    entries,
+    start: startSettingLines(resolved),
+    sources: settingSourceMap(resolved.sources),
+    digests,
+  });
+  for (const secret of [scene.token, scene.privateToken]) {
+    assert.equal(shown.includes(secret), false);
+  }
+});
+
+await test("usebeads.token accepts the API key alias without exporting file values", () => {
+  const token = "usb_ak1_alias_token_9012";
+  const privateToken = "usb_pat1_alias_private_token_3456";
+  const privateConfig = JSON.stringify({
+    version: 1,
+    usebeads: { token: privateToken },
+  });
+  const resolved = resolveSettings(
+    { USEBEADS_API_KEY: token },
+    { project: undefined, private: privateConfig },
+  );
+  assert.equal(resolved.sources["usebeads.token"], "environment");
+  assert.equal(resolved.environment["USEBEADS_API_KEY"], token);
+  assert.equal(resolved.environment["USEBEADS_TOKEN"], undefined);
+  assert.deepEqual(resolved.hidden, [
+    {
+      field: "usebeads.token",
+      variable: "USEBEADS_API_KEY",
+      file: "private",
+    },
+  ]);
+  const [entry] = configurationEntries({
+    project: undefined,
+    private: privateConfig,
+    environment: { USEBEADS_API_KEY: token },
+    field: "usebeads.token",
+  });
+  assert.deepEqual(entry, {
+    field: "usebeads.token",
+    value: "[redacted]",
+    source: "environment",
+    hidden: [{ value: "[redacted]", source: "private" }],
+  });
+  const exported = {
+    PATH: "/bin",
+    USEBEADS_TOKEN: "token",
+    USEBEADS_API_KEY: "api-key",
+    USEBEADS_TRACKER: "board",
+    USEBEADS_URL: "https://usebeads.example",
+    USEBEADS_OTHER: "kept",
+  };
+  assert.deepEqual(withoutFileVariables(exported), exported);
+  const fileOnly = resolveSettings(
+    {},
+    { project: undefined, private: privateConfig },
+  );
+  assert.equal(fileOnly.sources["usebeads.token"], "private");
+  assert.equal(fileOnly.values["usebeads.token"], privateToken);
+  assert.equal(fileOnly.environment["USEBEADS_TOKEN"], undefined);
+});
+
+await test("usebeads provenance ignores empty variables and redacts null tokens", () => {
+  const aliasToken = "usb_ak1_empty_fallback_1234";
+  const privateConfig = JSON.stringify({
+    version: 1,
+    usebeads: {
+      token: "usb_pat1_private_fallback_5678",
+      tracker: "private-board",
+    },
+  });
+  const environment = {
+    USEBEADS_TOKEN: "",
+    USEBEADS_API_KEY: aliasToken,
+    USEBEADS_TRACKER: "",
+  };
+  const resolved = resolveSettings(environment, {
+    project: undefined,
+    private: privateConfig,
+  });
+  assert.equal(resolved.sources["usebeads.token"], "environment");
+  assert.equal(resolved.sources["usebeads.tracker"], "private");
+  assert.deepEqual(resolved.hidden, [
+    {
+      field: "usebeads.token",
+      variable: "USEBEADS_API_KEY",
+      file: "private",
+    },
+  ]);
+  const shown = configurationEntries({
+    project: undefined,
+    private: privateConfig,
+    environment: { USEBEADS_TOKEN: "null" },
+    field: "usebeads.token",
+  });
+  assert.deepEqual(shown, [
+    {
+      field: "usebeads.token",
+      value: "[redacted]",
+      source: "environment",
+      hidden: [{ value: "[redacted]", source: "private" }],
+    },
+  ]);
 });

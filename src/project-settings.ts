@@ -79,6 +79,18 @@ export const settingVariables: Readonly<Record<string, string>> = {
   "demo.tool": "CLOVING_DEMO_TOOL",
 };
 
+export function settingEnvironmentVariable(
+  environment: Readonly<NodeJS.ProcessEnv>,
+  key: string,
+): string | undefined {
+  const names = key === "USEBEADS_TOKEN" ? [key, "USEBEADS_API_KEY"] : [key];
+  return names.find((name) =>
+    key.startsWith("USEBEADS_")
+      ? Boolean(environment[name])
+      : environment[name] !== undefined,
+  );
+}
+
 const environmentOnly = [
   "CLOVING_RUNTIME_DIR",
   "CLOVING_OWNERSHIP_LEASE_SECONDS",
@@ -204,21 +216,20 @@ function hiddenFileValues(given: {
   readonly values: Readonly<Record<string, SettingValue>>;
   readonly privateFile: Readonly<Record<string, SettingValue>>;
 }): readonly HiddenFileValue[] {
-  return Object.entries(given.mapped).flatMap(
-    ([field, variable]): HiddenFileValue[] =>
-      given.environment[variable] === undefined ||
-      given.values[field] === undefined
-        ? []
-        : [
-            {
-              field,
-              variable,
-              file: Object.hasOwn(given.privateFile, field)
-                ? "private"
-                : "project",
-            },
-          ],
-  );
+  return Object.entries(given.mapped).flatMap(([field, variable]) => {
+    const name = settingEnvironmentVariable(given.environment, variable);
+    return name === undefined || given.values[field] === undefined
+      ? []
+      : [
+          {
+            field,
+            variable: name,
+            file: Object.hasOwn(given.privateFile, field)
+              ? "private"
+              : "project",
+          },
+        ];
+  });
 }
 
 export function settingSourceMap(
@@ -315,22 +326,27 @@ export function resolveSettings(
   const sources: Record<string, SettingSource> = { ...queues.sources };
   const mapped = {
     ...settingVariables,
+    "usebeads.token": "USEBEADS_TOKEN",
+    "usebeads.tracker": "USEBEADS_TRACKER",
+    "usebeads.url": "USEBEADS_URL",
     ...harnessCommandMapping(values["harness.name"], values["harness.turn"]),
     profiles: "CLOVING_PROFILES",
     ...Object.fromEntries(environmentOnly.map((name) => [name, name])),
   };
-  for (const field of Object.keys(values))
+  Object.keys(values).forEach((field) => {
     sources[field] = Object.hasOwn(privateFile, field) ? "private" : "project";
+  });
   for (const [field, variable] of Object.entries(mapped)) {
+    const name = settingEnvironmentVariable(environment, variable);
+    if (name !== undefined) sources[field] = "environment";
+    if (field.startsWith("usebeads.")) continue;
     const value = values[field];
-    if (environment[variable] !== undefined) sources[field] = "environment";
-    else if (field !== "profiles" && value !== undefined)
+    if (name === undefined && field !== "profiles" && value !== undefined)
       resolved[variable] = encodedSettingValue(value);
   }
-  const profiles = privateConfiguration.profiles ?? {};
   return {
     environment: resolved,
-    profiles,
+    profiles: Object.assign({}, privateConfiguration.profiles),
     sources,
     hidden: hiddenFileValues({ environment, mapped, values, privateFile }),
     values,

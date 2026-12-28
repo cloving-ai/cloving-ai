@@ -260,8 +260,9 @@ export function configuration(
 
 export function settingScope(field: string): "project" | "private" {
   fieldSchema(field);
-  const root = field.split(".")[0] ?? "";
-  return Object.hasOwn(project.properties, root) ? "project" : "private";
+  let schema: Schema | undefined = project;
+  for (const name of field.split(".")) schema = schema?.properties?.[name];
+  return schema === undefined ? "private" : "project";
 }
 
 function fieldSchema(field: string): Schema {

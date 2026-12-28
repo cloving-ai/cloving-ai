@@ -3,6 +3,7 @@ import { settingFields, settingScope } from "./configuration-schema.ts";
 import {
   configurationValues,
   parseConfiguration,
+  settingEnvironmentVariable,
   settingVariables,
   type SettingValue,
 } from "./project-settings.ts";
@@ -49,6 +50,9 @@ const defaults: Readonly<Record<string, SettingValue>> = {
   "turns.environment": [],
 };
 
+const secretFields: ReadonlySet<string> = new Set(["usebeads.token"]);
+const redactedValue = "[redacted]";
+
 function effectiveValue(setting: {
   readonly field: string;
   readonly value: DisplayValue;
@@ -56,6 +60,15 @@ function effectiveValue(setting: {
   const { field, value } = setting;
   if (field === "tokenPrices") return parseTokenPrices(JSON.stringify(value));
   return value;
+}
+
+function shownValue(setting: {
+  readonly field: string;
+  readonly value: DisplayValue;
+  readonly source: Source;
+}): DisplayValue {
+  if (!secretFields.has(setting.field)) return setting.value;
+  return setting.source === "default" ? setting.value : redactedValue;
 }
 
 export function configurationEntries(input: {
@@ -76,18 +89,10 @@ export function configurationEntries(input: {
     typeof name === "string" && !nativeHarness(name, turn)
       ? undefined
       : harnessDefaults(name);
-  const environment: Record<string, DisplayValue> = Object.fromEntries(
-    Object.entries({
-      ...settingVariables,
-      profiles: "CLOVING_PROFILES",
-      ...(harness?.variable === undefined
-        ? {}
-        : { "harness.command": harness.variable }),
-    }).flatMap(([field, variable]) => {
-      const value = input.environment[variable];
-      return value === undefined ? [] : [[field, settingValue(value)]];
-    }),
-  );
+  const environment = environmentSettings({
+    environment: input.environment,
+    harness,
+  });
   if (input.profiles !== undefined) environment["profiles"] = input.profiles;
   const effectiveDefaults: Readonly<Record<string, SettingValue>> = {
     ...defaults,
@@ -112,10 +117,39 @@ export function configurationEntries(input: {
     return {
       field,
       ...selected,
-      value: effectiveValue({ field, value: selected.value }),
-      hidden,
+      value: shownValue({
+        field,
+        value: effectiveValue({ field, value: selected.value }),
+        source: selected.source,
+      }),
+      hidden: hidden.map((item) => ({
+        ...item,
+        value: shownValue({ field, value: item.value, source: item.source }),
+      })),
     };
   });
+}
+
+function environmentSettings(input: {
+  readonly environment: Readonly<NodeJS.ProcessEnv>;
+  readonly harness: ReturnType<typeof harnessDefaults> | undefined;
+}): Record<string, DisplayValue> {
+  return Object.fromEntries(
+    Object.entries({
+      ...settingVariables,
+      "usebeads.token": "USEBEADS_TOKEN",
+      "usebeads.tracker": "USEBEADS_TRACKER",
+      "usebeads.url": "USEBEADS_URL",
+      profiles: "CLOVING_PROFILES",
+      ...(input.harness?.variable === undefined
+        ? {}
+        : { "harness.command": input.harness.variable }),
+    }).flatMap(([field, variable]) => {
+      const name = settingEnvironmentVariable(input.environment, variable);
+      const value = name === undefined ? undefined : input.environment[name];
+      return value === undefined ? [] : [[field, settingValue(value)]];
+    }),
+  );
 }
 
 function fileLayers(input: {
