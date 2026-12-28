@@ -13,9 +13,14 @@ import { parseCloneReport, type CloneFinding } from "./clone-report.ts";
 import { runCommand, type CommandOptions } from "./command.ts";
 import { assertCloneSyntax } from "./clone-syntax.ts";
 
+export interface CloneOptions {
+  readonly commandOptions?: CommandOptions;
+  readonly timeFactor?: number;
+}
+
 export async function inspectClones(
   files: readonly string[],
-  options?: CommandOptions,
+  options?: CloneOptions,
 ): Promise<CloneFinding[]> {
   if (files.length === 0)
     throw new Error("Cannot scan an empty clone inventory");
@@ -42,10 +47,10 @@ export async function inspectClones(
           config,
         ],
         directory,
-        timeoutMilliseconds: 30000,
+        timeoutMilliseconds: 30000 * (options?.timeFactor ?? 1),
         acceptedExitCodes: [0, 1],
       },
-      options,
+      options?.commandOptions,
     );
     const raw: unknown = JSON.parse(
       await readFile(join(directory, "jscpd-report.json"), "utf8"),

@@ -162,7 +162,7 @@ export async function checkProjectSources(
       `Structure failed:\n${JSON.stringify(structural, null, 2)}`,
     );
   completed.push("structure");
-  const clones = await inspectClones(files, options.commandOptions);
+  const clones = await inspectClones(files, options);
   if (clones.length > 0)
     throw new Error(
       `Clone threshold exceeded:\n${JSON.stringify(clones, null, 2)}`,
