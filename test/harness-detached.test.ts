@@ -344,7 +344,7 @@ await test("CLV-349 a later attempt in the pipe start appends its transcript aft
       "first\n\nsecond\n",
     );
   } finally {
-    rmSync(folder, { recursive: true, force: true });
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
   }
 });
 
@@ -395,6 +395,6 @@ await test("CLV-349 a stream turn finds its program in a relative or empty PATH 
       }
     }
   } finally {
-    rmSync(directory, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true, maxRetries: 5 });
   }
 });
