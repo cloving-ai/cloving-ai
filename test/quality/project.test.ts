@@ -121,7 +121,7 @@ for (const [timeFactor, tests, coverage, warnings] of [
   [1, 300000, 52000, ["coverage used 52 s of 60 s (87 percent)"]],
   [3, 1560000, 100, ["tests used 1560 s of 1800 s (87 percent)"]],
 ] as const) {
-  await test(`CLV-152 reports tests at ${String(tests)} ms and coverage at ${String(coverage)} ms with factor ${String(timeFactor)}`, async () => {
+  await test(`CLV-152 scales the clones limit and reports tests at ${String(tests)} ms and coverage at ${String(coverage)} ms with factor ${String(timeFactor)}`, async () => {
     await withFiles(await fixtureFiles(valid), async (directory) => {
       const ticks = [
         0,
@@ -143,7 +143,7 @@ for (const [timeFactor, tests, coverage, warnings] of [
         {
           check: "clones",
           elapsedMilliseconds: 100,
-          timeoutMilliseconds: 30000,
+          timeoutMilliseconds: 30000 * timeFactor,
         },
         {
           check: "tests",
