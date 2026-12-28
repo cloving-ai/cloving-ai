@@ -150,13 +150,25 @@ await test("CLV-347 fact bytes replaced after bundle verification cannot erase a
   }));
 
 async function withCompilerCount(
-  body: (compiled: () => number) => Promise<void>,
+  body: (
+    compiled: () => number,
+    timeouts: () => readonly (number | undefined)[],
+  ) => Promise<void>,
 ): Promise<void> {
   const original = childProcess.spawn;
   const calls: string[] = [];
+  const timeouts: (number | undefined)[] = [];
   const tracked = (...argumentsList: readonly unknown[]) => {
     const text = JSON.stringify(argumentsList);
-    if (text.includes("compile-workflows")) calls.push(text);
+    if (text.includes("compile-workflows")) {
+      calls.push(text);
+      const options: unknown = argumentsList[2];
+      const timeout: unknown =
+        typeof options === "object" && options !== null
+          ? Reflect.get(options, "timeout")
+          : undefined;
+      timeouts.push(typeof timeout === "number" ? timeout : undefined);
+    }
     const child: unknown = Reflect.apply(original, childProcess, argumentsList);
     if (!(child instanceof childProcess.ChildProcess))
       throw new Error("The compiler did not return a child process.");
@@ -165,12 +177,36 @@ async function withCompilerCount(
   Reflect.set(childProcess, "spawn", tracked);
   syncBuiltinESMExports();
   try {
-    await body(() => calls.length);
+    await body(
+      () => calls.length,
+      () => timeouts,
+    );
   } finally {
     childProcess.spawn = original;
     syncBuiltinESMExports();
   }
 }
+
+await test("candidate admission allows 120 seconds for the workflow compile", () =>
+  withFiles({}, async (root) => {
+    await withCompilerCount(async (compiled, timeouts) => {
+      const installed = {
+        packageRoot: candidatePackageRoot,
+        cacheDirectory: join(root, "cache"),
+      };
+      assert.equal(
+        (
+          await admitWorkflowCandidate(
+            { source: validCandidateSource, declaration: candidateDeclaration },
+            installed,
+          )
+        ).kind,
+        "admitted",
+      );
+      assert.equal(compiled(), 1);
+      assert.deepEqual(timeouts(), [120000]);
+    });
+  }));
 
 await test("CLV-347 compiler reuse invalidates changed source, helper, emitted product and dependency manifests", () =>
   withFiles({}, async (root) => {
