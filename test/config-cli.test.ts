@@ -118,6 +118,15 @@ await test("CLV-206 list and get report values, defaults, and every hidden sourc
 await test("usebeads.token writes to the private file and only shows the redacted value", () => {
   using fixture = configScene();
   try {
+    const unset = fixture.run(["get", "usebeads.token", "--json"]);
+    assert.equal(unset.status, 0, unset.stderr);
+    assert.deepEqual(JSON.parse(unset.stdout), {
+      schemaVersion: 1,
+      field: "usebeads.token",
+      value: null,
+      source: "default",
+      hidden: [],
+    });
     const token = "usb_pat1_config_cli_secret_1234";
     const set = fixture.run(["set", "usebeads.token", token]);
     assert.equal(set.status, 0, set.stdout + set.stderr);

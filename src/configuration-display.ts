@@ -65,8 +65,10 @@ function effectiveValue(setting: {
 function shownValue(setting: {
   readonly field: string;
   readonly value: DisplayValue;
+  readonly source: Source;
 }): DisplayValue {
-  return secretFields.has(setting.field) ? redactedValue : setting.value;
+  if (!secretFields.has(setting.field)) return setting.value;
+  return setting.source === "default" ? setting.value : redactedValue;
 }
 
 export function configurationEntries(input: {
@@ -118,10 +120,11 @@ export function configurationEntries(input: {
       value: shownValue({
         field,
         value: effectiveValue({ field, value: selected.value }),
+        source: selected.source,
       }),
       hidden: hidden.map((item) => ({
         ...item,
-        value: shownValue({ field, value: item.value }),
+        value: shownValue({ field, value: item.value, source: item.source }),
       })),
     };
   });
