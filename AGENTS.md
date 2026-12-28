@@ -1,5 +1,14 @@
 # Cloving development
 
+## Project guides
+
+- [docs/PRODUCT.md](docs/PRODUCT.md): what Cloving is for, who it serves, and
+  its non-goals.
+- [docs/DESIGN.md](docs/DESIGN.md): architectural principles and coding rules.
+- [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md): trusted and untrusted
+  boundaries, and how secrets are handled.
+- [SECURITY.md](SECURITY.md): how to report a vulnerability.
+
 ## Changelog
 
 `CHANGELOG.md` records every user-visible change. Add a bullet under
