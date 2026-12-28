@@ -207,7 +207,7 @@ export function claimReply(): Reply {
           state: "live",
           verified_principal: "cloving",
           assignee: "clover",
-          fencing_token: 7,
+          fencing_token: 9,
         },
       },
       already_claimed: false,

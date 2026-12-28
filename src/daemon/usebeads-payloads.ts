@@ -21,10 +21,16 @@ export function textValue(fields: Payload, name: string) {
     throw new InvalidPayload();
   return value;
 }
+export function firstText(fields: Payload, names: readonly string[]) {
+  let found: string | undefined;
+  for (const name of names) {
+    const value = textValue(fields, name);
+    if (found === undefined) found = value;
+  }
+  return found;
+}
 function versionOf(fields: Payload) {
-  return fields["expected_version"] === undefined
-    ? textValue(fields, "expectedVersion")
-    : textValue(fields, "expected_version");
+  return firstText(fields, ["expected_version", "expectedVersion"]);
 }
 function integerFields(fields: Payload, names: readonly string[]) {
   for (const name of names) {
@@ -69,9 +75,10 @@ export const releaseInput: BodyMaker = (fields, call) =>
   http.actionBody({
     ...baseAction(fields, call),
     force: flag(fields, "force"),
-    expectedAssignee:
-      textValue(fields, "expected_assignee") ??
-      textValue(fields, "expectedAssignee"),
+    expectedAssignee: firstText(fields, [
+      "expected_assignee",
+      "expectedAssignee",
+    ]),
   });
 export function commentInput(fields: Payload, call: Call): unknown {
   const text = textValue(fields, "text");
@@ -79,8 +86,11 @@ export function commentInput(fields: Payload, call: Call): unknown {
   return { author: baseAction(fields, call).actor, text };
 }
 export function updateInput(fields: Payload, call: Call): unknown {
+  const changes =
+    fields["changes"] === undefined ? {} : record(fields["changes"]);
+  if (changes === undefined) throw new InvalidPayload();
   const patch: Record<string, unknown> = {};
-  for (const [name, value] of Object.entries(record(fields["changes"]) ?? {}))
+  for (const [name, value] of Object.entries(changes))
     if (!/fencing/i.test(name)) patch[name] = value;
   for (const [name, value] of Object.entries(fields))
     if (!updateKeys.has(name) && name !== "actor") patch[name] = value;

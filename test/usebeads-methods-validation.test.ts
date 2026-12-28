@@ -57,6 +57,46 @@ const scalarFailures: readonly {
     reason: "invalid-payload",
   },
   {
+    call: {
+      method: "update",
+      payload: {
+        changes: { title: "A" },
+        expected_version: "4",
+        expectedVersion: 4,
+      },
+    },
+    reason: "invalid-payload",
+  },
+  {
+    call: {
+      method: "close",
+      payload: { expected_version: "4", expectedVersion: 4 },
+    },
+    reason: "invalid-payload",
+  },
+  {
+    call: {
+      method: "release",
+      payload: { expected_assignee: "a", expectedAssignee: 4 },
+    },
+    reason: "invalid-payload",
+  },
+  {
+    call: { method: "update", payload: { changes: [], title: "A" } },
+    reason: "invalid-payload",
+  },
+  {
+    call: { method: "update", payload: { changes: null, title: "A" } },
+    reason: "invalid-payload",
+  },
+  {
+    call: {
+      method: "update",
+      payload: { changes: { title: "A" }, revision: "r", if_match: 4 },
+    },
+    reason: "invalid-payload",
+  },
+  {
     call: { method: "close", payload: { expected_version: 4 } },
     reason: "invalid-payload",
   },

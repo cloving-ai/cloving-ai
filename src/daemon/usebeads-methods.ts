@@ -13,10 +13,10 @@ import {
   closeInput,
   commentInput,
   dependencyInput,
+  firstText,
   InvalidPayload,
   releaseInput,
   renewInput,
-  textValue,
   updateInput,
 } from "./usebeads-payloads.ts";
 type Outcome = Intents.AdapterOutcome;
@@ -143,8 +143,7 @@ function requestOf(call: Call) {
   if (route === undefined) throw new Error("unsupported-effect");
   const [method, template, body] = route;
   const path = `/v0/beads/${template.replace("{target}", encodeURIComponent(intent.target))}`;
-  const revision =
-    textValue(fields, "revision") ?? textValue(fields, "if_match");
+  const revision = firstText(fields, ["revision", "if_match"]);
   const scoped = intent.method === "update" ? http.updateHeaders(revision) : {};
   const payload = body?.(fields, call);
   const headers: Record<string, string> = {

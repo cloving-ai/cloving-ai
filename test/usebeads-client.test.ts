@@ -183,6 +183,13 @@ await test("UseBeads client reports claim states and field types", async () => {
     { status: 200, body: { id: "b-1", x_claim: { state: "unleased" } } },
     { status: 200, body: { id: "b-1", x_claim: { state: "expired" } } },
     { status: 200, body: { id: "b-1", x_claim: { state: "none" } } },
+    {
+      status: 200,
+      body: {
+        id: "b-1",
+        x_claim: { state: "live", fencing_token: Number.MAX_SAFE_INTEGER + 1 },
+      },
+    },
   ]);
   const invalid = (await clientFor().getIssue("b-1")).claim;
   assert.ok(invalid !== undefined);
@@ -196,6 +203,10 @@ await test("UseBeads client reports claim states and field types", async () => {
   assert.equal((await clientFor().getIssue("b-1")).claim?.state, "unleased");
   assert.equal((await clientFor().getIssue("b-1")).claim?.state, "expired");
   assert.equal((await clientFor().getIssue("b-1")).claim?.state, "none");
+  assert.equal(
+    (await clientFor().getIssue("b-1")).claim?.fencingToken,
+    undefined,
+  );
 });
 await test("UseBeads client validates constructor options", async () => {
   for (const factory of [
@@ -276,8 +287,8 @@ await test("UseBeads client builds issue routes and body fencing tokens", async 
   for (let index = 0; index < requests.length; index += 1)
     assert.equal(headerValue(requestAt(index), "x_fencing_token"), undefined);
 });
-await test("UseBeads client builds release, comment and dependency routes", async () => {
-  respond(Array.from({ length: 5 }, () => ok));
+await test("UseBeads client builds release, comment, reopen and dependency routes", async () => {
+  respond(Array.from({ length: 6 }, () => ok));
   const c = clientFor();
   await c.releaseIssue("b-1", { actor: "A" });
   await c.releaseIssue("b-1", {
@@ -291,7 +302,12 @@ await test("UseBeads client builds release, comment and dependency routes", asyn
     edges: [{ issue_id: "b-1", depends_on_id: "b-2", type: "blocks" }],
   });
   await c.removeDependency({ issue_id: "b-1", depends_on_id: "b-2" });
-  assert.equal(requests.length, 5);
+  await c.reopenIssue("b-1", {
+    actor: "R",
+    reason: "again",
+    expectedVersion: "6",
+  });
+  assert.equal(requests.length, 6);
   assert.deepEqual(json(0), { actor: "A" });
   assert.deepEqual(json(1), {
     actor: "A",
@@ -310,6 +326,12 @@ await test("UseBeads client builds release, comment and dependency routes", asyn
     actor: agent,
     issue_id: "b-1",
     depends_on_id: "b-2",
+  });
+  assert.equal(requestAt(5)[1], "/t/demo/v0/beads/issues/b-1:reopen");
+  assert.deepEqual(json(5), {
+    actor: "R",
+    reason: "again",
+    expected_version: "6",
   });
   for (let index = 0; index < requests.length; index += 1)
     assert.equal(headerValue(requestAt(index), "x_fencing_token"), undefined);

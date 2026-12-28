@@ -54,6 +54,12 @@ export interface IssueActionInput {
   readonly fencingToken?: number | undefined;
 }
 
+export interface ReopenIssueInput {
+  readonly actor?: string | undefined;
+  readonly reason?: string | undefined;
+  readonly expectedVersion?: string | undefined;
+}
+
 export interface ClaimInput {
   readonly actor: string;
   readonly leaseSeconds?: number | undefined;
@@ -228,7 +234,7 @@ export class UseBeadsClient {
 
   async reopenIssue(
     issueId: string,
-    input: IssueActionInput = {},
+    input: ReopenIssueInput = {},
   ): Promise<UseBeadsResult> {
     return this.request({
       method: "POST",

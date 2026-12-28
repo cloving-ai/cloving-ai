@@ -178,7 +178,7 @@ function parseClaim(value: unknown): UseBeadsClaim | undefined {
     leaseExpiresAt: stringOrUndefined(fields["lease_expires_at"]),
     heartbeatAt: stringOrUndefined(fields["heartbeat_at"]),
     fencingToken:
-      typeof fencingToken === "number" && Number.isInteger(fencingToken)
+      typeof fencingToken === "number" && Number.isSafeInteger(fencingToken)
         ? fencingToken
         : undefined,
     reclaimable: typeof reclaimable === "boolean" ? reclaimable : undefined,
