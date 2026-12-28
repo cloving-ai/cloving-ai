@@ -196,7 +196,7 @@ function compile(directory: string): Promise<boolean> {
         cwd: directory,
         env: { PATH: dirname(process.execPath), TMPDIR: tmpdir() },
         stdio: "ignore",
-        timeout: 30000,
+        timeout: 120000,
       },
     );
     child.once("error", () => {
