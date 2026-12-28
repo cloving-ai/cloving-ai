@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -143,6 +143,32 @@ await test("CLV-286 the queue runs the ready-ticket command again after each que
       );
     },
   );
+});
+
+await test("UB-2 the queue resolves UseBeads settings from its repository instead of the working directory", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "cloving-ready-repository-"));
+  try {
+    await mkdir(join(folder, ".cloving"), { recursive: true });
+    await writeFile(
+      join(folder, ".cloving/config.json"),
+      JSON.stringify({
+        version: 1,
+        usebeads: { token: "usb_pat1_test_token_value" },
+      }),
+    );
+    await withQueue(
+      { handle: idle({ admissions: 0 }), repository: folder },
+      async (scene) => {
+        assert.deepEqual(await eventually(() => scene.control()?.ready), {
+          kind: "failed",
+          detail:
+            "usebeads-token-in-project: remove usebeads.token from .cloving/config.json and set USEBEADS_TOKEN in the environment or move usebeads.token to private settings.",
+        });
+      },
+    );
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
 });
 
 await test("CLV-286 the queue lists the ready tickets at its start, before the first queue interval ends", async () => {

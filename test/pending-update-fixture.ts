@@ -8,12 +8,34 @@ import { withHarness } from "./service-fixture.ts";
 interface PendingScene {
   readonly directory: string;
   readonly runtimeDirectory: string;
+  readonly projectDirectory: string;
   readonly mark: string;
   readonly lines: string[];
   readonly counts: { scans: number; submissions: number };
   readonly submittedWorkflowIds: string[];
   readonly commands: () => Promise<string>;
   readonly stop: () => Promise<void>;
+}
+
+function queueCommands(directory: string): Promise<string> {
+  return readFile(join(directory, "queue-commands.json"), "utf8");
+}
+
+function pendingQueue(
+  harness: {
+    readonly stateDirectory: string;
+    readonly runtimeDirectory: string;
+    readonly projectDirectory: string;
+  },
+  workflowId: string,
+) {
+  return issueQueue({
+    workflowId,
+    directory: harness.stateDirectory,
+    repository: harness.projectDirectory,
+    runtimeDirectory: harness.runtimeDirectory,
+    intervalMilliseconds: 5,
+  });
 }
 
 export async function withPendingUpdate(
@@ -51,23 +73,18 @@ export async function withPendingUpdate(
         });
       },
     });
-    const queue = issueQueue({
-      workflowId: workflow.workflowId,
-      directory,
-      runtimeDirectory,
-      intervalMilliseconds: 5,
-    });
+    const queue = pendingQueue(harness, workflow.workflowId);
     try {
       await body({
         directory,
         runtimeDirectory,
+        projectDirectory: harness.projectDirectory,
         mark,
         lines,
         counts,
         submittedWorkflowIds,
         stop: queue.stop,
-        commands: () =>
-          readFile(join(directory, "queue-commands.json"), "utf8"),
+        commands: () => queueCommands(directory),
       });
     } finally {
       await queue.stop();

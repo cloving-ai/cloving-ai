@@ -26,6 +26,7 @@ interface QueueOptions {
   readonly lanes?: number;
   readonly workingLanes?: number;
   readonly readyCommand?: readonly string[];
+  readonly repository?: string;
   readonly selfUpdateHold?: {
     readonly mark: string;
     readonly startedAt: number;
@@ -103,6 +104,7 @@ export async function withQueue(
       directory,
       ...(queueDirectory === undefined ? {} : { queueDirectory }),
       runtimeDirectory: harness.runtimeDirectory,
+      repository: options.repository ?? process.cwd(),
       intervalMilliseconds: options.intervalMilliseconds ?? 5,
       limits: () => ({
         lanes: options.lanes ?? 1,

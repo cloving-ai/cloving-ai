@@ -1,9 +1,13 @@
-import { isInstant } from "../authority/instants.ts";
 import { record } from "../protocol.ts";
-import { ticketIdentifier } from "../queue-state.ts";
-import { UseBeadsClient } from "../usebeads/client.ts";
+import { UseBeadsClient, type UseBeadsQuery } from "../usebeads/client.ts";
 import { redactToken } from "../usebeads/errors.ts";
 import { resolveUseBeadsSettings } from "../usebeads/settings.ts";
+import {
+  completeReady,
+  readyItems,
+  readyTotal,
+  type UseBeadsReadyTicket,
+} from "./usebeads-ready.ts";
 
 export interface UseBeadsTicketLimits {
   readonly detailCharacters: number;
@@ -23,11 +27,6 @@ export interface UseBeadsTicketFailure {
 }
 
 export type UseBeadsTicketResult = UseBeadsTicketRead | UseBeadsTicketFailure;
-
-export interface UseBeadsReadyTicket {
-  readonly id: string;
-  readonly readyAt: string;
-}
 
 export interface UseBeadsReadyList {
   readonly kind: "read";
@@ -74,13 +73,6 @@ interface UseBeadsTicketSettings {
   readonly limits: UseBeadsTicketLimits;
 }
 
-const skipStatuses = new Set([
-  "in_progress",
-  "blocked",
-  "closed",
-  "pinned",
-  "deferred",
-]);
 const cancelled = "The UseBeads request was cancelled.";
 const invalidReady = "The UseBeads ready response is not valid.";
 const invalidBead = "The UseBeads bead response is not valid.";
@@ -100,10 +92,6 @@ function failureText(
     0,
     settings.limits.detailCharacters,
   );
-}
-
-function instant(value: unknown): string | undefined {
-  return isInstant(value) ? value : undefined;
 }
 
 function skipIds(value: string | undefined): ReadonlySet<string> {
@@ -128,52 +116,6 @@ function optionalSection(
   if (text === undefined) return [];
   const trimmed = text.trim();
   return trimmed === "" ? [] : [`${prefix}${trimmed}`];
-}
-
-function closedForReady(
-  fields: Readonly<Record<string, unknown>>,
-  skip: ReadonlySet<string>,
-): boolean {
-  const id = fields["id"];
-  const status = fields["status"];
-  return (
-    (typeof id === "string" && skip.has(id)) ||
-    fields["is_blocked"] === true ||
-    (typeof status === "string" && skipStatuses.has(status))
-  );
-}
-
-function readyItem(
-  item: unknown,
-  skip: ReadonlySet<string>,
-): UseBeadsReadyTicket | undefined | null {
-  const fields = record(item);
-  if (fields === undefined) return null;
-  const id = fields["id"];
-  const readyAt = instant(fields["created_at"]);
-  if (
-    typeof id !== "string" ||
-    !ticketIdentifier.test(id) ||
-    readyAt === undefined
-  )
-    return null;
-  if (closedForReady(fields, skip)) return undefined;
-  return { id, readyAt };
-}
-
-function readyItems(
-  data: unknown,
-  skip: ReadonlySet<string>,
-): readonly UseBeadsReadyTicket[] | undefined {
-  const items = record(data)?.["items"];
-  if (!Array.isArray(items)) return undefined;
-  const tickets: UseBeadsReadyTicket[] = [];
-  for (const item of items) {
-    const ticket = readyItem(item, skip);
-    if (ticket === null) return undefined;
-    if (ticket !== undefined) tickets.push(ticket);
-  }
-  return tickets;
 }
 
 function markerSafe(
@@ -261,35 +203,53 @@ async function readReady(
   context: UseBeadsSourceContext,
   signal: AbortSignal,
 ): Promise<UseBeadsReadyResult> {
-  if (signal.aborted) return { kind: "failed", detail: cancelled };
   const timeout = AbortSignal.timeout(
     context.settings.limits.readyMilliseconds,
   );
   const bound = AbortSignal.any([signal, timeout]);
+  const query = readyQuery(context);
+  const stop = () =>
+    readyStopped(timeout, context.settings.limits.readyMilliseconds);
   try {
-    const result = await live(bound, () =>
-      context.client.ready(
-        context.settings.readyLabel === undefined
-          ? undefined
-          : { label: context.settings.readyLabel },
-      ),
+    const first = await live(bound, () => context.client.ready(query));
+    if (first === undefined) return stop();
+    const skip = skipIds(context.environment["CLOVING_SKIP_TICKETS"]);
+    const page = readyItems(first.data, skip);
+    if (page === undefined) return { kind: "failed", detail: invalidReady };
+    if (!page.hasMore) return { kind: "read", tickets: page.tickets };
+    const counted = await live(bound, () => context.client.readyCount(query));
+    if (counted === undefined) return stop();
+    const total = readyTotal(counted.data);
+    if (total === undefined) return { kind: "failed", detail: invalidReady };
+    if (total <= page.count) return { kind: "read", tickets: page.tickets };
+    const full = await live(bound, () =>
+      context.client.ready({ ...query, limit: total }),
     );
-    if (result === undefined)
-      return {
-        kind: "failed",
-        detail: timeout.aborted
-          ? `The UseBeads ready request timed out after ${String(context.settings.limits.readyMilliseconds)} ms.`
-          : cancelled,
-      };
-    const tickets = readyItems(
-      result.data,
-      skipIds(context.environment["CLOVING_SKIP_TICKETS"]),
-    );
-    if (tickets === undefined) return { kind: "failed", detail: invalidReady };
-    return { kind: "read", tickets };
+    if (full === undefined) return stop();
+    const complete = completeReady(readyItems(full.data, skip));
+    if (complete === undefined) return { kind: "failed", detail: invalidReady };
+    return { kind: "read", tickets: complete.tickets };
   } catch (error) {
     return { kind: "failed", detail: failureText(error, context.settings) };
   }
+}
+
+function readyQuery(context: UseBeadsSourceContext): UseBeadsQuery | undefined {
+  return context.settings.readyLabel === undefined
+    ? undefined
+    : { label: context.settings.readyLabel };
+}
+
+function readyStopped(
+  timeout: AbortSignal,
+  milliseconds: number,
+): UseBeadsReadyResult {
+  return timeout.aborted
+    ? {
+        kind: "failed",
+        detail: `The UseBeads ready request timed out after ${String(milliseconds)} ms.`,
+      }
+    : { kind: "failed", detail: cancelled };
 }
 
 async function nextId(
