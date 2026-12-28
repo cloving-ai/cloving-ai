@@ -33,14 +33,15 @@ function versionOf(fields: Payload) {
   return firstText(fields, ["expected_version", "expectedVersion"]);
 }
 function integerFields(fields: Payload, names: readonly string[]) {
+  let found: number | undefined;
   for (const name of names) {
     const value = fields[name];
     if (value === undefined) continue;
     if (typeof value !== "number" || !Number.isSafeInteger(value))
       throw new InvalidPayload();
-    return value;
+    if (found === undefined) found = value;
   }
-  return undefined;
+  return found;
 }
 function flag(fields: Payload, name: string) {
   const value = fields[name];

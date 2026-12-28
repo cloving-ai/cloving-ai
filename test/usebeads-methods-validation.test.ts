@@ -32,6 +32,13 @@ const scalarFailures: readonly {
     call: { method: "claim", payload: { leaseSeconds: 0 } },
     reason: "usebeads-invalid-input",
   },
+  {
+    call: {
+      method: "claim",
+      payload: { x_lease_seconds: 7200, leaseSeconds: "bad" },
+    },
+    reason: "invalid-payload",
+  },
   { call: { method: "comment", payload: {} }, reason: "invalid-payload" },
   {
     call: { method: "ready", payload: {}, document: "{" },
