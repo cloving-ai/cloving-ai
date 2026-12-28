@@ -87,7 +87,9 @@ const endpointCalls: readonly CallOptions[] = [
   { method: "create", payload: { title: "New bead", type: "task" } },
   {
     method: "add-dependency",
-    payload: { from: "b-1", to: "b-2", type: "blocks" },
+    payload: {
+      edges: [{ issue_id: "b-1", depends_on_id: "b-2", type: "blocks" }],
+    },
   },
   { method: "claim", payload: { actor: "clover", x_lease_seconds: 7200 } },
   { method: "renew", payload: {} },
@@ -97,13 +99,13 @@ const endpointCalls: readonly CallOptions[] = [
     method: "update",
     payload: {
       changes: { title: "Renamed" },
-      expected_version: 4,
+      expected_version: "4",
       revision: "r4",
     },
   },
   {
     method: "close",
-    payload: { reason: "done", force: true, expected_version: 5 },
+    payload: { reason: "done", force: true, expected_version: "5" },
   },
 ];
 function endpointHandler(call: SeenCall): Reply {
@@ -136,20 +138,53 @@ function assertEndpoints(calls: readonly SeenCall[]): void {
   const keys = calls.slice(2).map((call) => call.headers["idempotency-key"]);
   for (const key of keys) assert.match(String(key), /^[0-9a-f]{32}$/);
   assert.equal(new Set(keys).size, keys.length);
+}
+function assertEndpointBodies(calls: readonly SeenCall[]): void {
   const bodies: readonly (readonly [number, unknown])[] = [
     [2, { title: "New bead", type: "task" }],
-    [3, { from: "b-1", to: "b-2", type: "blocks" }],
+    [
+      3,
+      {
+        actor: "cloving",
+        edges: [{ issue_id: "b-1", depends_on_id: "b-2", type: "blocks" }],
+      },
+    ],
     [4, { actor: "clover", x_lease_seconds: 7200 }],
-    [5, {}],
-    [6, { actor: "cloving", force: true, expected_assignee: "clover" }],
-    [7, { text: "hello", actor: "clover" }],
-    [8, { title: "Renamed", expected_version: 4 }],
-    [9, { reason: "done", force: true, expected_version: 5 }],
+    [5, { actor: "cloving", x_fencing_token: 7 }],
+    [
+      6,
+      {
+        actor: "cloving",
+        force: true,
+        expected_assignee: "clover",
+        x_fencing_token: 7,
+      },
+    ],
+    [7, { author: "clover", text: "hello" }],
+    [
+      8,
+      {
+        actor: "cloving",
+        patch: { title: "Renamed" },
+        expected_version: "4",
+        x_fencing_token: 7,
+      },
+    ],
+    [
+      9,
+      {
+        actor: "cloving",
+        reason: "done",
+        force: true,
+        expected_version: "5",
+        x_fencing_token: 7,
+      },
+    ],
   ];
   for (const [index, body] of bodies)
     assert.deepEqual(calls[index]?.body, body);
-  for (const index of [5, 6, 8, 9])
-    assert.equal(calls[index]?.headers["x_fencing_token"], "7");
+  for (const call of calls)
+    assert.equal(call.headers["x_fencing_token"], undefined);
   assert.equal(calls[8]?.headers["if-match"], '"r4"');
 }
 await test("the usebeads worker hits every v0 endpoint and fences writes", async () => {
@@ -161,6 +196,7 @@ await test("the usebeads worker hits every v0 endpoint and fences writes", async
       assert.match(completed.result, /"replayed":false/);
     }
     assertEndpoints(scene.calls);
+    assertEndpointBodies(scene.calls);
   });
 });
 await test("the usebeads worker keeps one idempotency key across retries", async () => {

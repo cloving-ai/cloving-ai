@@ -21,11 +21,13 @@ export type UseBeadsQuery = Readonly<
 >;
 
 export interface UseBeadsClaim {
-  readonly state: "live" | "none";
+  readonly state: "live" | "none" | "unleased" | "expired";
+  readonly verifiedPrincipal: string | undefined;
   readonly assignee: string | undefined;
   readonly leaseExpiresAt: string | undefined;
   readonly heartbeatAt: string | undefined;
   readonly fencingToken: number | undefined;
+  readonly reclaimable: boolean | undefined;
 }
 
 export interface UseBeadsResult {
@@ -44,15 +46,20 @@ interface SuccessInput {
   readonly text: string;
 }
 
-interface UpdateHeadersInput {
-  readonly revision?: string | undefined;
-  readonly fencingToken?: number | undefined;
-}
-
 interface IssueActionBodyInput {
+  readonly actor: string;
+  readonly fencingToken?: number | undefined;
   readonly reason?: string | undefined;
   readonly force?: boolean | undefined;
-  readonly expectedVersion?: number | undefined;
+  readonly expectedAssignee?: string | undefined;
+  readonly expectedVersion?: string | undefined;
+}
+
+interface UpdateBodyInput {
+  readonly actor: string;
+  readonly patch: Readonly<Record<string, unknown>>;
+  readonly fencingToken?: number | undefined;
+  readonly expectedVersion?: string | undefined;
 }
 
 interface ClaimBodyInput {
@@ -151,22 +158,22 @@ function stringOrUndefined(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
-function parseClaimHeader(headers: Headers): UseBeadsClaim | undefined {
-  const raw = headers.get("x_claim");
-  if (raw === null) return undefined;
-  let value: unknown;
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
+function parseClaim(value: unknown): UseBeadsClaim | undefined {
   const fields = record(value);
   if (fields === undefined) return undefined;
   const state = fields["state"];
-  if (state !== "live" && state !== "none") return undefined;
+  if (
+    state !== "live" &&
+    state !== "none" &&
+    state !== "unleased" &&
+    state !== "expired"
+  )
+    return undefined;
   const fencingToken = fields["fencing_token"];
+  const reclaimable = fields["reclaimable"];
   return {
     state,
+    verifiedPrincipal: stringOrUndefined(fields["verified_principal"]),
     assignee: stringOrUndefined(fields["assignee"]),
     leaseExpiresAt: stringOrUndefined(fields["lease_expires_at"]),
     heartbeatAt: stringOrUndefined(fields["heartbeat_at"]),
@@ -174,7 +181,23 @@ function parseClaimHeader(headers: Headers): UseBeadsClaim | undefined {
       typeof fencingToken === "number" && Number.isInteger(fencingToken)
         ? fencingToken
         : undefined,
+    reclaimable: typeof reclaimable === "boolean" ? reclaimable : undefined,
   };
+}
+
+function claimFromData(data: unknown): UseBeadsClaim | undefined {
+  const fields = record(data);
+  if (fields === undefined) return undefined;
+  const direct = parseClaim(fields["x_claim"]);
+  if (direct !== undefined) return direct;
+  const issue = record(fields["issue"]);
+  return issue === undefined ? undefined : parseClaim(issue["x_claim"]);
+}
+
+export function fencingTokenFromData(data: unknown): number | undefined {
+  const value = record(data)?.["x_fencing_token"];
+  if (typeof value === "number" && Number.isSafeInteger(value)) return value;
+  return claimFromData(data)?.fencingToken;
 }
 
 export function successResult(input: SuccessInput): UseBeadsResult {
@@ -192,7 +215,7 @@ export function successResult(input: SuccessInput): UseBeadsResult {
   }
   return {
     data,
-    claim: parseClaimHeader(input.response.headers),
+    claim: claimFromData(data),
     replayed:
       input.response.headers.get("idempotency-replayed")?.toLowerCase() ===
       "true",
@@ -243,32 +266,43 @@ export function networkError(): UseBeadsNetworkError {
   });
 }
 
-export function fencingHeaders(
-  fencingToken: number | undefined,
+export function updateHeaders(
+  revision: string | undefined,
 ): Readonly<Record<string, string>> {
-  if (fencingToken === undefined) return {};
-  return { x_fencing_token: String(fencingToken) };
+  return revision === undefined ? {} : { "If-Match": `"${revision}"` };
 }
 
-export function updateHeaders(
-  input: UpdateHeadersInput,
-): Readonly<Record<string, string>> {
-  const headers: Record<string, string> = {
-    ...fencingHeaders(input.fencingToken),
-  };
-  if (input.revision !== undefined) headers["If-Match"] = `"${input.revision}"`;
-  return headers;
+function fencingTokenField(
+  fencingToken: number | undefined,
+): Record<string, unknown> {
+  return fencingToken === undefined ? {} : { x_fencing_token: fencingToken };
 }
 
 export function actionBody(
   input: IssueActionBodyInput,
 ): Record<string, unknown> {
   return {
+    actor: input.actor,
     ...(input.reason === undefined ? {} : { reason: input.reason }),
     ...(input.force === undefined ? {} : { force: input.force }),
+    ...(input.expectedAssignee === undefined
+      ? {}
+      : { expected_assignee: input.expectedAssignee }),
     ...(input.expectedVersion === undefined
       ? {}
       : { expected_version: input.expectedVersion }),
+    ...fencingTokenField(input.fencingToken),
+  };
+}
+
+export function updateBody(input: UpdateBodyInput): Record<string, unknown> {
+  return {
+    actor: input.actor,
+    patch: input.patch,
+    ...(input.expectedVersion === undefined
+      ? {}
+      : { expected_version: input.expectedVersion }),
+    ...fencingTokenField(input.fencingToken),
   };
 }
 

@@ -286,13 +286,25 @@ await test("the usebeads worker reports timeouts as unknown", async () => {
   }
 });
 
+const claimTokenReplies: readonly ReplyResult[] = [
+  { text: "null" },
+  {
+    body: {
+      issue: {
+        id: "b-5",
+        x_claim: {
+          state: "live",
+          verified_principal: "cloving",
+          assignee: "clover",
+          fencing_token: 8,
+        },
+      },
+    },
+  },
+];
 await test("the usebeads worker records claim tokens from bodies and rejects tokenless claims", async () => {
   let claims = 0;
-  const replies: readonly ReplyResult[] = [
-    { text: "null" },
-    { body: { fencing_token: 8 } },
-  ];
-  const handler: FetchHandler = () => replyAt(replies, claims++);
+  const handler: FetchHandler = () => replyAt(claimTokenReplies, claims++);
   await withScene(handler, async (scene) => {
     const tokenless = await scene.deliver({
       method: "claim",
@@ -315,7 +327,11 @@ await test("the usebeads worker records claim tokens from bodies and rejects tok
       operationId: "op-renew-nested",
     });
     completedOutcome(renewed);
-    assert.equal(scene.calls[2]?.headers["x_fencing_token"], "8");
+    assert.equal(scene.calls[2]?.headers["x_fencing_token"], undefined);
+    assert.deepEqual(scene.calls[2]?.body, {
+      actor: "cloving",
+      x_fencing_token: 8,
+    });
     const claimsFolder = join(
       scene.directory,
       "journal",
