@@ -37,6 +37,7 @@ export interface QueueSettings {
   readonly runEnded?: () => Promise<void>;
   readonly directory: string;
   readonly runtimeDirectory: string;
+  readonly repository: string;
   readonly queueDirectory?: string;
   readonly intervalMilliseconds: number;
   readonly intervalSource?: QueueSource;
@@ -298,6 +299,7 @@ async function runningQueue(
     readyRefreshes(settings.readyCommand, {
       signal: runtime.stopping.signal,
       intervalMilliseconds: settings.intervalMilliseconds,
+      repository: settings.repository,
       listed: (ready) => {
         runtime.ready = ready;
       },

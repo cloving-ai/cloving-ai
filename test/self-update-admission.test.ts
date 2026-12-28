@@ -89,6 +89,7 @@ await test("CLV-138 an in-flight queue submission prevents updating before its r
       const queue = issueQueue({
         workflowId: workflow.workflowId,
         directory,
+        repository: harness.projectDirectory,
         runtimeDirectory,
         intervalMilliseconds: 5,
       });
@@ -135,6 +136,7 @@ await test("CLV-138 a failed queue submission releases its marker so updating ca
       const queue = issueQueue({
         workflowId: workflow.workflowId,
         directory,
+        repository: harness.projectDirectory,
         runtimeDirectory,
         intervalMilliseconds: 5,
       });

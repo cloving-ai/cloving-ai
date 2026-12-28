@@ -28,6 +28,7 @@ interface LoopSettings extends ParametersOfSchedules {
   readonly queueConfigurations?: Readonly<Record<string, QueueConfiguration>>;
   readonly hostSignals?: () => Promise<HostSignals>;
   readonly readyCommand?: readonly string[];
+  readonly repository: string;
   readonly workspacePermits?: string;
   readonly resetQueue?: boolean;
   readonly queueWorkflowIds: readonly string[];
@@ -82,6 +83,7 @@ async function startedQueue(
       migrate: settings.queueWorkflowIds.length === 1,
     }),
     runtimeDirectory: settings.runtimeDirectory,
+    repository: settings.repository,
     intervalMilliseconds,
     ...(configuration?.intervalSource === undefined
       ? {}

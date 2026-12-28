@@ -139,6 +139,7 @@ await test("CLV-141 a queue restart preserves the hold start and its original de
       const queue = issueQueue({
         workflowId: "develop",
         directory: scene.directory,
+        repository: scene.projectDirectory,
         runtimeDirectory: scene.runtimeDirectory,
         intervalMilliseconds: 5,
       });

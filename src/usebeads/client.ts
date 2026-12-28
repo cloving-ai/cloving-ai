@@ -143,6 +143,14 @@ export class UseBeadsClient {
     return this.request({ method: "GET", path: "/v0/beads/ready", query });
   }
 
+  async readyCount(query?: UseBeadsQuery): Promise<UseBeadsResult> {
+    return this.request({
+      method: "GET",
+      path: "/v0/beads/ready:count",
+      query,
+    });
+  }
+
   async getIssue(
     issueId: string,
     options?: GetIssueOptions,

@@ -48,7 +48,7 @@ await withHarness(async (harness) => {
     limits: { idleMilliseconds: 5000 },
   });
   const queue = issueQueue({ workflowId: "develop", directory: harness.stateDirectory,
-    runtimeDirectory: harness.runtimeDirectory, intervalMilliseconds: 5 });
+    repository: harness.projectDirectory, runtimeDirectory: harness.runtimeDirectory, intervalMilliseconds: 5 });
   try {
     await eventually(() => calls >= replies.length ? true : undefined);
     await delay(50);
@@ -138,7 +138,7 @@ await withHarness(async (harness) => {
   const original = ${JSON.stringify(JSON.stringify(value))};
   await writeFile(file, original);
   const queue = issueQueue({ workflowId: "develop", directory: harness.stateDirectory,
-    runtimeDirectory: harness.runtimeDirectory, intervalMilliseconds: 5 });
+    repository: harness.projectDirectory, runtimeDirectory: harness.runtimeDirectory, intervalMilliseconds: 5 });
   await queue.stop();
   assert.equal(await readFile(file, "utf8"), original);
 });
@@ -152,7 +152,7 @@ await test("CLV-309 an invalid command journal stops the queue before it writes 
 await withHarness(async (harness) => {
   await writeFile(join(harness.stateDirectory, "queue-commands.json"), "null");
   const queue = issueQueue({ workflowId: "develop", directory: harness.stateDirectory,
-    runtimeDirectory: harness.runtimeDirectory, intervalMilliseconds: 5 });
+    repository: harness.projectDirectory, runtimeDirectory: harness.runtimeDirectory, intervalMilliseconds: 5 });
   await queue.stop();
   await delay(100);
   const holds = join(harness.stateDirectory, "queue-holds.json");
@@ -167,7 +167,7 @@ await test("CLV-084 unreadable command journals stop polling with one diagnostic
 await withHarness(async (harness) => {
   await mkdir(join(harness.stateDirectory, "queue-commands.json"));
   const queue = issueQueue({ workflowId: "develop", directory: harness.stateDirectory,
-    runtimeDirectory: harness.runtimeDirectory, intervalMilliseconds: 5 });
+    repository: harness.projectDirectory, runtimeDirectory: harness.runtimeDirectory, intervalMilliseconds: 5 });
   await queue.stop();
 });
 `);
@@ -191,7 +191,7 @@ await withHarness(async (harness) => {
     limits: { idleMilliseconds: 5000 },
   });
   const queue = issueQueue({ workflowId: "develop", directory: harness.stateDirectory,
-    runtimeDirectory: harness.runtimeDirectory, intervalMilliseconds: 200 });
+    repository: harness.projectDirectory, runtimeDirectory: harness.runtimeDirectory, intervalMilliseconds: 200 });
   try {
     await eventually(() => commandId ? true : undefined);
     await delay(50);
@@ -263,7 +263,7 @@ await withHarness(async (harness) => {
     limits: { idleMilliseconds: 5000 },
   });
   const queue = issueQueue({ workflowId: "develop", directory: harness.stateDirectory,
-    runtimeDirectory: harness.runtimeDirectory, intervalMilliseconds });
+    repository: harness.projectDirectory, runtimeDirectory: harness.runtimeDirectory, intervalMilliseconds });
   try {
     await eventually(() => runReads >= 2 ? true : undefined);
     assert.equal(requests.length, 2);
@@ -303,7 +303,7 @@ await withHarness(async (harness) => {
     limits: { idleMilliseconds: 5000 },
   });
   const queue = issueQueue({ workflowId: "develop", directory: harness.stateDirectory,
-    runtimeDirectory: harness.runtimeDirectory, intervalMilliseconds: 10 });
+    repository: harness.projectDirectory, runtimeDirectory: harness.runtimeDirectory, intervalMilliseconds: 10 });
   try {
     await eventually(() => requests.length === codes.length ? true : undefined);
     await delay(60);
@@ -366,7 +366,7 @@ await withHarness(async (harness) => {
     limits: { idleMilliseconds: 5000 },
   });
   const queue = issueQueue({ workflowId: "develop", directory: harness.stateDirectory,
-    runtimeDirectory: harness.runtimeDirectory, intervalMilliseconds: 20 });
+    repository: harness.projectDirectory, runtimeDirectory: harness.runtimeDirectory, intervalMilliseconds: 20 });
   try {
     await eventually(() => requests.length === 3 ? true : undefined);
     assert.equal(retired, true);

@@ -99,6 +99,7 @@ async function spendScene(harness: Harness, settings: SpendSettings) {
     queue = issueQueue({
       workflowId: workflow.workflowId,
       directory: harness.stateDirectory,
+      repository: harness.projectDirectory,
       runtimeDirectory: harness.runtimeDirectory,
       limits: () => ({ lanes: 2, workingLanes: 2 }),
       intervalMilliseconds: 5,
