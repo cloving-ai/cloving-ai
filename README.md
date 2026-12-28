@@ -2935,7 +2935,7 @@ Before a ticket report, commit your work and run `npm run check:clean`. It refus
 
 After merging dependency changes, run `npm ci --ignore-scripts` in the worktree before checking it. Copied dependencies can belong to an earlier lockfile; `check:clean` copies them unchanged. An `installed-lock-mismatch` requires refreshing that installation and rerunning the checks.
 
-Set `CLOVING_CHECK_TIME_FACTOR` to a whole number from 1 to 9 (default 1) to multiply the developer gate test and coverage command time limits, the inner hook check limit (15 seconds by default), and the installed hook limit (30 seconds by default). With factor 3, the hook limits are 45 and 90 seconds, respectively.
+Set `CLOVING_CHECK_TIME_FACTOR` to a whole number from 1 to 9 (default 1) to multiply the developer gate test and coverage command time limits, the clone detection time limit (30 seconds by default), the inner hook check limit (15 seconds by default), and the installed hook limit (30 seconds by default). With factor 3, the clone detection limit is 90 seconds and the hook limits are 45 and 90 seconds, respectively.
 
 Set `CLOVING_CHANGED_PATHS` to a file of NUL-separated relative paths, for example the output of `git diff --name-only --no-renames -z main`. The gate then leaves out each file of `quality/main-only-tests.json` that no changed path matches, with or without a shard setting. Without the setting, the gate runs every test file and does not read the list. Keep the files and the triggers of each group sorted, with no duplicates. Each listed file must be in the test inventory and in one group only, and a trigger of its group must match the file itself. The gate fails when the file is not readable, when a path is empty or absolute, or when the list is not valid.
 
