@@ -20,11 +20,8 @@ const invalidBead = "The UseBeads bead response is not valid.";
 const badReady = "The UseBeads ready response is not valid.";
 const cancelled = "The UseBeads request was cancelled.";
 const failed = { kind: "failed", detail: cancelled };
-const projectConfig = {
-  version: 1,
-  usebeads: { readyLabel, workerActor: agent },
-};
-scene.write(scene.project, projectConfig);
+const config = { version: 1, usebeads: { readyLabel, workerActor: agent } };
+scene.write(scene.project, config);
 type Reply = {
   status: number;
   body: unknown;
@@ -140,14 +137,11 @@ function readyTicket(id: string, overrides: Record<string, unknown> = {}) {
 function readyReplyFor(...items: Readonly<Record<string, unknown>>[]): Reply {
   return { status: 200, body: { items, has_more: false } };
 }
-function resolverAt(repository: string, command?: readonly string[]) {
+function resolver(command?: readonly string[], repository = scene.repository) {
   return declaredResolver(
     { repository, command },
     { maximumBytes: 4096, fields: { ticket: { type: "ticket" as const } } },
   );
-}
-function resolver(command?: readonly string[]) {
-  return resolverAt(scene.repository, command);
 }
 function listReady(signal: AbortSignal = open) {
   return readyTickets(cliCommand(), { signal, repository: scene.repository });
@@ -324,7 +318,7 @@ await test("UB-2 uses environment settings, rejects project tokens and omits an 
     status: 200,
     body: { id: "bead-env-only", title: "The env bead" },
   };
-  const result = await resolverAt("/repository").resolve(
+  const result = await resolver(undefined, "/repository").resolve(
     request({ ticket: "next" }),
   );
   assert.equal(resolvedTicket(result).id, "bead-env-only");
@@ -341,7 +335,7 @@ await test("UB-2 uses environment settings, rejects project tokens and omits an 
     assert.match(detail, /^usebeads-token-in-project:/);
     assert.equal(requests.length, 0);
   } finally {
-    scene.write(scene.project, projectConfig);
+    scene.write(scene.project, config);
   }
 });
 await test("UB-2 uses the ticket command when UseBeads settings are absent", async () => {
@@ -388,6 +382,14 @@ await test("UB-2 cancels and times out in-flight UseBeads requests and rejects a
     kind: "failed",
     detail: "The UseBeads ready request timed out after 25 ms.",
   });
+  Object.assign(ticketLimits, { readMilliseconds: 25 });
+  try {
+    const detail = rejectionDetail(await resolveTicket("bead-slow"));
+    assert.equal(detail, "The UseBeads bead request timed out after 25 ms.");
+    assert.equal(detail.includes(token), false);
+  } finally {
+    Reflect.deleteProperty(ticketLimits, "readMilliseconds");
+  }
   readyReply = readyReplyFor(readyTicket("next"));
   assert.partialDeepStrictEqual(await resolveTicket("next"), {
     kind: "rejected",

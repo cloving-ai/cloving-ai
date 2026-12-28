@@ -11,6 +11,7 @@ import {
 
 export interface UseBeadsTicketLimits {
   readonly detailCharacters: number;
+  readonly readMilliseconds?: number;
   readonly readyMilliseconds: number;
   readonly textBytes: number;
 }
@@ -76,6 +77,7 @@ interface UseBeadsTicketSettings {
 const cancelled = "The UseBeads request was cancelled.";
 const invalidReady = "The UseBeads ready response is not valid.";
 const invalidBead = "The UseBeads bead response is not valid.";
+const defaultReadMilliseconds = 30_000;
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -184,11 +186,21 @@ async function readIssue(
   context: UseBeadsSourceContext,
   request: UseBeadsReadRequest,
 ): Promise<UseBeadsTicketResult> {
+  const milliseconds =
+    context.settings.limits.readMilliseconds ?? defaultReadMilliseconds;
+  const timeout = AbortSignal.timeout(milliseconds);
+  const bound = AbortSignal.any([request.signal, timeout]);
   try {
-    const result = await live(request.signal, () =>
+    const result = await live(bound, () =>
       context.client.getIssue(request.ticketId),
     );
-    if (result === undefined) return { kind: "failed", detail: cancelled };
+    if (result === undefined)
+      return timeout.aborted
+        ? {
+            kind: "failed",
+            detail: `The UseBeads bead request timed out after ${String(milliseconds)} ms.`,
+          }
+        : { kind: "failed", detail: cancelled };
     return beadText(result.data, {
       ticketId: request.ticketId,
       tracker: context.settings.tracker,
