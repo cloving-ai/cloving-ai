@@ -1,0 +1,26 @@
+{
+  "id": "dev-ft-07-py-graph-dijkstra",
+  "split": "dev",
+  "category": "failing-tests",
+  "language": "python",
+  "prompt": "Fix the failing tests in `tests/test_shortest_path.py` by fixing `shortest_path` in `src/shortest_path.py`: skip stale priority-queue entries, reject negative edge weights with `ValueError`, return `None` when `goal` is unreachable, and reconstruct the exact node path `(total_cost, path)`.",
+  "testCommand": "python3 -B -m unittest discover -s tests -p \"test_*.py\"",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/shortest_path.py"
+  ],
+  "immutablePaths": [
+    "tests/test_shortest_path.py"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 60,
+  "preservedSnippets": [
+    {
+      "file": "src/shortest_path.py",
+      "label": "heapq-import",
+      "snippet": "import heapq"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

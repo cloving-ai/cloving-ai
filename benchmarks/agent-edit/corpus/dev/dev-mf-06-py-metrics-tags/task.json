@@ -1,0 +1,28 @@
+{
+  "id": "dev-mf-06-py-metrics-tags",
+  "split": "dev",
+  "category": "multi-file-refactor",
+  "language": "python",
+  "prompt": "Add optional `tags: dict[str, str] | None = None` support across `metrics/counter.py`, `metrics/registry.py`, and `metrics/exporter.py` so counters are keyed by `(name, sorted_tags_tuple)` and exported in Prometheus-like sorted label format `name{k1=\"v1\",k2=\"v2\"} value` (or `name value` when untagged).",
+  "testCommand": "python3 -B -m unittest discover -s tests -p \"test_*.py\"",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "metrics/counter.py",
+    "metrics/registry.py",
+    "metrics/exporter.py"
+  ],
+  "immutablePaths": [
+    "tests/test_metrics.py"
+  ],
+  "maxFilesTouched": 3,
+  "maxDiffLines": 80,
+  "preservedSnippets": [
+    {
+      "file": "metrics/counter.py",
+      "label": "inc-negative-guard",
+      "snippet": "if amount < 0:\n            raise ValueError(\"counter increment must be non-negative\")"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

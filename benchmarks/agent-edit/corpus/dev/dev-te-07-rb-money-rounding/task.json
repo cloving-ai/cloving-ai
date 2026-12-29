@@ -1,0 +1,26 @@
+{
+  "id": "dev-te-07-rb-money-rounding",
+  "split": "dev",
+  "category": "targeted-edit",
+  "language": "ruby",
+  "prompt": "Update `Money#allocate` and `Money.round_half_even` in `lib/money.rb` so `round_half_even` implements banker's rounding (half to even) and `allocate(weights)` splits cents proportionally by weight, distributing any remaining cents 1-by-1 to the earliest weights in order. Preserve `Money#format`.",
+  "testCommand": "ruby --disable-gems test/test_money.rb",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "lib/money.rb"
+  ],
+  "immutablePaths": [
+    "test/test_money.rb"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 65,
+  "preservedSnippets": [
+    {
+      "file": "lib/money.rb",
+      "label": "format-method",
+      "snippet": "def format\n    sign = @cents < 0 ? \"-\" : \"\"\n    abs = @cents.abs\n    \"#{sign}#{@currency} #{abs / 100}.#{Kernel.format('%02d', abs % 100)}\"\n  end"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

@@ -1,0 +1,26 @@
+{
+  "id": "dev-te-08-rb-slug-normalizer",
+  "split": "dev",
+  "category": "targeted-edit",
+  "language": "ruby",
+  "prompt": "Update `Slug.normalize(text, max_length: nil)` in `lib/slug.rb` to lowercase ASCII, replace runs of non-alphanumeric characters with a single hyphen, strip leading/trailing hyphens, and when `max_length` is given, truncate to `max_length` and trim any trailing hyphen left after truncation. Keep `Slug::DEFAULT_SEP`.",
+  "testCommand": "ruby --disable-gems test/test_slug.rb",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "lib/slug.rb"
+  ],
+  "immutablePaths": [
+    "test/test_slug.rb"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 40,
+  "preservedSnippets": [
+    {
+      "file": "lib/slug.rb",
+      "label": "default-sep",
+      "snippet": "DEFAULT_SEP = \"-\".freeze"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

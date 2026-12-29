@@ -1,0 +1,28 @@
+{
+  "id": "dev-mf-01-ts-currency-options",
+  "split": "dev",
+  "category": "multi-file-refactor",
+  "language": "typescript",
+  "prompt": "Refactor `formatAmount` in `src/currency.ts` to take `(cents: number, options: { currency: string; showCode?: boolean })` instead of `(cents: number, currency: string)`, where `showCode: true` appends ` <CURRENCY>` after the formatted symbol amount (e.g. `$12.50 USD`). Update all callers in `src/invoice.ts` and `src/summary.ts` so the acceptance tests pass.",
+  "testCommand": "node --test test/billing.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/currency.ts",
+    "src/invoice.ts",
+    "src/summary.ts"
+  ],
+  "immutablePaths": [
+    "test/billing.test.ts"
+  ],
+  "maxFilesTouched": 3,
+  "maxDiffLines": 70,
+  "preservedSnippets": [
+    {
+      "file": "src/currency.ts",
+      "label": "symbol-map",
+      "snippet": "const SYMBOLS: Record<string, string> = { USD: \"$\", EUR: \"€\", GBP: \"£\" };"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

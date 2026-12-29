@@ -1,0 +1,28 @@
+{
+  "id": "dev-mf-07-rb-order-discounts",
+  "split": "dev",
+  "category": "multi-file-refactor",
+  "language": "ruby",
+  "prompt": "Refactor order pricing across `lib/discount_rule.rb`, `lib/line_item.rb`, and `lib/order_total.rb` so `DiscountRule` supports an optional `max_discount_cents` cap, `LineItem#discounted_cents(rule)` applies it safely (never below 0), and `OrderTotal.calculate(items, rule:)` returns `{ subtotal:, discount:, total: }`.",
+  "testCommand": "ruby --disable-gems test/test_order.rb",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "lib/discount_rule.rb",
+    "lib/line_item.rb",
+    "lib/order_total.rb"
+  ],
+  "immutablePaths": [
+    "test/test_order.rb"
+  ],
+  "maxFilesTouched": 3,
+  "maxDiffLines": 75,
+  "preservedSnippets": [
+    {
+      "file": "lib/line_item.rb",
+      "label": "subtotal-method",
+      "snippet": "def subtotal_cents\n    @unit_cents * @quantity\n  end"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

@@ -1,0 +1,26 @@
+{
+  "id": "holdout-te-03-rb-env-interpolator",
+  "split": "holdout",
+  "category": "targeted-edit",
+  "language": "ruby",
+  "prompt": "Update `EnvTemplate.render(template, env)` in `lib/env_template.rb` to support default fallback syntax `${VAR:-default}` (used when `VAR` is missing or empty string) and escaped literals `\\${VAR}` (rendered as literal `${VAR}` without substitution). Keep `EnvTemplate::VAR_NAME`.",
+  "testCommand": "ruby --disable-gems test/test_env_template.rb",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "lib/env_template.rb"
+  ],
+  "immutablePaths": [
+    "test/test_env_template.rb"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 55,
+  "preservedSnippets": [
+    {
+      "file": "lib/env_template.rb",
+      "label": "var-name-const",
+      "snippet": "VAR_NAME = \"[A-Z_][A-Z0-9_]*\".freeze"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

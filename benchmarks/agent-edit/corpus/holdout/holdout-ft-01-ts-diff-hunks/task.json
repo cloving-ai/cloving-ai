@@ -1,0 +1,26 @@
+{
+  "id": "holdout-ft-01-ts-diff-hunks",
+  "split": "holdout",
+  "category": "failing-tests",
+  "language": "typescript",
+  "prompt": "Fix the failing tests in `test/hunks.test.ts` by repairing `groupHunks` in `src/hunks.ts`: given sorted changed 1-based line numbers, total line count, and `context` lines, produce clamped `[start, end]` hunk windows and merge any hunks that overlap OR are directly adjacent (`nextStart <= curEnd + 1`).",
+  "testCommand": "node --test test/hunks.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/hunks.ts"
+  ],
+  "immutablePaths": [
+    "test/hunks.test.ts"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 45,
+  "preservedSnippets": [
+    {
+      "file": "src/hunks.ts",
+      "label": "hunk-interface",
+      "snippet": "export interface HunkWindow {\n  readonly start: number;\n  readonly end: number;\n}"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

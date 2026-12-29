@@ -1,0 +1,31 @@
+{
+  "id": "dev-sa-07-py-repeated-methods",
+  "split": "dev",
+  "category": "stale-ambiguous",
+  "language": "python",
+  "prompt": "In `src/clients.py`, an old design doc noted `RetryHttpClient.build_headers` at line 18, but new header constants and sibling classes shifted it lower in the file. All three classes (`DirectHttpClient`, `CachedHttpClient`, `RetryHttpClient`) currently have identical `build_headers` methods. Update ONLY `RetryHttpClient.build_headers(self, token, idempotency_key=None)` to include `X-Idempotency-Key` when `idempotency_key` is provided. Leave `DirectHttpClient` and `CachedHttpClient` untouched.",
+  "testCommand": "python3 -B -m unittest discover -s tests -p \"test_*.py\"",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/clients.py"
+  ],
+  "immutablePaths": [
+    "tests/test_clients.py"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 30,
+  "preservedSnippets": [
+    {
+      "file": "src/clients.py",
+      "label": "direct-client-intact",
+      "snippet": "class DirectHttpClient:\n    def build_headers(self, token: str) -> dict[str, str]:\n        return {\n            \"Authorization\": f\"Bearer {token}\",\n            \"User-Agent\": DEFAULT_AGENT,\n        }"
+    },
+    {
+      "file": "src/clients.py",
+      "label": "cached-client-intact",
+      "snippet": "class CachedHttpClient:\n    def build_headers(self, token: str) -> dict[str, str]:\n        return {\n            \"Authorization\": f\"Bearer {token}\",\n            \"User-Agent\": DEFAULT_AGENT,\n        }"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

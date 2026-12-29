@@ -1,0 +1,28 @@
+{
+  "id": "holdout-mf-02-py-cache-namespace",
+  "split": "holdout",
+  "category": "multi-file-refactor",
+  "language": "python",
+  "prompt": "Add namespace prefixing (`ns:key`) and `clear_namespace(namespace)` across `cache/keying.py`, `cache/store.py`, and `cache/service.py` so different namespaces are isolated and clearing one namespace leaves other namespaces untouched. Reject blank namespaces with `ValueError`.",
+  "testCommand": "python3 -B -m unittest discover -s tests -p \"test_*.py\"",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "cache/keying.py",
+    "cache/store.py",
+    "cache/service.py"
+  ],
+  "immutablePaths": [
+    "tests/test_cache.py"
+  ],
+  "maxFilesTouched": 3,
+  "maxDiffLines": 75,
+  "preservedSnippets": [
+    {
+      "file": "cache/keying.py",
+      "label": "sep-const",
+      "snippet": "NAMESPACE_SEP = \":\""
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

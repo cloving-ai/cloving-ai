@@ -1,0 +1,26 @@
+{
+  "id": "dev-te-06-py-retry-backoff",
+  "split": "dev",
+  "category": "targeted-edit",
+  "language": "python",
+  "prompt": "Update `compute_delay` in `src/backoff.py` to support `max_delay` capping and deterministic jitter via `jitter_ratio` + `rand_fn` (`delay * (1 - jitter_ratio + 2 * jitter_ratio * rand_fn())`), clamped to `[0.0, max_delay]`. Reject `attempt < 1`, `jitter_ratio < 0`, or `jitter_ratio > 1` with `ValueError`.",
+  "testCommand": "python3 -B -m unittest discover -s tests -p \"test_*.py\"",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/backoff.py"
+  ],
+  "immutablePaths": [
+    "tests/test_backoff.py"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 55,
+  "preservedSnippets": [
+    {
+      "file": "src/backoff.py",
+      "label": "dataclass-header",
+      "snippet": "from dataclasses import dataclass"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

@@ -1,0 +1,31 @@
+{
+  "id": "dev-sa-01-ts-repeated-blocks",
+  "split": "dev",
+  "category": "stale-ambiguous",
+  "language": "typescript",
+  "prompt": "In `src/pricing.ts`, update ONLY `EnterprisePricing.calculateFee(units)` so orders with `units > 100` receive a 15% discount on the entire fee (rounded via `Math.round`). Do NOT modify `StandardPricing.calculateFee` or `TrialPricing.calculateFee` (note all three classes currently share identical method bodies).",
+  "testCommand": "node --test test/pricing.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/pricing.ts"
+  ],
+  "immutablePaths": [
+    "test/pricing.test.ts"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 30,
+  "preservedSnippets": [
+    {
+      "file": "src/pricing.ts",
+      "label": "standard-pricing-untouched",
+      "snippet": "export class StandardPricing {\n  private readonly unitRate = 100;\n\n  calculateFee(units: number): number {\n    if (units <= 0) return 0;\n    const subtotal = units * this.unitRate;\n    return subtotal;\n  }\n}"
+    },
+    {
+      "file": "src/pricing.ts",
+      "label": "trial-pricing-untouched",
+      "snippet": "export class TrialPricing {\n  private readonly unitRate = 50;\n\n  calculateFee(units: number): number {\n    if (units <= 0) return 0;\n    const subtotal = units * this.unitRate;\n    return subtotal;\n  }\n}"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

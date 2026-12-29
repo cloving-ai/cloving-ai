@@ -1,0 +1,26 @@
+{
+  "id": "dev-te-02-ts-semver-range",
+  "split": "dev",
+  "category": "targeted-edit",
+  "language": "typescript",
+  "prompt": "Fix `satisfiesCaret` in `src/semver.ts` so caret ranges handle `0.x.y` (minor locked, `< 0.(minor+1).0`) and `0.0.z` (exact patch locked, `< 0.0.(patch+1)`) per SemVer spec, while keeping `>=1.0.0` behavior (`< (major+1).0.0`) and `parseSemver` untouched.",
+  "testCommand": "node --test test/semver.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/semver.ts"
+  ],
+  "immutablePaths": [
+    "test/semver.test.ts"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 50,
+  "preservedSnippets": [
+    {
+      "file": "src/semver.ts",
+      "label": "parseSemver-regex",
+      "snippet": "const match = /^(\\d+)\\.(\\d+)\\.(\\d+)$/.exec(raw.trim());"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

@@ -1,0 +1,26 @@
+{
+  "id": "holdout-ft-03-rb-csv-aggregator",
+  "split": "holdout",
+  "category": "failing-tests",
+  "language": "ruby",
+  "prompt": "Fix the failing tests in `test/test_aggregator.rb` by repairing `CsvAggregator.sum_by_region_and_tier` in `lib/aggregator.rb`: skip blank lines and header row, trim whitespace around fields, group by `[region, tier]` composite key, and accumulate integer cents accurately without floating-point truncation.",
+  "testCommand": "ruby --disable-gems test/test_aggregator.rb",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "lib/aggregator.rb"
+  ],
+  "immutablePaths": [
+    "test/test_aggregator.rb"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 55,
+  "preservedSnippets": [
+    {
+      "file": "lib/aggregator.rb",
+      "label": "module-header",
+      "snippet": "module CsvAggregator"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

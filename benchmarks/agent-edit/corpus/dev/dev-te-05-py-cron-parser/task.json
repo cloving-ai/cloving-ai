@@ -1,0 +1,26 @@
+{
+  "id": "dev-te-05-py-cron-parser",
+  "split": "dev",
+  "category": "targeted-edit",
+  "language": "python",
+  "prompt": "Update `expand_field` in `src/cron.py` to support step expressions (`*/n`, `a-b/n`, and `a/n`) in addition to `*`, single integers, ranges (`a-b`), and comma-separated lists. Raise `ValueError` for step <= 0 or out-of-bounds values. Keep `FIELD_LIMITS` intact.",
+  "testCommand": "python3 -B -m unittest discover -s tests -p \"test_*.py\"",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/cron.py"
+  ],
+  "immutablePaths": [
+    "tests/test_cron.py"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 65,
+  "preservedSnippets": [
+    {
+      "file": "src/cron.py",
+      "label": "field-limits-table",
+      "snippet": "FIELD_LIMITS = {\n    \"minute\": (0, 59),\n    \"hour\": (0, 23),\n    \"day\": (1, 31),\n    \"month\": (1, 12),\n    \"weekday\": (0, 6),\n}"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

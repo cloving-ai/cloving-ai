@@ -1,0 +1,26 @@
+{
+  "id": "dev-sa-02-ts-nested-scopes",
+  "split": "dev",
+  "category": "stale-ambiguous",
+  "language": "typescript",
+  "prompt": "In `src/stages.ts`, `createPipeline` defines an outer `const transform = (x: number): number => x + 1;` and its nested `createFallbackStage` ALSO defines an identical inner `const transform = (x: number): number => x + 1;`. Update ONLY the inner fallback stage's `transform` to return `x * 2`, leaving the outer primary `transform` untouched.",
+  "testCommand": "node --test test/stages.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/stages.ts"
+  ],
+  "immutablePaths": [
+    "test/stages.test.ts"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 25,
+  "preservedSnippets": [
+    {
+      "file": "src/stages.ts",
+      "label": "outer-transform-preserved",
+      "snippet": "export function createPipeline() {\n  const transform = (x: number): number => x + 1;\n  const runPrimary = (values: readonly number[]): number[] => values.map(transform);"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

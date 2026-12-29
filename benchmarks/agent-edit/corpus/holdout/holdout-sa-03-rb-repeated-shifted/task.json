@@ -1,0 +1,36 @@
+{
+  "id": "holdout-sa-03-rb-repeated-shifted",
+  "split": "holdout",
+  "category": "stale-ambiguous",
+  "language": "ruby",
+  "prompt": "In `lib/policies.rb`, an outdated note pointed to line 10 before a header and commented-out `def apply` block were added. All three policy classes (`SoftLimitPolicy`, `HardLimitPolicy`, `BurstPolicy`) currently have identical `apply(usage, limit)` methods. Update ONLY `HardLimitPolicy#apply` so it returns `:reject` when `usage > limit`, `:warn` when `usage * 10 >= limit * 9`, and `:allow` otherwise. Keep the commented block, `SoftLimitPolicy`, and `BurstPolicy` completely intact.",
+  "testCommand": "ruby --disable-gems test/test_policies.rb",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "lib/policies.rb"
+  ],
+  "immutablePaths": [
+    "test/test_policies.rb"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 30,
+  "preservedSnippets": [
+    {
+      "file": "lib/policies.rb",
+      "label": "commented-apply-block",
+      "snippet": "# Legacy template:\n# def apply(usage, limit)\n#   return :allow if usage <= limit\n#   :throttle\n# end"
+    },
+    {
+      "file": "lib/policies.rb",
+      "label": "soft-limit-intact",
+      "snippet": "class SoftLimitPolicy\n  def apply(usage, limit)\n    return :allow if usage <= limit\n    :throttle\n  end\nend"
+    },
+    {
+      "file": "lib/policies.rb",
+      "label": "burst-policy-intact",
+      "snippet": "class BurstPolicy\n  def apply(usage, limit)\n    return :allow if usage <= limit\n    :throttle\n  end\nend"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

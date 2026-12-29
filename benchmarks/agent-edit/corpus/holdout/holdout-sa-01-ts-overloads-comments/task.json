@@ -1,0 +1,31 @@
+{
+  "id": "holdout-sa-01-ts-overloads-comments",
+  "split": "holdout",
+  "category": "stale-ambiguous",
+  "language": "typescript",
+  "prompt": "In `src/codec.ts`, a shifted header and a commented-out legacy `encode` block sit above `encodeLegacy` and the overloaded `encode`. Update ONLY the overloaded `encode` function so `encode(input: string, uppercase?: boolean)` returns UTF-8 hex (uppercase when `uppercase === true`, lowercase by default) while `encode(input: number[])` still joins bytes as lowercase hex and `encodeLegacy` plus the commented-out snippet remain untouched.",
+  "testCommand": "node --test test/codec.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/codec.ts"
+  ],
+  "immutablePaths": [
+    "test/codec.test.ts"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 35,
+  "preservedSnippets": [
+    {
+      "file": "src/codec.ts",
+      "label": "commented-encode-block",
+      "snippet": "// Legacy reference (do not remove):\n// export function encode(input: string): string {\n//   return Buffer.from(input, \"utf8\").toString(\"hex\");\n// }"
+    },
+    {
+      "file": "src/codec.ts",
+      "label": "encodeLegacy-intact",
+      "snippet": "export function encodeLegacy(input: string): string {\n  return Buffer.from(input, \"utf8\").toString(\"hex\");\n}"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

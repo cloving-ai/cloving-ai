@@ -1,0 +1,31 @@
+{
+  "id": "dev-sa-05-ts-unicode-literals",
+  "split": "dev",
+  "category": "stale-ambiguous",
+  "language": "typescript",
+  "prompt": "In `src/i18n.ts`, update ONLY the `fr` and `ja` branches of `formatStatusBanner`: for `fr`, use singular `1 tâche réussie` when `count === 1` and plural `${count} tâches réussies` otherwise (with French guillemets `« ... »`); for `ja`, render `🚀 ${count}件のタスクが完了しました — 「${label}」`. Preserve all exact Unicode characters, emoji, smart quotes, and untouched `en`/`de` locale templates byte-for-byte.",
+  "testCommand": "node --test test/i18n.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/i18n.ts"
+  ],
+  "immutablePaths": [
+    "test/i18n.test.ts"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 30,
+  "preservedSnippets": [
+    {
+      "file": "src/i18n.ts",
+      "label": "en-locale-unicode",
+      "snippet": "return `🚀 ${count} task${count === 1 ? \"\" : \"s\"} completed — “${label}”`;"
+    },
+    {
+      "file": "src/i18n.ts",
+      "label": "de-locale-unicode",
+      "snippet": "return `⚠️ ${count} Aufgabe${count === 1 ? \"\" : \"n\"} abgeschlossen — „${label}“`;"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

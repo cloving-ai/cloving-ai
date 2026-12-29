@@ -1,0 +1,26 @@
+{
+  "id": "holdout-te-01-ts-ring-buffer",
+  "split": "holdout",
+  "category": "targeted-edit",
+  "language": "typescript",
+  "prompt": "Fix `RingBuffer.drain(limit?)` in `src/ring.ts` so draining up to `limit` items returns them in FIFO order, advances `head` with wrap-around modulo capacity, decrements `count`, and handles `limit === 0` or `limit > count` cleanly. Preserve `push` and `peek`.",
+  "testCommand": "node --test test/ring.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/ring.ts"
+  ],
+  "immutablePaths": [
+    "test/ring.test.ts"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 55,
+  "preservedSnippets": [
+    {
+      "file": "src/ring.ts",
+      "label": "capacity-check",
+      "snippet": "if (!Number.isInteger(capacity) || capacity <= 0) {\n      throw new RangeError(\"capacity must be > 0\");\n    }"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

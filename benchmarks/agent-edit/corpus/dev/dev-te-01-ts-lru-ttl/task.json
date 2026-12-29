@@ -1,0 +1,26 @@
+{
+  "id": "dev-te-01-ts-lru-ttl",
+  "split": "dev",
+  "category": "targeted-edit",
+  "language": "typescript",
+  "prompt": "Update `src/cache.ts` so `LruCache` supports optional per-entry TTL expiration (`ttlMs` passed to `set(key, value, ttlMs?)` using the injected `now` clock). Expired entries must return `undefined` from `get`, be evicted on read, not count toward `size()` after expiration check, and non-expired entries must preserve LRU recency ordering. Do not modify tests or helper utilities.",
+  "testCommand": "node --test test/cache.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/cache.ts"
+  ],
+  "immutablePaths": [
+    "test/cache.test.ts"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 80,
+  "preservedSnippets": [
+    {
+      "file": "src/cache.ts",
+      "label": "capacity-guard",
+      "snippet": "if (!Number.isInteger(capacity) || capacity <= 0) {\n      throw new RangeError(\"capacity must be a positive integer\");\n    }"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

@@ -1,0 +1,26 @@
+{
+  "id": "dev-te-04-ts-csv-rfc4180",
+  "split": "dev",
+  "category": "targeted-edit",
+  "language": "typescript",
+  "prompt": "Update `parseCsvLine` in `src/csv.ts` to properly handle RFC 4180 escaped double quotes (`\"\"`) inside quoted fields and reject unclosed quoted fields by throwing an `Error`. Preserve `formatCsvLine` unchanged.",
+  "testCommand": "node --test test/csv.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/csv.ts"
+  ],
+  "immutablePaths": [
+    "test/csv.test.ts"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 60,
+  "preservedSnippets": [
+    {
+      "file": "src/csv.ts",
+      "label": "formatCsvLine-export",
+      "snippet": "export function formatCsvLine(fields: readonly string[]): string {"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

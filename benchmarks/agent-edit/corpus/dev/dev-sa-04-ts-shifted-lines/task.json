@@ -1,0 +1,31 @@
+{
+  "id": "dev-sa-04-ts-shifted-lines",
+  "split": "dev",
+  "category": "stale-ambiguous",
+  "language": "typescript",
+  "prompt": "Note: an older ticket said `computeTax` was around line 12 of `src/tax.ts`, before a large compliance header and helper functions were prepended at the top of the file. Locate the actual `computeTax` function (NOT `computeTaxableBase`) and update it to round half-up to nearest integer cents (`Math.floor(base * rate + 0.5)`) and return `0` when `exempt` is true. Preserve the compliance header and `computeTaxableBase`.",
+  "testCommand": "node --test test/tax.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/tax.ts"
+  ],
+  "immutablePaths": [
+    "test/tax.test.ts"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 30,
+  "preservedSnippets": [
+    {
+      "file": "src/tax.ts",
+      "label": "compliance-header",
+      "snippet": "// COMPLIANCE-NOTICE-REV-4: Preserve statutory rate table and audit helpers."
+    },
+    {
+      "file": "src/tax.ts",
+      "label": "taxable-base-helper",
+      "snippet": "export function computeTaxableBase(grossCents: number, deductionCents: number): number {\n  return Math.max(0, grossCents - deductionCents);\n}"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

@@ -1,0 +1,28 @@
+{
+  "id": "dev-mf-03-ts-result-error-code",
+  "split": "dev",
+  "category": "multi-file-refactor",
+  "language": "typescript",
+  "prompt": "Refactor error results across `src/errors.ts`, `src/validator.ts`, and `src/pipeline.ts` so failed results include a structured `code: ErrorCode` (`'EMPTY_INPUT' | 'INVALID_EMAIL' | 'UNDERAGE'`) alongside `message`, and `runSignupPipeline` propagates the typed error code unchanged.",
+  "testCommand": "node --test test/pipeline.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/errors.ts",
+    "src/validator.ts",
+    "src/pipeline.ts"
+  ],
+  "immutablePaths": [
+    "test/pipeline.test.ts"
+  ],
+  "maxFilesTouched": 3,
+  "maxDiffLines": 80,
+  "preservedSnippets": [
+    {
+      "file": "src/errors.ts",
+      "label": "ok-helper",
+      "snippet": "export function ok<T>(value: T): Result<T> {\n  return { ok: true, value };\n}"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

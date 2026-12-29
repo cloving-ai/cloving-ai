@@ -1,0 +1,26 @@
+{
+  "id": "dev-ft-06-py-markdown-table",
+  "split": "dev",
+  "category": "failing-tests",
+  "language": "python",
+  "prompt": "Fix the failing tests in `tests/test_md_table.py` by repairing `parse_markdown_table` in `src/md_table.py`: handle escaped pipes `\\|` inside cells (unescaped to `|`), strip outer pipes cleanly, pad short rows with `\"\"` to header width, and trim extra cells beyond header width.",
+  "testCommand": "python3 -B -m unittest discover -s tests -p \"test_*.py\"",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/md_table.py"
+  ],
+  "immutablePaths": [
+    "tests/test_md_table.py"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 60,
+  "preservedSnippets": [
+    {
+      "file": "src/md_table.py",
+      "label": "separator-check",
+      "snippet": "def is_separator_row(cells: list[str]) -> bool:"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

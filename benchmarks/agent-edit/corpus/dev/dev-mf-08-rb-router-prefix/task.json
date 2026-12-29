@@ -1,0 +1,28 @@
+{
+  "id": "dev-mf-08-rb-router-prefix",
+  "split": "dev",
+  "category": "multi-file-refactor",
+  "language": "ruby",
+  "prompt": "Add mounted prefix support and ordered middleware wrapping across `lib/route.rb`, `lib/router.rb`, and `lib/app.rb` so `Router.new(prefix: '/api')` normalizes joined paths cleanly (no double slashes), `App#use(middleware)` wraps matched requests in registration order, and unmatched paths return `{ status: 404, body: 'not found' }`.",
+  "testCommand": "ruby --disable-gems test/test_app.rb",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "lib/route.rb",
+    "lib/router.rb",
+    "lib/app.rb"
+  ],
+  "immutablePaths": [
+    "test/test_app.rb"
+  ],
+  "maxFilesTouched": 3,
+  "maxDiffLines": 80,
+  "preservedSnippets": [
+    {
+      "file": "lib/route.rb",
+      "label": "route-struct",
+      "snippet": "Route = Struct.new(:method, :path, :handler, keyword_init: true)"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

@@ -1,0 +1,26 @@
+{
+  "id": "dev-ft-08-rb-semver-sort",
+  "split": "dev",
+  "category": "failing-tests",
+  "language": "ruby",
+  "prompt": "Fix the failing tests in `test/test_semver.rb` by repairing `Semver.compare` in `lib/semver.rb` so prerelease versions sort strictly below normal releases, numeric prerelease identifiers compare numerically (`alpha.2 < alpha.10`) and sort below alphanumeric identifiers, and shorter prerelease lists sort before longer ones when prefixes match.",
+  "testCommand": "ruby --disable-gems test/test_semver.rb",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "lib/semver.rb"
+  ],
+  "immutablePaths": [
+    "test/test_semver.rb"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 60,
+  "preservedSnippets": [
+    {
+      "file": "lib/semver.rb",
+      "label": "sort-method",
+      "snippet": "def self.sort(versions)\n    versions.sort { |a, b| compare(a, b) }\n  end"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

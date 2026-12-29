@@ -1,0 +1,26 @@
+{
+  "id": "holdout-ft-02-py-jwt-claims",
+  "split": "holdout",
+  "category": "failing-tests",
+  "language": "python",
+  "prompt": "Fix the failing tests in `tests/test_claims.py` by repairing `validate_claims` in `src/claims.py`: apply `leeway_sec` tolerance to both `exp` (`now > exp + leeway` fails) and `nbf` (`now + leeway < nbf` fails), and validate `aud` whether the claim is a single string or a list of strings.",
+  "testCommand": "python3 -B -m unittest discover -s tests -p \"test_*.py\"",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/claims.py"
+  ],
+  "immutablePaths": [
+    "tests/test_claims.py"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 55,
+  "preservedSnippets": [
+    {
+      "file": "src/claims.py",
+      "label": "claim-error-class",
+      "snippet": "class ClaimValidationError(ValueError):\n    pass"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

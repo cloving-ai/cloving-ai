@@ -1,0 +1,26 @@
+{
+  "id": "dev-ft-05-py-duration-parse",
+  "split": "dev",
+  "category": "failing-tests",
+  "language": "python",
+  "prompt": "Fix the failing tests in `tests/test_duration.py` by repairing `parse_duration_seconds` in `src/duration.py`: support compound durations with optional spaces (`1h30m`, `2d 4h 5.5s`), milliseconds (`ms`), and reject empty, negative, duplicate-invalid, or malformed strings with `ValueError`.",
+  "testCommand": "python3 -B -m unittest discover -s tests -p \"test_*.py\"",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/duration.py"
+  ],
+  "immutablePaths": [
+    "tests/test_duration.py"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 55,
+  "preservedSnippets": [
+    {
+      "file": "src/duration.py",
+      "label": "unit-multipliers",
+      "snippet": "UNIT_SECONDS = {\n    \"ms\": 0.001,\n    \"s\": 1.0,\n    \"m\": 60.0,\n    \"h\": 3600.0,\n    \"d\": 86400.0,\n}"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

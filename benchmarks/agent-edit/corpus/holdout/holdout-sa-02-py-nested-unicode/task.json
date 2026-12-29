@@ -1,0 +1,31 @@
+{
+  "id": "holdout-sa-02-py-nested-unicode",
+  "split": "holdout",
+  "category": "stale-ambiguous",
+  "language": "python",
+  "prompt": "In `src/sanitize.py`, both `sanitize_title` and `sanitize_body` contain identical nested `def clean(text: str) -> str:` helpers and preserve Unicode strings (`“smart”`, `naïve`, `東京`). Update ONLY `sanitize_title`'s inner `clean` to remove ASCII control characters (`ord(ch) < 32`) and collapse any whitespace run into a single space before stripping, while leaving `sanitize_body`'s inner `clean` (which preserves newlines) untouched.",
+  "testCommand": "python3 -B -m unittest discover -s tests -p \"test_*.py\"",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/sanitize.py"
+  ],
+  "immutablePaths": [
+    "tests/test_sanitize.py"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 30,
+  "preservedSnippets": [
+    {
+      "file": "src/sanitize.py",
+      "label": "unicode-note-preserved",
+      "snippet": "# Unicode examples preserved: “smart”, naïve, 東京"
+    },
+    {
+      "file": "src/sanitize.py",
+      "label": "sanitize-body-intact",
+      "snippet": "def sanitize_body(raw: str) -> str:\n    def clean(text: str) -> str:\n        return text.strip()\n\n    return clean(raw)"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

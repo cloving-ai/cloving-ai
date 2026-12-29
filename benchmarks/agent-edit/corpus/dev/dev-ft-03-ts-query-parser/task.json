@@ -1,0 +1,26 @@
+{
+  "id": "dev-ft-03-ts-query-parser",
+  "split": "dev",
+  "category": "failing-tests",
+  "language": "typescript",
+  "prompt": "Fix the failing tests in `test/query.test.ts` by fixing `parseQuery` in `src/query.ts`: strip optional leading `?`, decode `+` as space before percent-decoding, handle keys without `=` as `\"\"`, skip empty segments, and collect repeated keys into a string array (single occurrence stays a string).",
+  "testCommand": "node --test test/query.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/query.ts"
+  ],
+  "immutablePaths": [
+    "test/query.test.ts"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 55,
+  "preservedSnippets": [
+    {
+      "file": "src/query.ts",
+      "label": "query-type",
+      "snippet": "export type QueryValue = string | string[];"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

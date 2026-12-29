@@ -1,0 +1,28 @@
+{
+  "id": "dev-mf-05-py-ledger-rename",
+  "split": "dev",
+  "category": "multi-file-refactor",
+  "language": "python",
+  "prompt": "Refactor the ledger package across `ledger/models.py`, `ledger/posting.py`, and `ledger/report.py`: rename `BookEntry` to `LedgerEntry` and its `net_amount` property to `signed_amount`, updating all imports and call sites. Do not touch `tests/test_ledger.py`.",
+  "testCommand": "python3 -B -m unittest discover -s tests -p \"test_*.py\"",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "ledger/models.py",
+    "ledger/posting.py",
+    "ledger/report.py"
+  ],
+  "immutablePaths": [
+    "tests/test_ledger.py"
+  ],
+  "maxFilesTouched": 3,
+  "maxDiffLines": 70,
+  "preservedSnippets": [
+    {
+      "file": "ledger/models.py",
+      "label": "credit-debit-check",
+      "snippet": "if self.direction not in (\"debit\", \"credit\"):"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

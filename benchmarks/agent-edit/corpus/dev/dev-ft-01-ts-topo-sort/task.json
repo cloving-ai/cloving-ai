@@ -1,0 +1,26 @@
+{
+  "id": "dev-ft-01-ts-topo-sort",
+  "split": "dev",
+  "category": "failing-tests",
+  "language": "typescript",
+  "prompt": "Fix the failing tests in `test/topo.test.ts` by repairing `topoSort` in `src/topo.ts`: detect cycles (throw `Error('Cycle detected')`), break ties lexicographically among all currently available zero-in-degree nodes, and include isolated nodes that have no edges. Do not modify tests.",
+  "testCommand": "node --test test/topo.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/topo.ts"
+  ],
+  "immutablePaths": [
+    "test/topo.test.ts"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 65,
+  "preservedSnippets": [
+    {
+      "file": "src/topo.ts",
+      "label": "edge-type",
+      "snippet": "export type DirectedEdge = readonly [from: string, to: string];"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

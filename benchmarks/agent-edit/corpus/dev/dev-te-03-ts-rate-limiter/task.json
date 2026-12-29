@@ -1,0 +1,26 @@
+{
+  "id": "dev-te-03-ts-rate-limiter",
+  "split": "dev",
+  "category": "targeted-edit",
+  "language": "typescript",
+  "prompt": "Fix `TokenBucket.refill` and `consume` in `src/limiter.ts`: refill tokens proportionally to elapsed seconds (`(nowMs - lastRefillMs) / 1000 * refillPerSecond`), clamp tokens to `capacity`, ignore backwards clock jumps (`nowMs < lastRefillMs`) without losing tokens or moving `lastRefillMs` backwards, and reject non-positive `cost`.",
+  "testCommand": "node --test test/limiter.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/limiter.ts"
+  ],
+  "immutablePaths": [
+    "test/limiter.test.ts"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 55,
+  "preservedSnippets": [
+    {
+      "file": "src/limiter.ts",
+      "label": "constructor-validation",
+      "snippet": "if (capacity <= 0 || refillPerSecond <= 0) {\n      throw new RangeError(\"capacity and refillPerSecond must be positive\");\n    }"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

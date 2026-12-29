@@ -1,0 +1,26 @@
+{
+  "id": "dev-ft-02-ts-deep-merge",
+  "split": "dev",
+  "category": "failing-tests",
+  "language": "typescript",
+  "prompt": "Fix the failing tests in `test/merge.test.ts` by updating `deepMerge` in `src/merge.ts`: avoid mutating input objects/arrays, replace arrays with a shallow copy rather than merging them as objects, and ignore unsafe prototype keys (`__proto__`, `constructor`, `prototype`).",
+  "testCommand": "node --test test/merge.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/merge.ts"
+  ],
+  "immutablePaths": [
+    "test/merge.test.ts"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 60,
+  "preservedSnippets": [
+    {
+      "file": "src/merge.ts",
+      "label": "is-plain-object",
+      "snippet": "function isPlainObject(value: unknown): value is Record<string, unknown> {"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

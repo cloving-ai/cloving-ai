@@ -1,0 +1,28 @@
+{
+  "id": "holdout-mf-01-ts-task-priority",
+  "split": "holdout",
+  "category": "multi-file-refactor",
+  "language": "typescript",
+  "prompt": "Thread numeric `priority: number` (higher runs first) and `createdAt: number` (earlier breaks ties) across `src/task.ts`, `src/queue.ts`, and `src/scheduler.ts` so `Scheduler.drainIds()` returns tasks in deterministic priority-then-FIFO order.",
+  "testCommand": "node --test test/scheduler.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/task.ts",
+    "src/queue.ts",
+    "src/scheduler.ts"
+  ],
+  "immutablePaths": [
+    "test/scheduler.test.ts"
+  ],
+  "maxFilesTouched": 3,
+  "maxDiffLines": 75,
+  "preservedSnippets": [
+    {
+      "file": "src/task.ts",
+      "label": "default-priority-const",
+      "snippet": "export const DEFAULT_PRIORITY = 0;"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

@@ -1,0 +1,26 @@
+{
+  "id": "dev-ft-04-ts-glob-matcher",
+  "split": "dev",
+  "category": "failing-tests",
+  "language": "typescript",
+  "prompt": "Fix the failing tests in `test/glob.test.ts` by fixing `globToRegExp` in `src/glob.ts`: properly escape regex metacharacters (including `.`, `+`, `(`, `)`), make `*` match within a single path segment (`[^/]*`), `?` match one non-slash char, and `**/` match zero or more directory segments while trailing `**` matches everything.",
+  "testCommand": "node --test test/glob.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/glob.ts"
+  ],
+  "immutablePaths": [
+    "test/glob.test.ts"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 60,
+  "preservedSnippets": [
+    {
+      "file": "src/glob.ts",
+      "label": "matchGlob-wrapper",
+      "snippet": "export function matchGlob(pattern: string, path: string): boolean {\n  return globToRegExp(pattern).test(path);\n}"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

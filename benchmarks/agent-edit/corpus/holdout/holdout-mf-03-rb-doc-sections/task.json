@@ -1,0 +1,28 @@
+{
+  "id": "holdout-mf-03-rb-doc-sections",
+  "split": "holdout",
+  "category": "multi-file-refactor",
+  "language": "ruby",
+  "prompt": "Add deterministic heading `slug` generation (with `-2`, `-3` deduplication on duplicate headings) and a Markdown table-of-contents builder across `lib/heading.rb`, `lib/document.rb`, and `lib/renderer.rb`.",
+  "testCommand": "ruby --disable-gems test/test_doc.rb",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "lib/heading.rb",
+    "lib/document.rb",
+    "lib/renderer.rb"
+  ],
+  "immutablePaths": [
+    "test/test_doc.rb"
+  ],
+  "maxFilesTouched": 3,
+  "maxDiffLines": 80,
+  "preservedSnippets": [
+    {
+      "file": "lib/heading.rb",
+      "label": "heading-attr",
+      "snippet": "attr_reader :level, :title"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

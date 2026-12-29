@@ -1,0 +1,26 @@
+{
+  "id": "holdout-te-02-py-interval-merge",
+  "split": "holdout",
+  "category": "targeted-edit",
+  "language": "python",
+  "prompt": "Update `merge_intervals(intervals, merge_adjacent=False)` in `src/intervals.py` to sort closed integer intervals `(start, end)`, merge overlapping ones, and only merge touching/adjacent intervals (`next_start == cur_end + 1`) when `merge_adjacent=True`. Reject invalid intervals (`start > end`) with `ValueError`.",
+  "testCommand": "python3 -B -m unittest discover -s tests -p \"test_*.py\"",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/intervals.py"
+  ],
+  "immutablePaths": [
+    "tests/test_intervals.py"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 55,
+  "preservedSnippets": [
+    {
+      "file": "src/intervals.py",
+      "label": "total-span-helper",
+      "snippet": "def total_span(intervals: list[tuple[int, int]]) -> int:"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

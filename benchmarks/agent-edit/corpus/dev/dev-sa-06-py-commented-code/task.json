@@ -1,0 +1,31 @@
+{
+  "id": "dev-sa-06-py-commented-code",
+  "split": "dev",
+  "category": "stale-ambiguous",
+  "language": "python",
+  "prompt": "In `src/scorer.py`, there is a docstring example, a commented-out legacy snippet, `legacy_score`, and `active_score` — all containing `score = base * weight`. Update ONLY `active_score(base, weight, bonus=0.0)` to add `bonus` and clamp the result to `[0.0, 100.0]`. Leave `legacy_score`, the docstring, and the commented-out reference block completely untouched.",
+  "testCommand": "python3 -B -m unittest discover -s tests -p \"test_*.py\"",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/scorer.py"
+  ],
+  "immutablePaths": [
+    "tests/test_scorer.py"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 25,
+  "preservedSnippets": [
+    {
+      "file": "src/scorer.py",
+      "label": "commented-legacy-block",
+      "snippet": "# Old formula kept for audit comparison:\n# score = base * weight\n# return score"
+    },
+    {
+      "file": "src/scorer.py",
+      "label": "legacy-score-fn",
+      "snippet": "def legacy_score(base: float, weight: float) -> float:\n    score = base * weight\n    return score"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

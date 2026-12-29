@@ -1,0 +1,28 @@
+{
+  "id": "dev-mf-02-ts-event-envelope",
+  "split": "dev",
+  "category": "multi-file-refactor",
+  "language": "typescript",
+  "prompt": "Thread a required `correlationId: string` through `createEnvelope` in `src/envelope.ts`, `Dispatcher.publish` in `src/dispatcher.ts`, and `AuditLog.record` / `formatAuditEntry` in `src/audit.ts` so every dispatched event carries its `correlationId` into audit logs. Reject empty `correlationId` in `createEnvelope`.",
+  "testCommand": "node --test test/events.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/envelope.ts",
+    "src/dispatcher.ts",
+    "src/audit.ts"
+  ],
+  "immutablePaths": [
+    "test/events.test.ts"
+  ],
+  "maxFilesTouched": 3,
+  "maxDiffLines": 75,
+  "preservedSnippets": [
+    {
+      "file": "src/envelope.ts",
+      "label": "version-const",
+      "snippet": "export const ENVELOPE_VERSION = 1;"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}

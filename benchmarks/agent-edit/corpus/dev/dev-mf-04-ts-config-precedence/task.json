@@ -1,0 +1,28 @@
+{
+  "id": "dev-mf-04-ts-config-precedence",
+  "split": "dev",
+  "category": "multi-file-refactor",
+  "language": "typescript",
+  "prompt": "Add an `envOverrides` layer with precedence `env > project > defaults` across `src/defaults.ts`, `src/loader.ts`, and `src/resolver.ts`. Ignore `undefined` values in overrides, parse `APP_TIMEOUT_MS` and `APP_LOG_LEVEL` in `loadEnvOverrides`, and resolve the merged config in `resolveConfig`.",
+  "testCommand": "node --test test/config.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/defaults.ts",
+    "src/loader.ts",
+    "src/resolver.ts"
+  ],
+  "immutablePaths": [
+    "test/config.test.ts"
+  ],
+  "maxFilesTouched": 3,
+  "maxDiffLines": 80,
+  "preservedSnippets": [
+    {
+      "file": "src/defaults.ts",
+      "label": "default-timeout",
+      "snippet": "timeoutMs: 5000,"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": []
+}
