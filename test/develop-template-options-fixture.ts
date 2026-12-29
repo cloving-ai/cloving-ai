@@ -124,9 +124,9 @@ function verificationFiles(files: Record<string, string>): void {
   });
   edit(files, {
     file: "develop/round.ts",
-    from: "  const { round, pull } = request;",
-    to: `  const { round, pull } = request;
-  const verification = await verifyRedGreen({ cycleId: pull.target, head: pull.commit, round });
+    from: "  const { pull } = request;",
+    to: `  const { pull } = request;
+  const verification = await verifyRedGreen({ cycleId: pull.target, head: pull.commit, round: request.round });
   if (verification !== null && "kind" in verification) return verification;
   if (verification !== null)
     return { merged: false, reason: verification.reason, output: verification.output };`,

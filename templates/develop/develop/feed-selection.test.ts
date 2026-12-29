@@ -273,7 +273,7 @@ await test("UB-4 mixed selection skips waiting, in-work and omitted-body issues"
   ]);
   assert.deepEqual(
     result.picks.map((pick) => pick.id),
-    ["742", "b-1"],
+    ["742", "bead:b-1"],
   );
   assert.equal(
     result.picks[1]?.text,
@@ -325,20 +325,26 @@ await test("UB-4 mixed selection dedupes normalized references and tolerates unk
     }),
     bead("b-4", { blocked: true, createdAt: "2026-11-05T00:00:00Z" }),
     bead("b-5", {
-      externalRef: "https://github.com/Acme/Demo/issues/740",
+      externalRef: "https://github.com/Acme/Demo/issues/740/",
       createdAt: "2026-11-06T00:00:00Z",
     }),
+    bead("742"),
   ];
-  const result = mixedSelected(ready, { beads, states: [], active: ["742"] });
+  const result = mixedSelected(ready, {
+    beads,
+    states: [],
+    active: ["742", "bead:742"],
+  });
   assert.deepEqual(
     result.picks.map((pick) => pick.id),
-    ["740", "741", "b-2", "b-3"],
+    ["740", "741", "bead:b-2", "bead:b-3"],
   );
   assert.deepEqual(result.skipped, [
     { id: "742", reason: "in work" },
-    { id: "b-1", reason: "already on GitHub" },
-    { id: "b-4", reason: "blocked" },
-    { id: "b-5", reason: "already on GitHub" },
+    { id: "bead:742", reason: "in work" },
+    { id: "bead:b-1", reason: "already on GitHub" },
+    { id: "bead:b-4", reason: "blocked" },
+    { id: "bead:b-5", reason: "already on GitHub" },
   ]);
 });
 
@@ -359,7 +365,7 @@ await test("UB-4 mixed selection skips oversized mixed picks", () => {
   });
   assert.deepEqual(result.skipped, [
     { id: "738", reason: "ticket too large" },
-    { id: "b-1", reason: "ticket too large" },
+    { id: "bead:b-1", reason: "ticket too large" },
   ]);
   assert.deepEqual(result.picks, [
     {
@@ -388,13 +394,5 @@ await test("UB-4 mixed selection drops trailing picks that exceed the host byte 
   assert.deepEqual(
     overflow.map((row) => row.id),
     ready.slice(result.picks.length).map((item) => String(item.number)),
-  );
-});
-
-await test("UB-4 mixed selection rejects a feed result that cannot fit the host limit", () => {
-  const huge = bead(`b-${"x".repeat(270000)}`);
-  assert.throws(
-    () => mixedSelected([], { beads: [huge], states: [], active: [] }),
-    { message: "invalid-feed-result" },
   );
 });

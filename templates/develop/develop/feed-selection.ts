@@ -43,7 +43,7 @@ export interface BlockerState {
 }
 
 function singleLine(text: string): string {
-  return text.replace(/[\r\n]+/g, " ");
+  return text.replace(/[\r\n\u2028\u2029]+/g, " ");
 }
 
 function markerSafe(text: string): string {
@@ -166,11 +166,19 @@ type MixedCandidate =
 function issueKeyOf(issue: ReadyIssue): string | null {
   try {
     const parts = new URL(issue.url).pathname.split("/").filter(Boolean);
-    if (parts.length < 4 || parts[2] !== "issues") return null;
+    if (parts.length !== 4 || parts[2] !== "issues") return null;
     return `${(parts[0] ?? "").toLowerCase()}/${(parts[1] ?? "").toLowerCase()}#${String(issue.number)}`;
   } catch {
     return null;
   }
+}
+
+function githubIssueUrlKey(url: URL): string | null {
+  const parts = url.pathname.split("/").filter(Boolean);
+  if (parts.length !== 4 || parts[2] !== "issues") return null;
+  const number = parts[3] ?? "";
+  if (!/^[1-9]\d*$/.test(number)) return null;
+  return `${parts[0] ?? ""}/${parts[1] ?? ""}#${number}`;
 }
 
 function externalKeyOf(reference: string | null): string | null {
@@ -178,12 +186,13 @@ function externalKeyOf(reference: string | null): string | null {
   const normalized = reference.toLowerCase();
   const shorthand = /^([\w.-]+\/[\w.-]+)#([1-9]\d*)$/.exec(normalized);
   if (shorthand !== null) return `${shorthand[1] ?? ""}#${shorthand[2] ?? ""}`;
-  const url =
-    /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/([1-9]\d*)$/.exec(
-      normalized,
-    );
-  if (url !== null) return `${url[1] ?? ""}#${url[2] ?? ""}`;
-  return null;
+  try {
+    const url = new URL(normalized);
+    if (url.protocol !== "https:" || url.hostname !== "github.com") return null;
+    return githubIssueUrlKey(url);
+  } catch {
+    return null;
+  }
 }
 
 function mixedCandidates(
@@ -205,10 +214,22 @@ function mixedCandidates(
   });
 }
 
+function beadPickId(id: string): string {
+  const prefixed = `bead:${id}`;
+  if (prefixed.length <= 64) return prefixed;
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < id.length; index += 1) {
+    hash ^= id.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  const digest = (hash >>> 0).toString(36).padStart(7, "0");
+  return `bead:${id.slice(0, 51)}:${digest}`;
+}
+
 function mixedId(candidate: MixedCandidate): string {
   return candidate.kind === "issue"
     ? String(candidate.issue.number)
-    : candidate.bead.id;
+    : beadPickId(candidate.bead.id);
 }
 
 function mixedIssueReason(
@@ -239,11 +260,15 @@ function mixedIssueReason(
 
 function mixedBeadReason(
   bead: ReadyBead,
-  issueKeys: ReadonlySet<string>,
+  context: {
+    readonly issueKeys: ReadonlySet<string>;
+    readonly active: readonly string[];
+  },
 ): string | null {
   if (bead.blocked) return "blocked";
+  if (context.active.includes(beadPickId(bead.id))) return "in work";
   const key = externalKeyOf(bead.externalRef);
-  if (key !== null && issueKeys.has(key)) return "already on GitHub";
+  if (key !== null && context.issueKeys.has(key)) return "already on GitHub";
   return null;
 }
 
@@ -267,7 +292,7 @@ function addMixedIssue(selection: Selection, issue: ReadyIssue): void {
 
 function addMixedBead(selection: Selection, bead: ReadyBead): void {
   addMixedPick(selection, {
-    id: bead.id,
+    id: beadPickId(bead.id),
     text: `# ${singleLine(bead.title)}\n\nUseBeads bead: ${bead.tracker}/${bead.id}\n\n${markerSafe(bead.description)}`,
   });
 }
@@ -296,7 +321,7 @@ export function mixedSelected(
     const reason =
       candidate.kind === "issue"
         ? mixedIssueReason(candidate.issue, { known, active })
-        : mixedBeadReason(candidate.bead, issueKeys);
+        : mixedBeadReason(candidate.bead, { issueKeys, active });
     if (reason !== null) {
       skip(result, { id, reason });
       continue;

@@ -68,7 +68,7 @@
           "id": "red-green",
           "label": "Red and green test check",
           "summary": "Verify an assertion failure on the base and passing tests on the pull request head before review.",
-          "change": "In develop/round.ts import verifyRedGreen from develop/red-green.ts. In deliverPull, before acceptWork, call verifyRedGreen({ cycleId: pull.target, head: pull.commit, round }). Return a blocked outcome immediately; for non-null feedback return { merged: false, reason: verification.reason, output: verification.output }, so that developRound passes it to recover for the next fix turn. In develop.declaration.json add the command capability to workflow.capabilities and \"commands\": [\"red-green\"] to workflow, and command: [\"run:red-green\"] to methods. Add 6 to workflow.effectLimit. Configure the operator red-green command and checks.redGreen.",
+          "change": "In develop/round.ts import verifyRedGreen from develop/red-green.ts. In acceptPull, after const { pull } = request; and before acceptWork, call verifyRedGreen({ cycleId: pull.target, head: pull.commit, round: request.round }). Return a blocked outcome immediately; for non-null feedback return { merged: false, reason: verification.reason, output: verification.output }, so that developRound passes it to recover for the next fix turn. In develop.declaration.json add the command capability to workflow.capabilities and \"commands\": [\"red-green\"] to workflow, and command: [\"run:red-green\"] to methods. Add 6 to workflow.effectLimit. Configure the operator red-green command and checks.redGreen.",
           "requires": {
             "merge": ["green", "person"]
           },
@@ -110,7 +110,7 @@
           "id": "panel",
           "label": "A panel of review turns",
           "summary": "Run two or three review turns with the profiles review-claude, review-codex and review-gemini, each with its own harness. A synthesizer turn with the profile review-synthesis combines their reports, drops the findings that the current change already fixes, and gives the verdict. A change verdict starts a fix round with the synthesized findings.",
-          "change": "In develop/round.ts replace the acceptWork import with import { reviewPanel } from \"./panel.ts\". Pass state and report from developRound to deliverPull, and add state: DevelopState and report: DevelopReport to its request; import the type DevelopReport from develop/report.ts. In deliverPull replace the acceptWork call with reviewPanel({ state: request.state, report: request.report, pull: pull, reviewers: [\"review-claude\", \"review-codex\", \"review-gemini\"] }) and return a blocked outcome at once: if (\"kind\" in review) return review. For two reviewers remove one name from reviewers. Remove github wait-review from the declaration, add claude run-turn:review-claude, run-turn:review-codex, run-turn:review-gemini and run-turn:review-synthesis, and set workflow.effectLimit to 99. Configure the four profiles.",
+          "change": "In develop/round.ts replace the acceptWork import with import { reviewPanel } from \"./panel.ts\". Pass state and report from developRound to deliverPull, and add state: DevelopState and report: DevelopReport to the requests of deliverPull and acceptPull; import the type DevelopReport from develop/report.ts. In acceptPull replace the acceptWork call with reviewPanel({ state: request.state, report: request.report, pull: pull, reviewers: [\"review-claude\", \"review-codex\", \"review-gemini\"] }) and return a blocked outcome at once: if (\"kind\" in review) return review. For two reviewers remove one name from reviewers. Remove github wait-review from the declaration, add claude run-turn:review-claude, run-turn:review-codex, run-turn:review-gemini and run-turn:review-synthesis, and set workflow.effectLimit to 99. Configure the four profiles.",
           "requires": {
             "verify": ["none"],
             "merge": ["green", "person"]
@@ -127,7 +127,7 @@
           "id": "green",
           "label": "Cloving after the checks",
           "summary": "Open or update a pull request and merge after acceptance, the beforeMerge check and CI. Pass result.output into a fix turn on failure.",
-          "change": "Call mergeWhenGreen({ pull, check: \"beforeMerge\" }) after acceptance. Use the pull returned by opening the pull request. Give the result.output to the next fix turn.",
+          "change": "In develop/round.ts, mergeOnce calls mergeWhenGreen({ pull, check: \"beforeMerge\" }) after acceptance and passes round (request.round, default 1) plus retry when request.retry is set. Use the pull returned by opening the pull request. Give the result.output to the next fix turn.",
           "requires": {},
           "needs": ["gh-login", "github-origin", "check-command"]
         },
@@ -135,7 +135,7 @@
           "id": "person",
           "label": "A person approves Cloving's merge",
           "summary": "Open or update a pull request, wait for merge approval, then run the beforeMerge check and CI before merging.",
-          "change": "In develop/round.ts replace the mergeWhenGreen import and call with mergeByPerson({ pull, check: \"beforeMerge\", round }). Use the pull returned by openPull. repair passes the result.output unchanged to the next fix turn.",
+          "change": "In develop/round.ts replace the mergeWhenGreen import with mergeByPerson, and replace both mergeWhenGreen calls in mergeOnce with mergeByPerson({ pull, check: \"beforeMerge\", round }). Use the pull returned by openPull. repair passes the result.output unchanged to the next fix turn.",
           "requires": {},
           "needs": ["gh-login", "github-origin", "check-command"]
         },
@@ -247,7 +247,7 @@
           "id": "record",
           "label": "Record a demo before the merge",
           "summary": "After the review accepts the work and before the merge, a turn in the work tree of the run reads the demo tool in demo.tool and records a video of at most 60 seconds into $CLOVING_ATTACHMENTS_DIRECTORY/demo.mp4. A change with no visible surface gets a terminal scene that runs its new tests or commands. The turn changes no tracked file, publishes nothing, and ends with Demo status: recorded or Demo status: failed. attach-asset then puts the video in the pull request description with a line that names the commit. A failed turn gets one more turn with the failure text, and a failed upload gets one more upload. Two failures end the run blocked with demo-failed, and no merge starts.",
-          "change": "In develop/round.ts import recordDemo from develop/demo.ts, and import the type DevelopTask from develop/report.ts. In developRound call deliverPull({ input, round, pull }), and add input: DevelopTask to its request. In deliverPull, after the check of review.accepted and before the merge, add const demo = await recordDemo({ input: request.input, round: round, pull: pull }); if (demo !== null) return demo;. In develop.declaration.json add attach-asset to methods.github and set workflow.effectLimit to 99. Set the private setting demo.tool to the absolute path of the instruction file or folder of the demo tool.",
+          "change": "In develop/round.ts import recordDemo from develop/demo.ts, and import the type DevelopTask from develop/report.ts. In developRound call deliverPull({ input, round, pull }), and add input: DevelopTask to its request. In deliverPull, after acceptPull returns merged: true and before the merge, add const demo = await recordDemo({ input: request.input, round: round, pull: pull }); if (demo !== null) return demo;. In develop.declaration.json add attach-asset to methods.github and set workflow.effectLimit to 99. Set the private setting demo.tool to the absolute path of the instruction file or folder of the demo tool.",
           "requires": {
             "verify": ["none"],
             "accept": ["greptile", "person", "turn"],

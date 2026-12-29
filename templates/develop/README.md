@@ -81,8 +81,8 @@ export async function developFeed() {
 }
 ```
 
-In `develop.declaration.json`, set `workflow.effectLimit` to 100 for the
-default options or 106 with `red-green` (the wrapper adds 19 to the base counts
+In `develop.declaration.json`, set `workflow.effectLimit` to 118 for the
+default options or 124 with `red-green` (the wrapper adds 37 to the base counts
 of 81 and 87). The wrapper does not carry the `panel`, `record`, or person
 partial-choice option edits to the round flow; keep those options unselected or
 adapt the wrapper calls in `develop/usebeads.ts`. Raise
@@ -102,12 +102,14 @@ beads with the GitHub `cloving: ready` picks, keeps the shared limits of 20
 picks and 50 skips, and skips a bead whose `external_ref` names a ready issue of
 this repository. Each bead pick carries the `UseBeads bead: <tracker>/<id>`
 line. `developWithBeads` claims the bead before the work starts, renews its lease
-before opening the pull request and before merging, and comments the pull
-request URL. After a merge it closes the bead with the URL as the reason. An
-unmerged close comments the URL and sets the bead to `blocked`, and partial
-work comments and releases the bead to ready. A lost claim ends the run with
-`bead-claim-lost`; a lost lease ends it with `bead-lease-lost` before the next
-write.
+before opening the pull request and again after review, immediately before
+merging and before each merge retry, and comments the pull request URL. After a
+merge it closes the bead with the URL as
+the reason. An unmerged close comments the URL and sets the bead to `blocked`,
+and partial work comments and releases the bead to ready. A generic blocked stop
+comments `Development blocked: <reason>` and sets the bead to `blocked`. A lost
+claim ends the run with `bead-claim-lost`; a lost lease ends it with
+`bead-lease-lost` before the next write.
 
 `develop/next-ticket.mts` and `develop/ready-tickets.mts` stay for one release.
 The feed replaces these scripts. Both scripts still use `develop/ticket-queue.mts`
@@ -182,13 +184,14 @@ process.
 The `verify` point defaults to `none`, preserving the current round and
 declaration. Select `red-green` with either `green` or `person` at `merge`.
 Import `verifyRedGreen` from `develop/red-green.ts` in `develop/round.ts`.
-At the start of `deliverPull`, before the call of `acceptWork`, add:
+At the start of `acceptPull`, after `const { pull } = request;` and before the
+call of `acceptWork`, add:
 
 ```typescript
 const verification = await verifyRedGreen({
   cycleId: pull.target,
   head: pull.commit,
-  round,
+  round: request.round,
 });
 if (verification !== null && "kind" in verification) return verification;
 if (verification !== null)
@@ -283,8 +286,8 @@ To select the panel, edit `develop/round.ts`. Import `reviewPanel` from
 `develop/panel.ts` in place of `acceptWork`, and import the type
 `DevelopReport` from `develop/report.ts`. In `developRound`, call
 `deliverPull({ round, pull, state, report })`, and add `state: DevelopState`
-and `report: DevelopReport` to the request of `deliverPull`. In
-`deliverPull`, replace the call of `acceptWork` with:
+and `report: DevelopReport` to the requests of `deliverPull` and `acceptPull`.
+In `acceptPull`, replace the call of `acceptWork` with:
 
 ```typescript
 const review = await reviewPanel({
@@ -427,8 +430,8 @@ To select the demo, edit `develop/round.ts`:
   `DevelopTask` from `develop/report.ts`.
 - In `developRound`, call `deliverPull({ input, round, pull })`. Add
   `input: DevelopTask` to the request of `deliverPull`.
-- In `deliverPull`, after the check of `review.accepted` and before the merge,
-  add the lines below.
+- In `deliverPull`, after `acceptPull` returns `merged: true` and before the
+  merge, add the lines below.
 
 ```typescript
 const demo = await recordDemo({

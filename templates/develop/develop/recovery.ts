@@ -72,7 +72,7 @@ export function stuck(state: {
   };
 }
 
-function shortError(error: unknown): string | null {
+export function shortError(error: unknown): string | null {
   if (
     recovery === "stop" ||
     !(error instanceof Error) ||

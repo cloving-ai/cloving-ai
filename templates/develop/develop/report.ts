@@ -24,7 +24,7 @@ export interface DevelopInput {
 export function ticketInput(input: DevelopInput): DevelopTask {
   if (!("ticket" in input.input)) throw new Error("ticket-input-required");
   const bead = ticketBead(input.input.ticket.text);
-  const issue = ticketIssue(input.input.ticket.text, bead);
+  const issue = ticketIssue(input.input.ticket.text);
   if (bead === null)
     return {
       cycleId: input.cycleId,
@@ -69,18 +69,32 @@ export interface DevelopTask {
   readonly lessons?: DevelopLessons;
 }
 
-function ticketIssue(ticket: string, bead: TicketBead | null) {
+function ticketIssue(ticket: string) {
+  const markers = ticket
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("GitHub issue:"));
+  if (markers.length !== 1) return null;
   const match =
-    bead === null
-      ? /^GitHub issue: ([\w.-]+)\/([\w.-]+)#(\d+)/m.exec(ticket)
-      : /^(?:[^\r\n]+\r?\n(?:\r?\n)?)?GitHub issue: ([\w.-]+)\/([\w.-]+)#(\d+)/.exec(
-          ticket,
-        );
+    /^GitHub issue: ([a-zA-Z0-9][a-zA-Z0-9-]*)\/([a-zA-Z0-9_.-]+)#([1-9][0-9]*)(?: \((?:open|closed)\))?\s*$/.exec(
+      markers[0] ?? "",
+    );
   if (match === null) return null;
+  const owner = match[1];
+  const repository = match[2];
+  const digits = match[3];
+  const number = Number(digits);
+  if (
+    owner === undefined ||
+    repository === undefined ||
+    [".", ".."].includes(repository) ||
+    !Number.isSafeInteger(number) ||
+    number <= 0
+  )
+    return null;
   return {
-    owner: match[1] ?? "",
-    repository: match[2] ?? "",
-    number: Number(match[3]),
+    owner: owner.toLowerCase(),
+    repository: repository.toLowerCase(),
+    number,
   };
 }
 
@@ -333,6 +347,10 @@ export type BeadStep = { readonly input: DevelopTask; readonly round: number };
 export type BeadPull = BeadStep & { readonly pull: PullRequest };
 export type BeadFinish = BeadPull & { readonly report: DevelopReport };
 export type BeadRenew = BeadStep & { readonly key: string };
+
+export function beforeMergeKey(retry: number): string {
+  return retry === 0 ? "before-merge" : `before-merge:retry-${String(retry)}`;
+}
 export type BeadRelease = {
   readonly bead: TicketBead;
   readonly round: number;
@@ -350,6 +368,7 @@ export interface BeadRoundsEnd {
   readonly round: number;
   readonly outcome: CycleOutcome | null;
   readonly failure: DevelopFailure | null;
+  readonly closedPull: PullRequest | null;
 }
 
 export function beadFailed(result: { readonly kind: string }): boolean {

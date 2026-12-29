@@ -47,6 +47,8 @@ export const packedTemplateSources = [
   "templates/develop/develop/scenarios.ts",
   "templates/develop/develop/ticket-queue.mts",
   "templates/develop/develop/turn.ts",
+  "templates/develop/develop/usebeads-close.ts",
+  "templates/develop/develop/usebeads-deliver.ts",
   "templates/develop/develop/usebeads-feed.ts",
   "templates/develop/develop/usebeads.ts",
 ];

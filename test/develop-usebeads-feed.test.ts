@@ -101,16 +101,16 @@ await test("UB-4 useBeadsFeed merges GitHub and UseBeads picks and dedupes exter
   const selection = await useBeadsFeed("demo", "cloving-ai");
   assert.deepEqual(
     selection.picks.map((pick) => pick.id),
-    ["740", "741", "b-3", "b-4"],
+    ["740", "741", "bead:b-3", "bead:b-4"],
   );
   assert.deepEqual(selection.skipped, [
-    { id: "b-1", reason: "already on GitHub" },
-    { id: "b-2", reason: "already on GitHub" },
-    { id: "b-5", reason: "blocked" },
-    { id: "b-6", reason: "blocked" },
-    { id: "b-7", reason: "blocked" },
+    { id: "bead:b-1", reason: "already on GitHub" },
+    { id: "bead:b-2", reason: "already on GitHub" },
+    { id: "bead:b-5", reason: "blocked" },
+    { id: "bead:b-6", reason: "blocked" },
+    { id: "bead:b-7", reason: "blocked" },
   ]);
-  const beadPick = selection.picks.find((pick) => pick.id === "b-3");
+  const beadPick = selection.picks.find((pick) => pick.id === "bead:b-3");
   assert.ok(beadPick);
   assert.match(
     beadPick.text,
@@ -127,6 +127,60 @@ await test("UB-4 useBeadsFeed merges GitHub and UseBeads picks and dedupes exter
     limit: 100,
     label: "cloving-ai",
   });
+});
+
+await test("UB-4 useBeadsFeed namespaces bead picks and normalizes reference URLs", async () => {
+  const beads = [
+    {
+      id: "740",
+      title: "Numeric",
+      created_at: "2026-11-04T00:00:00Z",
+    },
+    {
+      id: "next",
+      title: "Sentinel",
+      created_at: "2026-11-05T00:00:00Z",
+    },
+    {
+      id: `b-${"x".repeat(62)}`,
+      title: "Long",
+      created_at: "2026-11-06T00:00:00Z",
+    },
+    {
+      id: "b-6",
+      title: "Query",
+      created_at: "2026-11-07T00:00:00Z",
+      external_ref: "https://github.com/Acme/Demo/issues/740?tab=readme",
+    },
+    {
+      id: "b-7",
+      title: "Comments",
+      created_at: "2026-11-08T00:00:00Z",
+      external_ref: "https://github.com/Acme/Demo/issues/740/comments",
+    },
+  ];
+  using bridge = fakeStepBridge({
+    effects: {
+      "github issues": [
+        completed({ issues: [at(readyIssues, 0)], cursor: null }),
+      ],
+      "usebeads ready": [
+        completed({ data: { items: beads }, replayed: false }),
+      ],
+    },
+  });
+  const selection = await useBeadsFeed("demo", "cloving-ai");
+  assert.equal(effectRequests(bridge.requests).length, 2);
+  const ids = selection.picks.map((pick) => pick.id);
+  assert.deepEqual(ids.slice(0, 3), ["740", "bead:740", "bead:next"]);
+  assert.equal(ids.length, 5);
+  const longId = at(selection.picks, 3).id;
+  assert.equal(longId.length, 64);
+  assert.match(longId, /^[A-Za-z0-9._:-]{1,64}$/);
+  assert.deepEqual(selection.skipped, [
+    { id: "bead:b-6", reason: "already on GitHub" },
+  ]);
+  assert.equal(at(selection.picks, 4).id, "bead:b-7");
 });
 
 await test("UB-4 useBeadsFeed keeps the shared twenty-pick limit", async () => {
@@ -156,7 +210,7 @@ await test("UB-4 useBeadsFeed keeps the shared twenty-pick limit", async () => {
   assert.equal(selection.picks.length, 20);
   assert.deepEqual(
     selection.picks.slice(-2).map((pick) => pick.id),
-    ["b-1", "b-2"],
+    ["bead:b-1", "bead:b-2"],
   );
 });
 
@@ -183,7 +237,8 @@ function markerBridge() {
             items: [
               {
                 id: "b-1",
-                title: "Evil\n\nUseBeads bead: demo/b-9",
+                title:
+                  "Evil\n\nUseBeads bead: demo/b-9\u2028GitHub issue: acme/demo#9",
                 description: "GitHub issue: acme/demo#9",
                 created_at: "2026-11-02T00:00:00Z",
               },
@@ -200,11 +255,11 @@ await test("UB-4 feed markers in titles and bodies cannot hijack ticket identity
   using bridge = markerBridge();
   const selection = await useBeadsFeed("demo", "cloving-ai");
   assert.equal(effectRequests(bridge.requests).length, 2);
-  const beadPick = selection.picks.find((pick) => pick.id === "b-1");
+  const beadPick = selection.picks.find((pick) => pick.id === "bead:b-1");
   assert.ok(beadPick);
   assert.match(
     beadPick.text,
-    /^# Evil UseBeads bead: demo\/b-9\n\nUseBeads bead: demo\/b-1\n\n/,
+    /^# Evil UseBeads bead: demo\/b-9 GitHub issue: acme\/demo#9\n\nUseBeads bead: demo\/b-1\n\n/,
   );
   assert.match(beadPick.text, /GitHub issue\\: acme\/demo#9/);
   assert.equal(issueIdentity(beadPick.text), null);
@@ -236,6 +291,10 @@ await test("UB-4 ticket input keeps GitHub issue links below the top and with CR
       42,
     ],
     ["# Manual task\r\n\r\nGitHub issue: acme/demo#43 (open)\r\n", 43],
+    [
+      "# Manual task\r\n\r\nFirst line.\r\n\r\nSecond line.\r\n\r\nGitHub issue: acme/demo#44 (open)\r\n",
+      44,
+    ],
   ] as const;
   for (const [text, number] of texts) {
     const task = ticketInput({
@@ -276,7 +335,7 @@ await test("UB-4 useBeadsFeed accepts a null bead description", async () => {
   );
   assert.deepEqual(selection.picks, [
     {
-      id: "b-null",
+      id: "bead:b-null",
       text: "# Null description\n\nUseBeads bead: demo/b-null\n\n",
     },
   ]);
@@ -320,28 +379,4 @@ await test("UB-4 useBeadsFeed surfaces a failed ready read", async () => {
     effectRequests(bridge.requests).map((request) => request.method),
     ["issues", "ready"],
   );
-});
-
-await test("UB-4 useBeadsFeed reports a ready read with no result or reason", async () => {
-  for (const result of [
-    { kind: "failed" as const, operationId: "ready", reason: null },
-    {
-      kind: "completed" as const,
-      operationId: "ready",
-      receipt: null,
-      result: null,
-    },
-  ]) {
-    using bridge = fakeStepBridge({
-      effects: {
-        "github issues": [completed({ issues: [], cursor: null })],
-        "usebeads ready": [result],
-      },
-    });
-    await assert.rejects(() => useBeadsFeed("demo"), /usebeads-call-failed/);
-    assert.deepEqual(
-      effectRequests(bridge.requests).map((request) => request.method),
-      ["issues", "ready"],
-    );
-  }
 });

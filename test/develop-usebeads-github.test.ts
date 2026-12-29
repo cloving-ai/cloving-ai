@@ -301,6 +301,36 @@ await test("UB-4 ticket input reads CRLF bead tickets", () => {
       44,
     ],
     ["# Title\r\n\r\nUseBeads bead: demo/b-10\r\n", "b-10", null],
+    [
+      "UseBeads bead: demo/b-11\r\n\r\nDo it.\r\n\r\nGitHub issue: acme/demo#45 (open)\r\n",
+      "b-11",
+      45,
+    ],
+    [
+      "# Title\u2028GitHub issue: acme/demo#46 (open)\r\n\r\nUseBeads bead: demo/b-12\r\n",
+      "b-12",
+      null,
+    ],
+    [
+      "UseBeads bead: demo/b-13\r\nGitHub issue: acme/demo\r\nGitHub issue: acme/demo#47 (open)\r\n",
+      "b-13",
+      null,
+    ],
+    [
+      "UseBeads bead: demo/b-14\r\nGitHub issue: acme/demo#47 (open)\r\nGitHub issue: acme/demo#48 (open)\r\n",
+      "b-14",
+      null,
+    ],
+    [
+      "UseBeads bead: demo/b-15\r\nGitHub issue: acme/demo#047 (open)\r\n",
+      "b-15",
+      null,
+    ],
+    [
+      "UseBeads bead: demo/b-16\r\nGitHub issue: acme/demo#49 (open) extra\r\n",
+      "b-16",
+      null,
+    ],
   ] as const;
   for (const [text, id, issueNumber] of cases) {
     const task = ticketInput({
@@ -312,4 +342,20 @@ await test("UB-4 ticket input reads CRLF bead tickets", () => {
     assert.equal(task.bead.id, id);
     assert.equal(task.issue?.number ?? null, issueNumber);
   }
+});
+
+await test("UB-4 ticket input lowercases issue identity", () => {
+  const lower = ticketInput({
+    cycleId: "run-1",
+    repository: "main-checkout",
+    input: {
+      ticket: {
+        id: "t-4",
+        text: "UseBeads bead: demo/b-17\r\nGitHub issue: Acme/Demo#50 (closed)\r\n",
+      },
+    },
+  });
+  assert.equal(lower.issue?.owner, "acme");
+  assert.equal(lower.issue.repository, "demo");
+  assert.equal(lower.issue.number, 50);
 });

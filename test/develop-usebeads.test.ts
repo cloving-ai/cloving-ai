@@ -104,9 +104,7 @@ await test("UB-4 develops a bead: claims, renews, comments, and closes it after 
     beadCalls.every((request) => request.target === "b-1"),
     true,
   );
-  assert.deepEqual(JSON.parse(at(beadCalls, 0).payload), {
-    x_lease_seconds: 7200,
-  });
+  assert.deepEqual(JSON.parse(at(beadCalls, 0).payload), {});
   assert.match(parsedText(at(beadCalls, 2).payload), /pull\/7/);
   assert.deepEqual(JSON.parse(at(beadCalls, 4).payload), { reason: "pull/7" });
   assert.equal(
@@ -289,7 +287,10 @@ await test("UB-4 an unmerged close comments the URL and marks the bead blocked",
     calls.map((request) => request.method),
     ["close-pr", "comment", "update"],
   );
-  assert.match(parsedText(at(calls, 1).payload), /pull\/7/);
+  assert.equal(
+    parsedText(at(calls, 1).payload),
+    "Pull request closed without merge: pull/7",
+  );
   assert.deepEqual(JSON.parse(at(calls, 2).payload), {
     changes: { status: "blocked" },
   });
@@ -348,7 +349,7 @@ await test("UB-4 opt-in UseBeads wrappers pass folder admission", async () => {
         ...declaration,
         workflow: {
           ...workflow,
-          effectLimit: 100,
+          effectLimit: 118,
           capabilities: ["claude", "github", "usebeads"],
         },
         methods: {
@@ -365,7 +366,10 @@ await test("UB-4 opt-in UseBeads wrappers pass folder admission", async () => {
         },
       }),
     );
-    const loaded = await loadWorkflowFolders(folderInput(directory));
+    const loaded = await loadWorkflowFolders({
+      ...folderInput(directory),
+      limits: { effects: 118, chain: 5 },
+    });
     assert.deepEqual([loaded.refusals, loaded.candidates.length], [[], 1]);
     const candidate = loaded.candidates[0];
     assert.ok(candidate);
@@ -376,8 +380,8 @@ await test("UB-4 opt-in UseBeads wrappers pass folder admission", async () => {
     assert.deepEqual(analysis.unsupportedForms, []);
     const work = analysis.workflows?.["develop"];
     assert.ok(work);
-    assert.equal(work.knownCallCount, 100);
-    assert.equal(work.knownUnitTotal, 100);
+    assert.equal(work.knownCallCount, 118);
+    assert.equal(work.knownUnitTotal, 118);
     assert.equal(
       await readFile(join(folder, "develop.ts"), "utf8"),
       optInSource,

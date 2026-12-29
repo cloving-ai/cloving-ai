@@ -74,6 +74,8 @@ const firstRoundStops = [
       "github prepare": firstRoundBase["github prepare"],
       "claude run-turn": [interrupted, interrupted],
       "usebeads claim": [usebeadsOk()],
+      "usebeads comment": [usebeadsOk()],
+      "usebeads update": [usebeadsOk()],
     },
     expected: {
       kind: "blocked",
@@ -81,7 +83,7 @@ const firstRoundStops = [
       reason: "turn-interrupted",
       evidenceId: "implement",
     },
-    methods: ["claim"],
+    methods: ["claim", "comment", "update"],
   },
   {
     name: "renew",
@@ -105,6 +107,8 @@ const firstRoundStops = [
       "github open-pr": shortFailures(),
       "usebeads claim": [usebeadsOk()],
       "usebeads renew": [usebeadsOk()],
+      "usebeads comment": [usebeadsOk()],
+      "usebeads update": [usebeadsOk()],
     },
     expected: {
       kind: "blocked",
@@ -112,7 +116,7 @@ const firstRoundStops = [
       reason: "github-network-failed",
       evidenceId: "pull-request",
     },
-    methods: ["claim", "renew"],
+    methods: ["claim", "renew", "comment", "update"],
   },
   {
     name: "comment",
@@ -136,8 +140,15 @@ const firstRoundStops = [
       ...firstRoundBase,
       "github merge": shortFailures(),
       "usebeads claim": [usebeadsOk()],
-      "usebeads renew": [usebeadsOk(), usebeadsOk()],
-      "usebeads comment": [usebeadsOk()],
+      "usebeads renew": [
+        usebeadsOk(),
+        usebeadsOk(),
+        usebeadsOk(),
+        usebeadsOk(),
+        usebeadsOk(),
+      ],
+      "usebeads comment": [usebeadsOk(), usebeadsOk()],
+      "usebeads update": [usebeadsOk()],
     },
     expected: {
       kind: "blocked",
@@ -145,7 +156,17 @@ const firstRoundStops = [
       reason: "github-network-failed: pull/7",
       evidenceId: "merge",
     },
-    methods: ["claim", "renew", "comment", "renew"],
+    methods: [
+      "claim",
+      "renew",
+      "comment",
+      "renew",
+      "renew",
+      "renew",
+      "renew",
+      "comment",
+      "update",
+    ],
   },
 ];
 
@@ -166,7 +187,8 @@ const recoveryRoundStops = [
       ],
       "usebeads claim": [usebeadsOk()],
       "usebeads renew": [usebeadsOk(), usebeadsOk()],
-      "usebeads comment": [usebeadsOk()],
+      "usebeads comment": [usebeadsOk(), usebeadsOk()],
+      "usebeads update": [usebeadsOk()],
     },
     expected: {
       kind: "blocked",
@@ -174,7 +196,7 @@ const recoveryRoundStops = [
       reason: "turn-interrupted",
       evidenceId: "implement",
     },
-    methods: ["claim", "renew", "comment", "renew"],
+    methods: ["claim", "renew", "comment", "renew", "comment", "update"],
   },
   {
     name: "renew",
@@ -202,7 +224,8 @@ const recoveryRoundStops = [
       ],
       "usebeads claim": [usebeadsOk()],
       "usebeads renew": [usebeadsOk(), usebeadsOk(), usebeadsOk()],
-      "usebeads comment": [usebeadsOk()],
+      "usebeads comment": [usebeadsOk(), usebeadsOk()],
+      "usebeads update": [usebeadsOk()],
     },
     expected: {
       kind: "blocked",
@@ -210,7 +233,15 @@ const recoveryRoundStops = [
       reason: "github-network-failed",
       evidenceId: "pull-request",
     },
-    methods: ["claim", "renew", "comment", "renew", "renew"],
+    methods: [
+      "claim",
+      "renew",
+      "comment",
+      "renew",
+      "renew",
+      "comment",
+      "update",
+    ],
   },
   {
     name: "merge",
@@ -223,8 +254,12 @@ const recoveryRoundStops = [
         usebeadsOk(),
         usebeadsOk(),
         usebeadsOk(),
+        usebeadsOk(),
+        usebeadsOk(),
+        usebeadsOk(),
       ],
-      "usebeads comment": [usebeadsOk()],
+      "usebeads comment": [usebeadsOk(), usebeadsOk()],
+      "usebeads update": [usebeadsOk()],
     },
     expected: {
       kind: "blocked",
@@ -232,7 +267,19 @@ const recoveryRoundStops = [
       reason: "github-network-failed: pull/7",
       evidenceId: "merge",
     },
-    methods: ["claim", "renew", "comment", "renew", "renew", "renew"],
+    methods: [
+      "claim",
+      "renew",
+      "comment",
+      "renew",
+      "renew",
+      "renew",
+      "renew",
+      "renew",
+      "renew",
+      "comment",
+      "update",
+    ],
   },
 ];
 
@@ -252,6 +299,23 @@ await test("UB-4 first-round stops end the run with their reason", async () => {
   }
 });
 
+await test("UB-4 a generic blocked stop comments and marks the bead blocked", async () => {
+  const scenario = at(firstRoundStops, 0);
+  using bridge = fakeStepBridge({ effects: scenario.effects });
+  assert.deepEqual(await developWithBeads(beadInput), scenario.expected);
+  const calls = effectRequests(bridge.requests).filter(
+    (request) => request.capability === "usebeads",
+  );
+  const comment = calls.find((request) => request.method === "comment");
+  const update = calls.find((request) => request.method === "update");
+  assert.deepEqual(JSON.parse(comment?.payload ?? "null"), {
+    text: "Development blocked: turn-interrupted",
+  });
+  assert.deepEqual(JSON.parse(update?.payload ?? "null"), {
+    changes: { status: "blocked" },
+  });
+});
+
 await test("UB-4 recovery-round stops end the run with their reason", async () => {
   for (const scenario of recoveryRoundStops) {
     using bridge = fakeStepBridge({ effects: scenario.effects });
@@ -266,4 +330,62 @@ await test("UB-4 recovery-round stops end the run with their reason", async () =
       scenario.name,
     );
   }
+});
+
+await test("UB-4 a failed bead write-back still blocks a linked GitHub issue", async () => {
+  using bridge = fakeStepBridge({
+    effects: {
+      ...firstRoundBase,
+      "github prepare": firstRoundBase["github prepare"],
+      "claude run-turn": [interrupted, interrupted],
+      "usebeads claim": [usebeadsOk()],
+      "usebeads comment": [usebeadsFailed()],
+      "usebeads update": [usebeadsOk()],
+    },
+  });
+  const mixedInput = {
+    ...beadInput,
+    input: {
+      ticket: {
+        id: "b-1",
+        text: "# Deliver\n\nUseBeads bead: demo/b-1\n\nGitHub issue: acme/demo#42 (open)\n\nDo it.",
+      },
+    },
+  };
+  assert.deepEqual(await developWithBeads(mixedInput), {
+    kind: "blocked",
+    cycleId: "run-1",
+    reason: "bead-comment-failed",
+    evidenceId: "bead",
+  });
+  const labels = effectRequests(bridge.requests).filter(
+    (request) => request.capability === "github" && request.method === "label",
+  );
+  assert.equal(labels.length, 2);
+  assert.deepEqual(JSON.parse(at(labels, 1).payload), {
+    owner: "acme",
+    repository: "demo",
+    number: 42,
+    add: ["cloving: blocked"],
+    remove: ["cloving: in progress"],
+  });
+});
+
+await test("UB-4 merge retries renew the bead lease before each attempt", async () => {
+  const scenario = at(firstRoundStops, 4);
+  using bridge = fakeStepBridge({ effects: scenario.effects });
+  await developWithBeads(beadInput);
+  const keys = effectRequests(bridge.requests)
+    .filter(
+      (request) =>
+        request.capability === "usebeads" && request.method === "renew",
+    )
+    .map((request) => request.scope.key);
+  assert.deepEqual(keys, [
+    "before-open",
+    "before-merge",
+    "before-merge:retry-1",
+    "before-merge:retry-2",
+    "before-merge:retry-3",
+  ]);
 });
