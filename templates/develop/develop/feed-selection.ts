@@ -51,34 +51,48 @@ function markerSafe(text: string): string {
   return text.replace(/^GitHub issue:/gm, "GitHub issue\\:");
 }
 
-function issueRepositoryOf(
-  issue: ReadyIssue,
-): { readonly owner: string; readonly repository: string } | null {
+function validOwner(owner: string): boolean {
+  return /^[a-zA-Z0-9][a-zA-Z0-9-]*$/.test(owner);
+}
+
+function validRepository(repository: string): boolean {
+  return (
+    /^[a-zA-Z0-9_.-]+$/.test(repository) &&
+    repository !== "." &&
+    repository !== ".."
+  );
+}
+
+function matchingIssueNumber(number: string, expected: number): boolean {
+  return (
+    /^[1-9]\d*$/.test(number) &&
+    Number.isSafeInteger(expected) &&
+    Number(number) === expected
+  );
+}
+
+function httpsUrlOf(value: string): URL | null {
   try {
-    const url = new URL(issue.url);
-    if (url.protocol !== "https:" || url.hostname !== "github.com") return null;
-    const parts = url.pathname.split("/").filter(Boolean);
-    if (parts.length !== 4 || parts[2] !== "issues") return null;
-    const owner = parts[0] ?? "";
-    const repository = parts[1] ?? "";
-    const number = parts[3] ?? "";
-    if (!/^[a-zA-Z0-9][a-zA-Z0-9-]*$/.test(owner)) return null;
-    if (
-      !/^[a-zA-Z0-9_.-]+$/.test(repository) ||
-      repository === "." ||
-      repository === ".."
-    )
-      return null;
-    if (
-      !/^[1-9]\d*$/.test(number) ||
-      !Number.isSafeInteger(issue.number) ||
-      Number(number) !== issue.number
-    )
-      return null;
-    return { owner, repository };
+    const url = new URL(value);
+    return url.protocol === "https:" ? url : null;
   } catch {
     return null;
   }
+}
+
+function issueRepositoryOf(
+  issue: ReadyIssue,
+): { readonly owner: string; readonly repository: string } | null {
+  const url = httpsUrlOf(issue.url);
+  if (url === null) return null;
+  const parts = url.pathname.split("/").filter(Boolean);
+  if (parts.length !== 4 || parts[2] !== "issues") return null;
+  const owner = parts[0] ?? "";
+  const repository = parts[1] ?? "";
+  const number = parts[3] ?? "";
+  if (!validOwner(owner) || !validRepository(repository)) return null;
+  if (!matchingIssueNumber(number, issue.number)) return null;
+  return { owner, repository };
 }
 
 function ticketRepository(issue: ReadyIssue): string | null {

@@ -51,9 +51,9 @@ can proceed. Its first unresolved blocker gives `waits for #<number>`.
 An open or missing blocker gives `waits for #<number>`. The service checks active
 tickets before admission and gives `in work`. Each pick has the README ticket
 text form, with the repository from the issue URL. The feed returns up to 20
-picks and 50 skipped items per pass. It skips an issue whose GitHub URL is not
-an `https://github.com/<owner>/<repository>/issues/<number>` URL matching its
-number with `invalid issue url`. It skips text above 65,536 UTF-8 bytes
+picks and 50 skipped items per pass. It skips an issue whose URL is not an HTTPS
+`/<owner>/<repository>/issues/<number>` URL matching its number with
+`invalid issue url`. It skips text above 65,536 UTF-8 bytes
 with `ticket too large`. It defers picks with `feed result too large` to keep
 the complete JSON result within 256 KiB.
 
