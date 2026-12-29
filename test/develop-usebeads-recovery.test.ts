@@ -304,3 +304,86 @@ await test("UB-4 a close that fails returns the close failure without bead calls
     ["close-pr"],
   );
 });
+
+await test("UB-4 a merge retry that succeeds completes the bead", async () => {
+  using bridge = fakeStepBridge({
+    effects: {
+      ...effects(),
+      "github merge": [
+        failure("github-network-failed"),
+        completed({ number: 7, commit, merged: "merged" }),
+      ],
+      "usebeads claim": [usebeadsOk()],
+      "usebeads renew": [usebeadsOk(), usebeadsOk(), usebeadsOk()],
+      "usebeads comment": [usebeadsOk()],
+      "usebeads close": [usebeadsOk()],
+    },
+  });
+  assert.deepEqual(await developWithBeads(beadInput), {
+    kind: "handoff_requested",
+    cycleId: "run-1",
+    promotionId: "pull-request-7",
+    ticketStatus: "complete",
+  });
+  assert.deepEqual(usebeadsMethods(bridge.requests), [
+    "claim",
+    "renew",
+    "comment",
+    "renew",
+    "renew",
+    "close",
+  ]);
+});
+
+await test("UB-4 a lost lease on a merge retry stops before further merges", async () => {
+  using bridge = fakeStepBridge({
+    effects: {
+      ...effects(),
+      "github merge": [failure("github-network-failed")],
+      "usebeads claim": [usebeadsOk()],
+      "usebeads renew": [usebeadsOk(), usebeadsOk(), usebeadsFailed()],
+      "usebeads comment": [usebeadsOk()],
+    },
+  });
+  assert.deepEqual(await developWithBeads(beadInput), {
+    kind: "blocked",
+    cycleId: "run-1",
+    reason: "bead-lease-lost",
+    evidenceId: "bead",
+  });
+  assert.deepEqual(usebeadsMethods(bridge.requests), [
+    "claim",
+    "renew",
+    "comment",
+    "renew",
+    "renew",
+  ]);
+});
+
+await test("UB-4 a non-network merge failure blocks the bead and stops", async () => {
+  for (const merges of [
+    [failure("github-forbidden")],
+    [failure("github-network-failed"), failure("github-forbidden")],
+  ]) {
+    const renewals = merges.length + 1;
+    using bridge = fakeStepBridge({
+      effects: {
+        ...effects(),
+        "github merge": merges,
+        "usebeads claim": [usebeadsOk()],
+        "usebeads renew": Array.from({ length: renewals }, () => usebeadsOk()),
+        "usebeads comment": [usebeadsOk(), usebeadsOk()],
+        "usebeads update": [usebeadsOk()],
+      },
+    });
+    await assert.rejects(() => developWithBeads(beadInput), /github-forbidden/);
+    assert.deepEqual(usebeadsMethods(bridge.requests), [
+      "claim",
+      "renew",
+      "comment",
+      ...Array.from({ length: renewals - 1 }, () => "renew"),
+      "comment",
+      "update",
+    ]);
+  }
+});
