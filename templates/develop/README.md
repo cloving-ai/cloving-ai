@@ -184,13 +184,14 @@ process.
 The `verify` point defaults to `none`, preserving the current round and
 declaration. Select `red-green` with either `green` or `person` at `merge`.
 Import `verifyRedGreen` from `develop/red-green.ts` in `develop/round.ts`.
-At the start of `deliverPull`, before the call of `acceptWork`, add:
+At the start of `acceptPull`, after `const { pull } = request;` and before the
+call of `acceptWork`, add:
 
 ```typescript
 const verification = await verifyRedGreen({
   cycleId: pull.target,
   head: pull.commit,
-  round,
+  round: request.round,
 });
 if (verification !== null && "kind" in verification) return verification;
 if (verification !== null)
@@ -285,8 +286,8 @@ To select the panel, edit `develop/round.ts`. Import `reviewPanel` from
 `develop/panel.ts` in place of `acceptWork`, and import the type
 `DevelopReport` from `develop/report.ts`. In `developRound`, call
 `deliverPull({ round, pull, state, report })`, and add `state: DevelopState`
-and `report: DevelopReport` to the request of `deliverPull`. In
-`deliverPull`, replace the call of `acceptWork` with:
+and `report: DevelopReport` to the requests of `deliverPull` and `acceptPull`.
+In `acceptPull`, replace the call of `acceptWork` with:
 
 ```typescript
 const review = await reviewPanel({
@@ -429,8 +430,8 @@ To select the demo, edit `develop/round.ts`:
   `DevelopTask` from `develop/report.ts`.
 - In `developRound`, call `deliverPull({ input, round, pull })`. Add
   `input: DevelopTask` to the request of `deliverPull`.
-- In `deliverPull`, after the check of `review.accepted` and before the merge,
-  add the lines below.
+- In `deliverPull`, after `acceptPull` returns `merged: true` and before the
+  merge, add the lines below.
 
 ```typescript
 const demo = await recordDemo({

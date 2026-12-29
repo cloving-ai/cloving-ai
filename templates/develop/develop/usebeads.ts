@@ -222,6 +222,7 @@ async function finishRounds(request: BeadRoundsEnd): Promise<CycleOutcome> {
   const end = await blockTicket(input, { round, failure });
   if (settled === null || end === null)
     return endOf({ outcome: settled ?? outcome, failure: end });
+  if (end === failure) return endOf({ outcome: settled, failure: end });
   return endOf({
     outcome: settled,
     failure: {

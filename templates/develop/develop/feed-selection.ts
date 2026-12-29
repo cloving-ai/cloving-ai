@@ -166,7 +166,7 @@ type MixedCandidate =
 function issueKeyOf(issue: ReadyIssue): string | null {
   try {
     const parts = new URL(issue.url).pathname.split("/").filter(Boolean);
-    if (parts.length < 4 || parts[2] !== "issues") return null;
+    if (parts.length !== 4 || parts[2] !== "issues") return null;
     return `${(parts[0] ?? "").toLowerCase()}/${(parts[1] ?? "").toLowerCase()}#${String(issue.number)}`;
   } catch {
     return null;
@@ -175,7 +175,7 @@ function issueKeyOf(issue: ReadyIssue): string | null {
 
 function githubIssueUrlKey(url: URL): string | null {
   const parts = url.pathname.split("/").filter(Boolean);
-  if (parts.length < 4 || parts[2] !== "issues") return null;
+  if (parts.length !== 4 || parts[2] !== "issues") return null;
   const number = parts[3] ?? "";
   if (!/^[1-9]\d*$/.test(number)) return null;
   return `${parts[0] ?? ""}/${parts[1] ?? ""}#${number}`;

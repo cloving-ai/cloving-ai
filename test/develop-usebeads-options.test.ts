@@ -113,6 +113,31 @@ await test("UB-4 a failed bead write-back and label failure aggregate errors", a
     assert.ok(error instanceof AggregateError);
     assert.equal(error.message, "bead-and-label-failed");
     assert.equal(error.errors.length, 2);
+    assert.deepEqual(
+      error.errors.map((item: unknown) =>
+        item instanceof Error ? item.message : String(item),
+      ),
+      ["bead-comment-failed", "github-denied"],
+    );
+    return true;
+  });
+  assert.equal(bridge.requests.length > 0, true);
+});
+
+await test("UB-4 a pre-existing failure with a failed bead write-back and successful label is not aggregated", async () => {
+  using bridge = fakeStepBridge({
+    effects: {
+      ...effects(),
+      "github open-pr": [completed({})],
+      "usebeads claim": [usebeadsOk()],
+      "usebeads renew": [usebeadsOk()],
+      "usebeads comment": [usebeadsFailed()],
+    },
+  });
+  await assert.rejects(developWithBeads(beadInput), (error: unknown) => {
+    assert.equal(error instanceof AggregateError, false);
+    assert.ok(error instanceof Error);
+    assert.equal(error.message, "invalid-pull-request");
     return true;
   });
   assert.equal(bridge.requests.length > 0, true);

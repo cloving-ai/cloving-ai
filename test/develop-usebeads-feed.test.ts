@@ -173,14 +173,14 @@ await test("UB-4 useBeadsFeed namespaces bead picks and normalizes reference URL
   assert.equal(effectRequests(bridge.requests).length, 2);
   const ids = selection.picks.map((pick) => pick.id);
   assert.deepEqual(ids.slice(0, 3), ["740", "bead:740", "bead:next"]);
-  assert.equal(ids.length, 4);
+  assert.equal(ids.length, 5);
   const longId = at(selection.picks, 3).id;
   assert.equal(longId.length, 64);
   assert.match(longId, /^[A-Za-z0-9._:-]{1,64}$/);
   assert.deepEqual(selection.skipped, [
     { id: "bead:b-6", reason: "already on GitHub" },
-    { id: "bead:b-7", reason: "already on GitHub" },
   ]);
+  assert.equal(at(selection.picks, 4).id, "bead:b-7");
 });
 
 await test("UB-4 useBeadsFeed keeps the shared twenty-pick limit", async () => {

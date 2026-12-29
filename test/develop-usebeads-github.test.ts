@@ -314,7 +314,22 @@ await test("UB-4 ticket input reads CRLF bead tickets", () => {
     [
       "UseBeads bead: demo/b-13\r\nGitHub issue: acme/demo\r\nGitHub issue: acme/demo#47 (open)\r\n",
       "b-13",
-      47,
+      null,
+    ],
+    [
+      "UseBeads bead: demo/b-14\r\nGitHub issue: acme/demo#47 (open)\r\nGitHub issue: acme/demo#48 (open)\r\n",
+      "b-14",
+      null,
+    ],
+    [
+      "UseBeads bead: demo/b-15\r\nGitHub issue: acme/demo#047 (open)\r\n",
+      "b-15",
+      null,
+    ],
+    [
+      "UseBeads bead: demo/b-16\r\nGitHub issue: acme/demo#49 (open) extra\r\n",
+      "b-16",
+      null,
     ],
   ] as const;
   for (const [text, id, issueNumber] of cases) {
@@ -327,4 +342,20 @@ await test("UB-4 ticket input reads CRLF bead tickets", () => {
     assert.equal(task.bead.id, id);
     assert.equal(task.issue?.number ?? null, issueNumber);
   }
+});
+
+await test("UB-4 ticket input lowercases issue identity", () => {
+  const lower = ticketInput({
+    cycleId: "run-1",
+    repository: "main-checkout",
+    input: {
+      ticket: {
+        id: "t-4",
+        text: "UseBeads bead: demo/b-17\r\nGitHub issue: Acme/Demo#50 (closed)\r\n",
+      },
+    },
+  });
+  assert.equal(lower.issue?.owner, "acme");
+  assert.equal(lower.issue.repository, "demo");
+  assert.equal(lower.issue.number, 50);
 });
