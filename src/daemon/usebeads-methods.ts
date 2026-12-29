@@ -76,7 +76,8 @@ function own(intent: DeliveryIntent): intent is ProtectedIntent {
     intent.kind === "protected-effect" &&
     intent.capability === "usebeads" &&
     methods.has(String(intent.method)) &&
-    Boolean(intent.target && intent.payload)
+    Boolean(intent.payload) &&
+    (String(intent.method) === "ready" || Boolean(intent.target))
   );
 }
 function connectionOf(config: Config) {
@@ -247,16 +248,29 @@ async function saved(folder: string): Promise<Outcome | undefined> {
     return completed(stored["receipt"], result);
   throw new Error("invalid-usebeads-journal");
 }
-async function markWrite(folder: string, request: Request) {
+type Mark = "fresh" | "plain";
+async function markWrite(
+  folder: string,
+  request: Request,
+): Promise<Outcome | Mark> {
   const { intent, signal } = request;
-  if (!writes.has(intent.method)) return undefined;
+  if (!writes.has(intent.method)) return "plain";
   const prior = await journal.readRecord(folder, "write.json");
-  if (prior !== undefined) return isAborted(signal) ? writePending : undefined;
+  if (prior !== undefined) return isAborted(signal) ? writePending : "plain";
   if (isAborted(signal)) return stopped;
   const marker = { method: intent.method, target: intent.target };
   await savePrivate(folder, ["write.json", marker]);
-  if (!isAborted(signal)) return undefined;
+  if (!isAborted(signal)) return "fresh";
   await rm(join(folder, "write.json"), { force: true });
+  return stopped;
+}
+async function releaseAborted(
+  folder: string,
+  { request, mark }: { request: Request; mark: Mark },
+): Promise<Outcome> {
+  if (mark === "plain" && writes.has(request.intent.method))
+    return writePending;
+  if (mark === "fresh") await rm(join(folder, "write.json"), { force: true });
   return stopped;
 }
 async function submit(config: Config, request: Request): Promise<Outcome> {
@@ -272,7 +286,9 @@ async function submit(config: Config, request: Request): Promise<Outcome> {
     const call: Call = { intent, fields, connection, fencingToken, signal };
     const spec = requestOf(call);
     const written = await markWrite(folder, request);
-    if (written !== undefined) return written;
+    if (typeof written !== "string") return written;
+    if (signal.aborted)
+      return await releaseAborted(folder, { request, mark: written });
     const result = await send(call, spec);
     responded = true;
     if (intent.method === "claim") await saveClaim(config, { intent, result });

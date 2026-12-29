@@ -193,6 +193,7 @@ async function runScene(
       stop: (call) => dispatch(call, "stop"),
     });
   } finally {
+    await worker.close();
     restore();
     process.env = saved;
     rmSync(directory, { recursive: true, force: true });

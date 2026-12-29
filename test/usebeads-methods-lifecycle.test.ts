@@ -142,7 +142,14 @@ await test("the usebeads worker reports stopped writes and clears them on close"
       kind: "unknown",
       evidence: "usebeads-write-aborted",
     });
-    await scene.worker.close();
+    assert.deepEqual(
+      await scene.reconcile({
+        method: "create",
+        payload: { title: "Close write" },
+        operationId: "op-close-write",
+      }),
+      { kind: "unknown", evidence: "usebeads-write-pending" },
+    );
     assert.equal(scene.calls.length, 2);
   });
 });
@@ -254,6 +261,8 @@ await test("the usebeads worker stops before writing when the signal aborts duri
       });
       assert.deepEqual(outcome, stopped);
       assert.equal(scene.calls.length, 0);
+      const folder = located(join(scene.directory, "journal"), "op-preflight");
+      assert.equal(existsSync(join(folder.folder, "write.json")), false);
     },
   });
 });
@@ -360,7 +369,7 @@ await test("the usebeads worker refuses intents outside its capability scope", a
     { ...base, kind: "start-run" },
     { ...base, capability: "claude" },
     { ...base, method: "unknown" },
-    { ...base, target: "" },
+    { ...base, method: "get", target: "" },
     { ...base, payload: "" },
   ];
   await withScene(

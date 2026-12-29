@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import { located } from "../src/daemon/operation-journal.ts";
 import { methods } from "../src/daemon/usebeads-methods.ts";
 import { checkWorkflowCandidate } from "../src/workflow-candidate.ts";
 import {
@@ -15,6 +18,7 @@ import {
   failedOutcome,
   testToken,
   useBeadsUrl,
+  withDocumentScene,
   withScene,
   type CallOptions,
   type Delivered,
@@ -297,5 +301,94 @@ await test("the usebeads worker keeps uncertain writes unknown", async () => {
       });
     },
   );
+});
+await test("the usebeads worker accepts a ready read without a target", async () => {
+  await withScene(
+    () => ({ body: { beads: [] } }),
+    async (scene) => {
+      const outcome = await scene.deliver({
+        method: "ready",
+        target: "",
+        payload: { label: "x", limit: 2 },
+        operationId: "op-ready-targetless",
+      });
+      completedOutcome(outcome);
+      assert.equal(scene.calls.length, 1);
+      assert.equal(
+        scene.calls[0]?.url,
+        `${useBeadsUrl}/t/demo/v0/beads/ready?label=x&limit=2`,
+      );
+    },
+  );
+});
+await test("the usebeads worker clears a marker when abort lands after writing", async () => {
+  const signal = new AbortController().signal;
+  let marker = "";
+  let triggered = false;
+  let aborted = false;
+  const any = AbortSignal.any.bind(AbortSignal);
+  Object.defineProperty(signal, "aborted", {
+    configurable: true,
+    get() {
+      if (!triggered && marker !== "" && existsSync(marker)) {
+        triggered = true;
+        queueMicrotask(() => {
+          aborted = true;
+        });
+      }
+      return aborted;
+    },
+  });
+  AbortSignal.any = () => signal;
+  try {
+    await withScene(
+      () => ({ body: { ok: true } }),
+      async (scene) => {
+        marker = join(
+          located(join(scene.directory, "journal"), "op-marker-race").folder,
+          "write.json",
+        );
+        const call = {
+          method: "create",
+          payload: { title: "Race" },
+          operationId: "op-marker-race",
+        };
+        const outcome = await scene.deliver({ ...call, signal });
+        assert.deepEqual(outcome, { kind: "stopped" });
+        assert.equal(scene.calls.length, 0);
+        assert.equal(existsSync(marker), false);
+        assert.deepEqual(await scene.reconcile(call), { kind: "absent" });
+      },
+    );
+  } finally {
+    AbortSignal.any = any;
+  }
+});
+await test("the usebeads worker stops a preflight write without a marker", async () => {
+  let stop: (() => Promise<Delivered>) | undefined;
+  let requested: Promise<Delivered> | undefined;
+  const document = () => {
+    requested = stop?.();
+    return Promise.resolve("{}");
+  };
+  await withDocumentScene(() => ({ body: { ok: true } }), {
+    document,
+    body: async (scene) => {
+      const call = {
+        method: "create",
+        payload: { title: "Stop preflight" },
+        operationId: "op-stop-preflight",
+      };
+      stop = () => scene.stop(call);
+      assert.deepEqual(await scene.deliver(call), { kind: "stopped" });
+      assert.deepEqual(await requested, { kind: "stopped" });
+      assert.equal(scene.calls.length, 0);
+      const folder = located(
+        join(scene.directory, "journal"),
+        "op-stop-preflight",
+      );
+      assert.equal(existsSync(join(folder.folder, "write.json")), false);
+    },
+  });
 });
 export type { Delivered, FetchHandler, Reply };

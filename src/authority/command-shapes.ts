@@ -10,6 +10,10 @@ export interface Shape {
 
 export const reportedOutcomes = ["completed", "failed", "stopped"];
 
+const effectTarget = (value: unknown): boolean =>
+  typeof value === "string" &&
+  (value === "" || /^[\x20-\x7e]{1,512}$/.test(value));
+
 export const effectShapes: Readonly<Record<string, Shape>> = {
   "enter-operation-work": {
     required: ["operationId", "inputDigest", "leaseGeneration", "stageId"],
@@ -41,6 +45,10 @@ export const effectShapes: Readonly<Record<string, Shape>> = {
       ["source", "sourceGeneration"],
       ["spendLimitUsd", "recordedCostUsd"],
     ],
+    validators: { target: effectTarget },
+    consistent: (fields) =>
+      fields["target"] !== "" ||
+      (fields["capability"] === "usebeads" && fields["method"] === "ready"),
   },
   "grant-lease": {
     required: ["operationId", "leaseGeneration", "expiresAt", "capacity"],

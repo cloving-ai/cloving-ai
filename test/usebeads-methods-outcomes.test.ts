@@ -220,17 +220,20 @@ function seedResult(
 }
 await test("the usebeads worker restores stored outcomes and rejects invalid shapes", async () => {
   await withScene(endpointHandler, async (scene) => {
-    seedResult(scene, [
-      "op-saved-failed",
-      { kind: "failed", reason: "bead-claim-lost", result: "stored" },
-    ]);
-    assert.deepEqual(
-      await scene.reconcile({
-        method: "ready",
-        operationId: "op-saved-failed",
-      }),
-      { kind: "failed", reason: "bead-claim-lost", result: "stored" },
-    );
+    const failed = {
+      kind: "failed",
+      reason: "bead-claim-lost",
+      result: "stored",
+    } as const;
+    seedResult(scene, ["op-saved-failed", failed]);
+    for (const action of ["deliver", "reconcile", "retry", "stop"] as const)
+      assert.deepEqual(
+        await scene[action]({
+          method: "ready",
+          operationId: "op-saved-failed",
+        }),
+        failed,
+      );
     seedResult(scene, [
       "op-saved-bare",
       { kind: "failed", reason: "usebeads-conflict" },
@@ -239,15 +242,21 @@ await test("the usebeads worker restores stored outcomes and rejects invalid sha
       await scene.deliver({ method: "ready", operationId: "op-saved-bare" }),
       { kind: "failed", reason: "usebeads-conflict" },
     );
+    const stored = {
+      kind: "completed",
+      worker: "usebeads",
+      receipt: "receipt-1",
+      result: '{"ok":true}',
+    };
     seedResult(scene, [
       "op-saved-done",
       { kind: "completed", receipt: "receipt-1", result: '{"ok":true}' },
     ]);
-    const done = completedOutcome(
-      await scene.retry({ method: "ready", operationId: "op-saved-done" }),
-    );
-    assert.equal(done.receipt, "receipt-1");
-    assert.equal(done.result, '{"ok":true}');
+    for (const action of ["deliver", "reconcile", "retry", "stop"] as const)
+      assert.deepEqual(
+        await scene[action]({ method: "ready", operationId: "op-saved-done" }),
+        stored,
+      );
     const malformed: readonly [string, unknown][] = [
       ["op-bad-reason", { kind: "failed", reason: 4 }],
       ["op-bad-receipt", { kind: "completed", receipt: 4, result: "x" }],

@@ -196,6 +196,17 @@ const queryRequests: readonly CallOptions[] = [
     payload: { expectedVersion: "6" },
     operationId: "op-shape-close-2",
   },
+  {
+    method: "update",
+    payload: {
+      title: "Top",
+      fencing_token: 12,
+      FencingToken: 13,
+      "X-Fencing-Token": "14",
+      x_fencing_token: 15,
+    },
+    operationId: "op-shape-update-3",
+  },
 ];
 
 await test("the usebeads worker rejects malformed payload fields and documents", async () => {
@@ -278,6 +289,11 @@ await test("the usebeads worker shapes update, close and query requests", async 
     assert.deepEqual(callAt(scene, 5).body, {
       actor: "cloving",
       expected_version: "6",
+      x_fencing_token: 7,
+    });
+    assert.deepEqual(callAt(scene, 6).body, {
+      actor: "cloving",
+      patch: { title: "Top" },
       x_fencing_token: 7,
     });
     assert.equal(callAt(scene, 2).headers["if-match"], '"r4"');
