@@ -5,13 +5,13 @@ import {
   configurationError,
   defaultMaxAttempts,
   defaultTimeoutMs,
-  fencingHeaders,
   fetchResponse,
   integerOption,
   normalizeBaseUrl,
   querySuffix,
   responseError,
   successResult,
+  updateBody,
   updateHeaders,
   validAgent,
   validToken,
@@ -39,17 +39,25 @@ export interface GetIssueOptions {
 }
 
 export interface UpdateIssueInput {
+  readonly actor?: string | undefined;
   readonly changes: Readonly<Record<string, unknown>>;
   readonly revision?: string | undefined;
-  readonly expectedVersion?: number | undefined;
+  readonly expectedVersion?: string | undefined;
   readonly fencingToken?: number | undefined;
 }
 
 export interface IssueActionInput {
+  readonly actor?: string | undefined;
   readonly reason?: string | undefined;
   readonly force?: boolean | undefined;
-  readonly expectedVersion?: number | undefined;
+  readonly expectedVersion?: string | undefined;
   readonly fencingToken?: number | undefined;
+}
+
+export interface ReopenIssueInput {
+  readonly actor?: string | undefined;
+  readonly reason?: string | undefined;
+  readonly expectedVersion?: string | undefined;
 }
 
 export interface ClaimInput {
@@ -64,6 +72,7 @@ export interface ClaimNextInput {
 }
 
 export interface HeartbeatInput {
+  readonly actor?: string | undefined;
   readonly fencingToken?: number | undefined;
 }
 
@@ -193,14 +202,16 @@ export class UseBeadsClient {
     issueId: string,
     input: UpdateIssueInput,
   ): Promise<UseBeadsResult> {
-    const body: Record<string, unknown> = { ...input.changes };
-    if (input.expectedVersion !== undefined)
-      body["expected_version"] = input.expectedVersion;
     return this.request({
       method: "PATCH",
       path: `/v0/beads/issues/${encodeURIComponent(issueId)}`,
-      body,
-      headers: updateHeaders(input),
+      body: updateBody({
+        actor: input.actor ?? this.agent,
+        patch: input.changes,
+        expectedVersion: input.expectedVersion,
+        fencingToken: input.fencingToken,
+      }),
+      headers: updateHeaders(input.revision),
     });
   }
 
@@ -211,20 +222,28 @@ export class UseBeadsClient {
     return this.request({
       method: "POST",
       path: `/v0/beads/issues/${encodeURIComponent(issueId)}:close`,
-      body: actionBody(input),
-      headers: fencingHeaders(input.fencingToken),
+      body: actionBody({
+        actor: input.actor ?? this.agent,
+        reason: input.reason,
+        force: input.force,
+        expectedVersion: input.expectedVersion,
+        fencingToken: input.fencingToken,
+      }),
     });
   }
 
   async reopenIssue(
     issueId: string,
-    input: IssueActionInput = {},
+    input: ReopenIssueInput = {},
   ): Promise<UseBeadsResult> {
     return this.request({
       method: "POST",
       path: `/v0/beads/issues/${encodeURIComponent(issueId)}:reopen`,
-      body: actionBody(input),
-      headers: fencingHeaders(input.fencingToken),
+      body: actionBody({
+        actor: input.actor ?? this.agent,
+        reason: input.reason,
+        expectedVersion: input.expectedVersion,
+      }),
     });
   }
 
@@ -255,8 +274,10 @@ export class UseBeadsClient {
     return this.request({
       method: "POST",
       path: `/v0/beads/issues/${encodeURIComponent(issueId)}:heartbeat`,
-      body: {},
-      headers: fencingHeaders(input.fencingToken),
+      body: actionBody({
+        actor: input.actor ?? this.agent,
+        fencingToken: input.fencingToken,
+      }),
     });
   }
 
@@ -264,18 +285,15 @@ export class UseBeadsClient {
     issueId: string,
     input: ReleaseInput,
   ): Promise<UseBeadsResult> {
-    const body = {
-      actor: input.actor,
-      ...(input.force === undefined ? {} : { force: input.force }),
-      ...(input.expectedAssignee === undefined
-        ? {}
-        : { expected_assignee: input.expectedAssignee }),
-    };
     return this.request({
       method: "POST",
       path: `/v0/beads/issues/${encodeURIComponent(issueId)}:release`,
-      body,
-      headers: fencingHeaders(input.fencingToken),
+      body: actionBody({
+        actor: input.actor,
+        force: input.force,
+        expectedAssignee: input.expectedAssignee,
+        fencingToken: input.fencingToken,
+      }),
     });
   }
 
@@ -286,7 +304,7 @@ export class UseBeadsClient {
     return this.request({
       method: "POST",
       path: `/v0/beads/issues/${encodeURIComponent(issueId)}/comments`,
-      body: { text: input.text, actor: input.actor },
+      body: { author: input.actor, text: input.text },
     });
   }
 
@@ -296,7 +314,7 @@ export class UseBeadsClient {
     return this.request({
       method: "POST",
       path: "/v0/beads/dependencies:add",
-      body: fields,
+      body: { ...fields, actor: fields["actor"] ?? this.agent },
     });
   }
 
@@ -306,7 +324,7 @@ export class UseBeadsClient {
     return this.request({
       method: "POST",
       path: "/v0/beads/dependencies:remove",
-      body: fields,
+      body: { ...fields, actor: fields["actor"] ?? this.agent },
     });
   }
 

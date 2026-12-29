@@ -32,6 +32,13 @@ const scalarFailures: readonly {
     call: { method: "claim", payload: { leaseSeconds: 0 } },
     reason: "usebeads-invalid-input",
   },
+  {
+    call: {
+      method: "claim",
+      payload: { x_lease_seconds: 7200, leaseSeconds: "bad" },
+    },
+    reason: "invalid-payload",
+  },
   { call: { method: "comment", payload: {} }, reason: "invalid-payload" },
   {
     call: { method: "ready", payload: {}, document: "{" },
@@ -47,6 +54,61 @@ const scalarFailures: readonly {
   },
   {
     call: { method: "release", payload: { force: "yes" } },
+    reason: "invalid-payload",
+  },
+  {
+    call: {
+      method: "update",
+      payload: { changes: { title: "A" }, expectedVersion: 4 },
+    },
+    reason: "invalid-payload",
+  },
+  {
+    call: {
+      method: "update",
+      payload: {
+        changes: { title: "A" },
+        expected_version: "4",
+        expectedVersion: 4,
+      },
+    },
+    reason: "invalid-payload",
+  },
+  {
+    call: {
+      method: "close",
+      payload: { expected_version: "4", expectedVersion: 4 },
+    },
+    reason: "invalid-payload",
+  },
+  {
+    call: {
+      method: "release",
+      payload: { expected_assignee: "a", expectedAssignee: 4 },
+    },
+    reason: "invalid-payload",
+  },
+  {
+    call: { method: "update", payload: { changes: [], title: "A" } },
+    reason: "invalid-payload",
+  },
+  {
+    call: { method: "update", payload: { changes: null, title: "A" } },
+    reason: "invalid-payload",
+  },
+  {
+    call: {
+      method: "update",
+      payload: { changes: { title: "A" }, revision: "r", if_match: 4 },
+    },
+    reason: "invalid-payload",
+  },
+  {
+    call: { method: "close", payload: { expected_version: 4 } },
+    reason: "invalid-payload",
+  },
+  {
+    call: { method: "add-dependency", payload: { actor: 42, edges: [] } },
     reason: "invalid-payload",
   },
 ];
@@ -75,7 +137,7 @@ const shapeRequests: readonly CallOptions[] = [
   {
     method: "release",
     target: "b-1",
-    payload: { expectedAssignee: "bob" },
+    payload: { expectedAssignee: "bob", actor: "bob" },
     operationId: "op-rel-2",
   },
   {
@@ -117,7 +179,7 @@ const queryRequests: readonly CallOptions[] = [
         FencingToken: 10,
         x_fencing_token: 11,
       },
-      expectedVersion: 4,
+      expectedVersion: "4",
       revision: "r4",
       custom: "keep",
     },
@@ -131,7 +193,7 @@ const queryRequests: readonly CallOptions[] = [
   { method: "close", payload: {}, operationId: "op-shape-close-1" },
   {
     method: "close",
-    payload: { expectedVersion: 6 },
+    payload: { expectedVersion: "6" },
     operationId: "op-shape-close-2",
   },
 ];
@@ -174,16 +236,19 @@ await test("the usebeads worker shapes claim, release and comment bodies", async
       scene.calls.map((call) => call.body),
       [
         { actor: "clover", x_lease_seconds: 7200 },
-        { actor: "cloving" },
-        { actor: "cloving", expected_assignee: "bob" },
-        { text: "hi", actor: "cloving" },
+        { actor: "cloving", x_fencing_token: 7 },
+        {
+          actor: "bob",
+          expected_assignee: "bob",
+          x_fencing_token: 7,
+        },
+        { author: "cloving", text: "hi" },
         { actor: "cloving", x_lease_seconds: 7200 },
         { actor: "cloving", x_lease_seconds: 300 },
       ],
     );
-    assert.equal(callAt(scene, 1).headers["x_fencing_token"], "7");
-    assert.equal(callAt(scene, 2).headers["x_fencing_token"], "7");
-    assert.equal(callAt(scene, 3).headers["x_fencing_token"], undefined);
+    for (let index = 0; index < scene.calls.length; index += 1)
+      assert.equal(callAt(scene, index).headers["x_fencing_token"], undefined);
   });
 });
 
@@ -196,16 +261,28 @@ await test("the usebeads worker shapes update, close and query requests", async 
       "/t/demo/v0/beads/ready?label=x&limit=2&active=true",
     );
     assert.deepEqual(callAt(scene, 2).body, {
-      title: "A",
-      custom: "keep",
-      expected_version: 4,
+      actor: "cloving",
+      patch: { title: "A", custom: "keep" },
+      expected_version: "4",
+      x_fencing_token: 7,
     });
-    assert.deepEqual(callAt(scene, 3).body, { title: "Only" });
-    assert.deepEqual(callAt(scene, 4).body, {});
-    assert.deepEqual(callAt(scene, 5).body, { expected_version: 6 });
+    assert.deepEqual(callAt(scene, 3).body, {
+      actor: "cloving",
+      patch: { title: "Only" },
+      x_fencing_token: 7,
+    });
+    assert.deepEqual(callAt(scene, 4).body, {
+      actor: "cloving",
+      x_fencing_token: 7,
+    });
+    assert.deepEqual(callAt(scene, 5).body, {
+      actor: "cloving",
+      expected_version: "6",
+      x_fencing_token: 7,
+    });
     assert.equal(callAt(scene, 2).headers["if-match"], '"r4"');
     assert.equal(callAt(scene, 3).headers["if-match"], undefined);
-    for (const index of [2, 3, 4, 5])
-      assert.equal(callAt(scene, index).headers["x_fencing_token"], "7");
+    for (let index = 0; index < scene.calls.length; index += 1)
+      assert.equal(callAt(scene, index).headers["x_fencing_token"], undefined);
   });
 });

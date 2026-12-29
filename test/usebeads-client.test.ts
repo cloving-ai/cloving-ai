@@ -1,9 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
-import { join } from "node:path";
 import { test } from "node:test";
-import { record } from "../src/protocol.ts";
 import {
   UseBeadsClient,
   type UseBeadsClientOptions,
@@ -11,111 +7,29 @@ import {
 import * as errors from "../src/usebeads/errors.ts";
 import { jitteredDelay, retryAfterMs } from "../src/usebeads/http.ts";
 import {
-  resolveUseBeadsSettings,
-  useBeadsStatus,
-} from "../src/usebeads/settings.ts";
-import { settingsScene } from "./project-settings-fixture.ts";
-const token = "usb_pat1_test_token_value";
-const agent = "Cloving Test Agent";
-const ok = { status: 200, body: { ok: true } };
-const header = { "content-type": "application/problem+json" };
-const requestHeader = { "x-request-id": "header-id" };
-const liveClaim =
-  '{"state":"live","assignee":"A","lease_expires_at":"L","heartbeat_at":"H","fencing_token":3}';
-const liveHeaders = { x_claim: liveClaim, "idempotency-replayed": "true" };
-const invalidClaim =
-  '{"state":"live","assignee":5,"lease_expires_at":7,"fencing_token":"x"}';
-const leaseError =
-  "UseBeadsProblemError|undefined|invalid_lease_seconds|out_of_range";
-const rateError = "UseBeadsRateLimitError|429|rate_limited|undefined";
-const fix =
-  "usebeads-token-in-project: remove usebeads.token from .cloving/config.json and set USEBEADS_TOKEN in the environment or move usebeads.token to private settings.";
-type Headers = Record<string, string>;
-type Req = [string, string, [IncomingHttpHeaders, string]];
-type Reply = { status: number; body?: unknown; headers?: Headers };
-type Fields = Readonly<Record<string, unknown>>;
-const requests: Req[] = [];
-let queued: (Reply | undefined)[] = [];
-const server: Server = createServer((request, response) => {
-  let body = "";
-  request.setEncoding("utf8");
-  request.on("data", (chunk: string) => {
-    body += chunk;
-  });
-  request.on("end", () => {
-    requests.push([
-      request.method ?? "",
-      request.url ?? "",
-      [request.headers, body],
-    ]);
-    const reply = queued.shift();
-    if (reply === undefined) return;
-    response.writeHead(reply.status, reply.headers);
-    if (reply.headers?.["x-stall"] === "1") {
-      response.flushHeaders();
-      return;
-    }
-    const payload = reply.body;
-    if (payload === undefined) {
-      response.end();
-      return;
-    }
-    response.end(
-      typeof payload === "string" ? payload : JSON.stringify(payload),
-    );
-  });
-});
-await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-server.unref();
-const address = server.address();
-assert.ok(address !== null && typeof address !== "string");
-const baseUrl = `http://127.0.0.1:${String(address.port)}`;
-function respond(replies: (Reply | undefined)[]): void {
-  queued = [...replies];
-  requests.length = 0;
-}
-const base = { token, tracker: "demo", agent };
-function clientFor(options: UseBeadsClientOptions = {}): UseBeadsClient {
-  return new UseBeadsClient({ ...base, url: baseUrl, ...options });
-}
-const problemReply = (status: number, fields: Fields): Reply => ({
-  status,
-  body: { status, ...fields },
-  headers: header,
-});
-function headerValue(request: Req, name: string): string | undefined {
-  const value = request[2][0][name];
-  return typeof value === "string" ? value : undefined;
-}
-function requestAt(index: number): Req {
-  const request = requests[index];
-  assert.ok(request !== undefined);
-  return request;
-}
-const writeKey = (request: Req) => headerValue(request, "idempotency-key");
-function json(index: number): Record<string, unknown> {
-  return record(JSON.parse(requestAt(index)[2][1])) ?? {};
-}
-async function failureOf(
-  promise: Promise<unknown>,
-): Promise<errors.UseBeadsProblemError> {
-  const error = await promise.catch((reason: unknown) => reason);
-  assert.ok(error instanceof errors.UseBeadsProblemError);
-  return error;
-}
-function thrown(run: () => unknown): Error {
-  let caught: unknown;
-  try {
-    run();
-  } catch (error) {
-    caught = error;
-  }
-  assert.ok(caught instanceof Error);
-  return caught;
-}
-function classify(e: errors.UseBeadsProblemError): string {
-  return `${e.constructor.name}|${String(e.status)}|${e.code}|${String(e.reason)}`;
-}
+  agent,
+  base,
+  classify,
+  clientFor,
+  type Fields,
+  failureOf,
+  header,
+  headerValue,
+  invalidClaim,
+  json,
+  leaseError,
+  liveClaim,
+  ok,
+  problemReply,
+  rateError,
+  requestAt,
+  requestHeader,
+  requests,
+  respond,
+  thrown,
+  token,
+  writeKey,
+} from "./usebeads-client-fixture.ts";
 await test("UseBeads client sends headers, retries writes and honours Retry-After", async () => {
   respond([ok, { status: 200 }, { status: 200 }]);
   const result = await clientFor().ready({ status: "open", limit: 5 });
@@ -138,7 +52,7 @@ await test("UseBeads client sends headers, retries writes and honours Retry-Afte
   respond([{ status: 429, headers: { "retry-after": "0.01" } }, ok]);
   await client.commentIssue("b-1", { text: "x", actor: "A" });
   assert.equal(writeKey(requestAt(0)), writeKey(requestAt(1)));
-  const reply = (headers: Headers): Response =>
+  const reply = (headers: Record<string, string>): Response =>
     new Response(null, { status: 429, headers });
   assert.equal(retryAfterMs(reply({ "retry-after": "2" })), 2000);
   const fallback = { "retry-after": "bad", x_retry_after_seconds: "3" };
@@ -209,16 +123,43 @@ await test("UseBeads client maps problem and rate-limit responses without leakin
   assert.equal(error.retryAfterMs, 75);
 });
 await test("UseBeads client parses claims and enforces token privacy", async () => {
-  const claim = (raw: string) => ({ status: 200, headers: { x_claim: raw } });
-  respond([{ status: 200, headers: liveHeaders }]);
+  respond([
+    {
+      status: 200,
+      body: { id: "b-1", x_claim: liveClaim },
+      headers: { "idempotency-replayed": "true" },
+    },
+  ]);
   const live = await clientFor().getIssue("b-1", { includeComments: true });
   assert.ok(requestAt(0)[1].endsWith("?include_comments=true"));
-  assert.equal(live.claim?.fencingToken, 3);
+  const claim = live.claim;
+  assert.ok(claim !== undefined);
+  assert.equal(claim.state, "live");
+  assert.equal(claim.verifiedPrincipal, "P");
+  assert.equal(claim.assignee, "A");
+  assert.equal(claim.leaseExpiresAt, "L");
+  assert.equal(claim.heartbeatAt, "H");
+  assert.equal(claim.fencingToken, 3);
+  assert.equal(claim.reclaimable, false);
   assert.equal(live.replayed, true);
+  respond([
+    { status: 200, body: { issue: { id: "b-1", x_claim: liveClaim } } },
+  ]);
+  const nested = await clientFor().getIssue("b-1");
+  assert.equal(nested.claim?.fencingToken, 3);
+  respond([
+    {
+      status: 200,
+      headers: { x_claim: JSON.stringify(liveClaim) },
+      body: { id: "b-1" },
+    },
+  ]);
+  assert.equal((await clientFor().getIssue("b-1")).claim, undefined);
   respond([{ status: 204 }]);
   const empty = await clientFor().heartbeatIssue("b-1");
   assert.equal(empty.claim, undefined);
   assert.equal(requests.at(-1)?.[1], "/t/demo/v0/beads/issues/b-1:heartbeat");
+  assert.deepEqual(json(0), { actor: agent });
   respond([{ status: 200 }]);
   assert.equal((await clientFor().health()).data, undefined);
   assert.equal(requests.at(-1)?.[1], "/t/demo/healthz");
@@ -227,37 +168,45 @@ await test("UseBeads client parses claims and enforces token privacy", async () 
   assert.equal(badJson.code, "invalid_response");
   assert.equal(badJson.status, 200);
   respond([
-    claim("not json"),
-    claim("[]"),
-    claim('{"state":"wat"}'),
-    claim(invalidClaim),
+    { status: 200, body: { id: "b-1", x_claim: { state: "wat" } } },
+    { status: 200, body: { id: "b-1", x_claim: {} } },
+    { status: 200, body: { id: "b-1", x_claim: [] } },
+    { status: 200, body: null },
   ]);
-  for (let index = 0; index < 3; index += 1) {
+  for (let index = 0; index < 4; index += 1) {
     assert.equal((await clientFor().getIssue("b-1")).claim, undefined);
   }
+});
+await test("UseBeads client reports claim states and field types", async () => {
+  respond([
+    { status: 200, body: { id: "b-1", x_claim: invalidClaim } },
+    { status: 200, body: { id: "b-1", x_claim: { state: "unleased" } } },
+    { status: 200, body: { id: "b-1", x_claim: { state: "expired" } } },
+    { status: 200, body: { id: "b-1", x_claim: { state: "none" } } },
+    {
+      status: 200,
+      body: {
+        id: "b-1",
+        x_claim: { state: "live", fencing_token: Number.MAX_SAFE_INTEGER + 1 },
+      },
+    },
+  ]);
   const invalid = (await clientFor().getIssue("b-1")).claim;
-  assert.equal(invalid?.state, "live");
+  assert.ok(invalid !== undefined);
+  assert.equal(invalid.state, "live");
+  assert.equal(invalid.verifiedPrincipal, undefined);
+  assert.equal(invalid.assignee, undefined);
+  assert.equal(invalid.leaseExpiresAt, undefined);
+  assert.equal(invalid.heartbeatAt, undefined);
   assert.equal(invalid.fencingToken, undefined);
-  const fixture = settingsScene();
-  const { environment, repository } = fixture;
-  try {
-    const project = { version: 1, usebeads: { tracker: "p", token } };
-    fixture.write(fixture.project, project);
-    const error = thrown(() =>
-      resolveUseBeadsSettings({ environment, repository }),
-    );
-    assert.equal(error.message, fix);
-    const status = useBeadsStatus({
-      token,
-      tracker: "demo",
-      url: "http://x",
-      workerActor: "A",
-      readyLabel: "r",
-    });
-    assert.ok(!status.includes(token) && status.includes("token=[redacted]"));
-  } finally {
-    rmSync(fixture.root, { recursive: true, force: true });
-  }
+  assert.equal(invalid.reclaimable, undefined);
+  assert.equal((await clientFor().getIssue("b-1")).claim?.state, "unleased");
+  assert.equal((await clientFor().getIssue("b-1")).claim?.state, "expired");
+  assert.equal((await clientFor().getIssue("b-1")).claim?.state, "none");
+  assert.equal(
+    (await clientFor().getIssue("b-1")).claim?.fencingToken,
+    undefined,
+  );
 });
 await test("UseBeads client validates constructor options", async () => {
   for (const factory of [
@@ -287,8 +236,8 @@ await test("UseBeads client validates constructor options", async () => {
     assert.equal(classify(error), leaseError);
   }
 });
-await test("UseBeads client builds write routes and fencing headers", async () => {
-  respond(Array.from({ length: 15 }, () => ok));
+await test("UseBeads client builds issue routes and body fencing tokens", async () => {
+  respond(Array.from({ length: 10 }, () => ok));
   const c = clientFor();
   await c.context({ include: "all" });
   await c.dependencies({ state: "open" });
@@ -296,13 +245,13 @@ await test("UseBeads client builds write routes and fencing headers", async () =
   await c.updateIssue("b-1", {
     changes: { title: "y" },
     revision: "r",
-    expectedVersion: 2,
+    expectedVersion: "2",
     fencingToken: 3,
   });
   await c.closeIssue("b-1", {
     reason: "d",
     force: true,
-    expectedVersion: 4,
+    expectedVersion: "4",
     fencingToken: 5,
   });
   await c.reopenIssue("b-1");
@@ -310,6 +259,37 @@ await test("UseBeads client builds write routes and fencing headers", async () =
   await c.claimIssue("b-1", { actor: "A", leaseSeconds: 30 });
   await c.claimNext({ actor: "A", filters: { status: "open", limit: 5 } });
   await c.heartbeatIssue("b-1");
+  assert.equal(requests.length, 10);
+  assert.equal(requestAt(0)[1], "/t/demo/v0/beads/context?include=all");
+  assert.equal(json(2)["parent_id"], "p");
+  assert.equal(requestAt(3)[1], "/t/demo/v0/beads/issues/b-1");
+  assert.deepEqual(json(3), {
+    actor: agent,
+    patch: { title: "y" },
+    expected_version: "2",
+    x_fencing_token: 3,
+  });
+  assert.equal(headerValue(requestAt(3), "if-match"), '"r"');
+  assert.deepEqual(json(4), {
+    actor: agent,
+    reason: "d",
+    force: true,
+    expected_version: "4",
+    x_fencing_token: 5,
+  });
+  assert.deepEqual(json(5), { actor: agent });
+  assert.equal(json(6)["x_lease_seconds"], 7200);
+  assert.equal(json(7)["x_lease_seconds"], 30);
+  assert.ok(requestAt(8)[1].endsWith("issues:claimNext?status=open"));
+  assert.ok(!requestAt(8)[1].includes("limit"));
+  assert.equal(json(8)["x_lease_seconds"], 7200);
+  assert.deepEqual(json(9), { actor: agent });
+  for (let index = 0; index < requests.length; index += 1)
+    assert.equal(headerValue(requestAt(index), "x_fencing_token"), undefined);
+});
+await test("UseBeads client builds release, comment, reopen and dependency routes", async () => {
+  respond(Array.from({ length: 6 }, () => ok));
+  const c = clientFor();
   await c.releaseIssue("b-1", { actor: "A" });
   await c.releaseIssue("b-1", {
     actor: "A",
@@ -318,82 +298,41 @@ await test("UseBeads client builds write routes and fencing headers", async () =
     expectedAssignee: "B",
   });
   await c.commentIssue("b-1", { text: "hi", actor: "A" });
-  await c.addDependency({ issue_id: "b-1", depends_on: "b-2" });
-  await c.removeDependency({ issue_id: "b-1", depends_on: "b-2" });
-  assert.equal(requests.length, 15);
-  assert.equal(requestAt(0)[1], "/t/demo/v0/beads/context?include=all");
-  assert.equal(json(2)["parent_id"], "p");
-  assert.equal(requestAt(3)[1], "/t/demo/v0/beads/issues/b-1");
-  assert.deepEqual(json(3), { title: "y", expected_version: 2 });
-  assert.equal(headerValue(requestAt(3), "if-match"), '"r"');
-  assert.equal(headerValue(requestAt(3), "x_fencing_token"), "3");
-  assert.deepEqual(json(4), { reason: "d", force: true, expected_version: 4 });
-  assert.equal(json(6)["x_lease_seconds"], 7200);
-  assert.equal(json(7)["x_lease_seconds"], 30);
-  assert.ok(requestAt(8)[1].endsWith("issues:claimNext?status=open"));
-  assert.ok(!requestAt(8)[1].includes("limit"));
-  assert.equal(json(8)["x_lease_seconds"], 7200);
-  assert.equal(json(11)["expected_assignee"], "B");
-  assert.equal(requestAt(13)[1], "/t/demo/v0/beads/dependencies:add");
-  assert.equal(requestAt(14)[1], "/t/demo/v0/beads/dependencies:remove");
-});
-await test("UseBeads settings resolve precedence and discovery", () => {
-  const { repository: repo, ...fixture } = settingsScene();
-  try {
-    const read = (env: Readonly<NodeJS.ProcessEnv> = fixture.environment) =>
-      resolveUseBeadsSettings({ environment: env, repository: repo });
-    const show = (env?: NodeJS.ProcessEnv) => JSON.stringify(read(env));
-    const write = (path: string, usebeads: Record<string, string>) => {
-      fixture.write(path, { version: 1, usebeads });
-    };
-    const beads = join(repo, ".beads/usebeads.json");
-    mkdirSync(join(repo, ".beads"), { recursive: true });
-    writeFileSync(beads, '{"tracker":"b"}');
-    assert.equal(show(), '{"tracker":"b"}');
-    write(fixture.project, { tracker: "p", url: "http://p" });
-    assert.equal(show(), '{"tracker":"p","url":"http://p"}');
-    write(fixture.privateFile, {
-      token: "usb_pat1_p",
-      tracker: "v",
-      url: "https://v",
-      workerActor: "V",
-      readyLabel: "R",
-    });
-    const stored =
-      '{"token":"usb_pat1_p","tracker":"v","url":"https://v","workerActor":"V","readyLabel":"R"}';
-    assert.equal(show(), stored);
-    const env: NodeJS.ProcessEnv = { ...fixture.environment };
-    env["USEBEADS_API_KEY"] = "usb_pat1_a";
-    env["USEBEADS_TRACKER"] = "e";
-    env["USEBEADS_URL"] = "http://e";
-    const fromKey =
-      '{"token":"usb_pat1_a","tracker":"e","url":"http://e","workerActor":"V","readyLabel":"R"}';
-    assert.equal(show(env), fromKey);
-    env["USEBEADS_TOKEN"] = "usb_pat1_t";
-    env["USEBEADS_TRACKER"] = "";
-    env["USEBEADS_URL"] = "";
-    const fromToken =
-      '{"token":"usb_pat1_t","tracker":"v","url":"https://v","workerActor":"V","readyLabel":"R"}';
-    assert.equal(show(env), fromToken);
-    for (const path of [fixture.project, fixture.privateFile]) rmSync(path);
-    for (const [contents, pattern] of [
-      ["not json", /invalid-usebeads-json/],
-      ["[]", /invalid-usebeads-json/],
-      ['{"tracker":5}', /invalid-usebeads-tracker/],
-      ['{"tracker":" "}', /invalid-usebeads-tracker/],
-    ] as const) {
-      writeFileSync(beads, contents);
-      assert.throws(read, pattern);
-    }
-    writeFileSync(beads, "{}");
-    const empty =
-      "usebeads: token=missing tracker=unset url=default workerActor=unset readyLabel=unset";
-    assert.equal(useBeadsStatus(read()), empty);
-    rmSync(beads);
-    assert.equal(show(), "{}");
-    mkdirSync(beads);
-    assert.throws(read, /unreadable-usebeads-file/);
-  } finally {
-    rmSync(fixture.root, { recursive: true, force: true });
-  }
+  await c.addDependency({
+    edges: [{ issue_id: "b-1", depends_on_id: "b-2", type: "blocks" }],
+  });
+  await c.removeDependency({ issue_id: "b-1", depends_on_id: "b-2" });
+  await c.reopenIssue("b-1", {
+    actor: "R",
+    reason: "again",
+    expectedVersion: "6",
+  });
+  assert.equal(requests.length, 6);
+  assert.deepEqual(json(0), { actor: "A" });
+  assert.deepEqual(json(1), {
+    actor: "A",
+    force: true,
+    expected_assignee: "B",
+    x_fencing_token: 5,
+  });
+  assert.deepEqual(json(2), { author: "A", text: "hi" });
+  assert.equal(requestAt(3)[1], "/t/demo/v0/beads/dependencies:add");
+  assert.deepEqual(json(3), {
+    actor: agent,
+    edges: [{ issue_id: "b-1", depends_on_id: "b-2", type: "blocks" }],
+  });
+  assert.equal(requestAt(4)[1], "/t/demo/v0/beads/dependencies:remove");
+  assert.deepEqual(json(4), {
+    actor: agent,
+    issue_id: "b-1",
+    depends_on_id: "b-2",
+  });
+  assert.equal(requestAt(5)[1], "/t/demo/v0/beads/issues/b-1:reopen");
+  assert.deepEqual(json(5), {
+    actor: "R",
+    reason: "again",
+    expected_version: "6",
+  });
+  for (let index = 0; index < requests.length; index += 1)
+    assert.equal(headerValue(requestAt(index), "x_fencing_token"), undefined);
 });

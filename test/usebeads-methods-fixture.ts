@@ -200,10 +200,19 @@ async function runScene(
 }
 export function claimReply(): Reply {
   return {
-    headers: {
-      x_claim: '{"state":"live","assignee":"clover","fencing_token":7}',
+    body: {
+      issue: {
+        id: "b-1",
+        x_claim: {
+          state: "live",
+          verified_principal: "cloving",
+          assignee: "clover",
+          fencing_token: 9,
+        },
+      },
+      already_claimed: false,
+      x_fencing_token: 7,
     },
-    body: { id: "b-1" },
   };
 }
 export function conflictReply(code: string, reason: string): Reply {
