@@ -434,11 +434,7 @@ To select the demo, edit `develop/round.ts`:
   merge, add the lines below.
 
 ```typescript
-const demo = await recordDemo({
-  input: request.input,
-  round: round,
-  pull: pull,
-});
+const demo = await recordDemo({ input: request.input, round: round, pull: pull });
 if (demo !== null) return demo;
 ```
 

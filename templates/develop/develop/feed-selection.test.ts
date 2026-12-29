@@ -1,4 +1,5 @@
 import {
+  readyBeadsOf,
   readyIssuesOf,
   readyIssuePageOf,
   blockerStatesOf,
@@ -34,6 +35,7 @@ function bead(id: string, options: BeadOptions = {}): ReadyBead {
     id,
     title: `Bead ${id}`,
     description: "",
+    acceptanceCriteria: "",
     createdAt: "2026-11-01T00:00:00Z",
     externalRef: null,
     blocked: false,
@@ -394,5 +396,94 @@ await test("UB-4 mixed selection drops trailing picks that exceed the host byte 
   assert.deepEqual(
     overflow.map((row) => row.id),
     ready.slice(result.picks.length).map((item) => String(item.number)),
+  );
+});
+
+await test("UB-4 ready bead picks include acceptance criteria", () => {
+  const ready = readyBeadsOf(
+    JSON.stringify({
+      items: [
+        {
+          id: "b-1",
+          title: "Deliver",
+          description: "Do the work.",
+          acceptance_criteria: "The checks pass.",
+          created_at: "2026-11-01T00:00:00Z",
+          status: "open",
+        },
+        {
+          id: "b-2",
+          title: "No criteria",
+          description: "Keep it simple.",
+          acceptance_criteria: null,
+          created_at: "2026-11-02T00:00:00Z",
+          status: "open",
+        },
+        {
+          id: "b-3",
+          title: "Only criteria",
+          description: "",
+          acceptance_criteria: "Ship it.",
+          created_at: "2026-11-03T00:00:00Z",
+          status: "open",
+        },
+      ],
+    }),
+    "demo",
+  );
+  const result = mixedSelected([], { beads: ready, states: [], active: [] });
+  assert.deepEqual(result.picks, [
+    {
+      id: "bead:b-1",
+      text: "# Deliver\n\nUseBeads bead: demo/b-1\n\nDo the work.\n\n## Acceptance criteria\n\nThe checks pass.",
+    },
+    {
+      id: "bead:b-2",
+      text: "# No criteria\n\nUseBeads bead: demo/b-2\n\nKeep it simple.",
+    },
+    {
+      id: "bead:b-3",
+      text: "# Only criteria\n\nUseBeads bead: demo/b-3\n\n## Acceptance criteria\n\nShip it.",
+    },
+  ]);
+});
+
+await test("UB-4 selection skips malformed issue URLs", () => {
+  const ready = [{ ...issue(737), url: "not a url" }];
+  assert.deepEqual(selected(ready, { states: [], active: [] }), {
+    picks: [],
+    skipped: [{ id: "737", reason: "invalid issue url" }],
+  });
+  assert.deepEqual(
+    mixedSelected(ready, { beads: [], states: [], active: [] }),
+    {
+      picks: [],
+      skipped: [{ id: "737", reason: "invalid issue url" }],
+    },
+  );
+});
+
+await test("UB-4 mixed selection orders equal createdAt issues numerically", () => {
+  const ready = [issue(10), issue(2)];
+  const result = mixedSelected(ready, {
+    beads: [bead("b-1")],
+    states: [],
+    active: [],
+  });
+  assert.deepEqual(
+    result.picks.map((pick) => pick.id),
+    ["2", "10", "bead:b-1"],
+  );
+});
+
+await test("UB-4 mixed and GitHub-only selection share skip-reason precedence", () => {
+  const ready = [issue(742, { body: "## Dependencies\nNeeds #999." })];
+  const context = { states: [], active: ["742"] };
+  assert.deepEqual(selected(ready, context).skipped, [
+    { id: "742", reason: "in work" },
+  ]);
+  assert.deepEqual(
+    mixedSelected(ready, { ...context, beads: [] }).skipped,
+    [{ id: "742", reason: "in work" }],
   );
 });

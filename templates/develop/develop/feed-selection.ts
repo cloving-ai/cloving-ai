@@ -32,6 +32,7 @@ export interface ReadyBead {
   readonly id: string;
   readonly title: string;
   readonly description: string;
+  readonly acceptanceCriteria: string;
   readonly createdAt: string;
   readonly externalRef: string | null;
   readonly blocked: boolean;
@@ -50,11 +51,17 @@ function markerSafe(text: string): string {
   return text.replace(/^GitHub issue:/gm, "GitHub issue\\:");
 }
 
-function ticketText(issue: ReadyIssue): string {
-  const repository = new URL(issue.url).pathname
-    .split("/")
-    .slice(1, 3)
-    .join("/");
+function ticketRepository(issue: ReadyIssue): string | null {
+  try {
+    return new URL(issue.url).pathname.split("/").slice(1, 3).join("/");
+  } catch {
+    return null;
+  }
+}
+
+function ticketText(issue: ReadyIssue): string | null {
+  const repository = ticketRepository(issue);
+  if (repository === null) return null;
   return `# ${singleLine(issue.title)}\n\nGitHub issue: ${repository}#${String(issue.number)}\n\n${markerSafe(issue.body)}`;
 }
 
@@ -80,6 +87,10 @@ function addPick(result: Selection, issue: ReadyIssue): void {
     return;
   }
   const text = ticketText(issue);
+  if (text === null) {
+    skip(result, { id, reason: "invalid issue url" });
+    return;
+  }
   if (new TextEncoder().encode(text).length > 65536) {
     skip(result, { id, reason: "ticket too large" });
     return;
@@ -207,10 +218,13 @@ function mixedCandidates(
   return candidates.sort((left, right) => {
     const leftItem = left.kind === "issue" ? left.issue : left.bead;
     const rightItem = right.kind === "issue" ? right.issue : right.bead;
-    return (
-      leftItem.createdAt.localeCompare(rightItem.createdAt) ||
-      mixedId(left).localeCompare(mixedId(right))
-    );
+    const time = leftItem.createdAt.localeCompare(rightItem.createdAt);
+    if (time !== 0) return time;
+    if (left.kind === "issue" && right.kind === "issue")
+      return left.issue.number - right.issue.number;
+    if (left.kind === "issue") return -1;
+    if (right.kind === "issue") return 1;
+    return mixedId(left).localeCompare(mixedId(right));
   });
 }
 
@@ -246,11 +260,11 @@ function mixedIssueReason(
     !context.active.includes(id)
   )
     return "invalid blocker number";
+  if (context.active.includes(id)) return "in work";
   const blocker = blockers.find(
     (number) => context.known.get(number) !== "closed",
   );
   if (blocker !== undefined) return `waits for #${String(blocker)}`;
-  if (context.active.includes(id)) return "in work";
   if (issue.bodyOmitted !== undefined)
     return issue.bodyOmitted === "body-limit"
       ? "ticket too large"
@@ -284,16 +298,22 @@ function addMixedPick(
 }
 
 function addMixedIssue(selection: Selection, issue: ReadyIssue): void {
-  addMixedPick(selection, {
-    id: String(issue.number),
-    text: ticketText(issue),
-  });
+  const text = ticketText(issue);
+  if (text === null) {
+    skip(selection, { id: String(issue.number), reason: "invalid issue url" });
+    return;
+  }
+  addMixedPick(selection, { id: String(issue.number), text });
 }
 
 function addMixedBead(selection: Selection, bead: ReadyBead): void {
+  const criteria =
+    bead.acceptanceCriteria === ""
+      ? ""
+      : `${bead.description === "" ? "" : "\n\n"}## Acceptance criteria\n\n${markerSafe(bead.acceptanceCriteria)}`;
   addMixedPick(selection, {
     id: beadPickId(bead.id),
-    text: `# ${singleLine(bead.title)}\n\nUseBeads bead: ${bead.tracker}/${bead.id}\n\n${markerSafe(bead.description)}`,
+    text: `# ${singleLine(bead.title)}\n\nUseBeads bead: ${bead.tracker}/${bead.id}\n\n${markerSafe(bead.description)}${criteria}`,
   });
 }
 
