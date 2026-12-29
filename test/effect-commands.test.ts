@@ -39,6 +39,7 @@ const outcome = { ...base, kind: "record-outcome", operationId };
 await test("CLV-049 the command check accepts each protected effect command with its fields", () => {
   for (const command of [
     request,
+    { ...request, target: "" },
     { ...request, resource: "repository", transport: "retry 2 of call-7" },
     { ...request, source: operationId, sourceGeneration: 2 },
     { ...request, units: 0 },
@@ -84,7 +85,6 @@ await test("CLV-049 the command check rejects a protected effect command with a 
   for (const command of [
     { ...request, operationId: "op-é" },
     { ...request, capability: "fake harness" },
-    { ...request, target: "" },
     { ...request, target: "x".repeat(513) },
     { ...request, transport: "line\nbreak" },
     { ...request, payload: "the text" },

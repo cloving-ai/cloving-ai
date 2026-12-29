@@ -348,15 +348,16 @@ await test("the usebeads worker clears a marker when abort lands after writing",
           located(join(scene.directory, "journal"), "op-marker-race").folder,
           "write.json",
         );
-        const outcome = await scene.deliver({
+        const call = {
           method: "create",
           payload: { title: "Race" },
           operationId: "op-marker-race",
-          signal,
-        });
+        };
+        const outcome = await scene.deliver({ ...call, signal });
         assert.deepEqual(outcome, { kind: "stopped" });
         assert.equal(scene.calls.length, 0);
         assert.equal(existsSync(marker), false);
+        assert.deepEqual(await scene.reconcile(call), { kind: "absent" });
       },
     );
   } finally {
