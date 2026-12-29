@@ -67,16 +67,17 @@ export async function acceptPull(request: {
 export async function mergeOnce(
   request: MergeRequest,
 ): Promise<MergeResult | CycleOutcome> {
+  const round = request.round ?? 1;
   return request.retry === undefined
     ? await mergeWhenGreen({
         pull: request.pull,
         check: request.check,
-        round: request.round,
+        round: round,
       })
     : await mergeWhenGreen({
         pull: request.pull,
         check: request.check,
-        round: request.round,
+        round: round,
         retry: request.retry,
       });
 }

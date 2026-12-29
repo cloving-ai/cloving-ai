@@ -127,7 +127,7 @@
           "id": "green",
           "label": "Cloving after the checks",
           "summary": "Open or update a pull request and merge after acceptance, the beforeMerge check and CI. Pass result.output into a fix turn on failure.",
-          "change": "Call mergeWhenGreen({ pull, check: \"beforeMerge\" }) after acceptance. Use the pull returned by opening the pull request. Give the result.output to the next fix turn.",
+          "change": "In develop/round.ts, mergeOnce calls mergeWhenGreen({ pull, check: \"beforeMerge\" }) after acceptance and passes round (request.round, default 1) plus retry when request.retry is set. Use the pull returned by opening the pull request. Give the result.output to the next fix turn.",
           "requires": {},
           "needs": ["gh-login", "github-origin", "check-command"]
         },
@@ -135,7 +135,7 @@
           "id": "person",
           "label": "A person approves Cloving's merge",
           "summary": "Open or update a pull request, wait for merge approval, then run the beforeMerge check and CI before merging.",
-          "change": "In develop/round.ts replace the mergeWhenGreen import and call with mergeByPerson({ pull, check: \"beforeMerge\", round }). Use the pull returned by openPull. repair passes the result.output unchanged to the next fix turn.",
+          "change": "In develop/round.ts replace the mergeWhenGreen import with mergeByPerson, and replace both mergeWhenGreen calls in mergeOnce with mergeByPerson({ pull, check: \"beforeMerge\", round }). Use the pull returned by openPull. repair passes the result.output unchanged to the next fix turn.",
           "requires": {},
           "needs": ["gh-login", "github-origin", "check-command"]
         },

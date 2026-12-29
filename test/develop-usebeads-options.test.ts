@@ -28,6 +28,17 @@ const beadInput = {
   },
 };
 
+const mixedInput = {
+  cycleId: "run-1",
+  repository: "main-checkout",
+  input: {
+    ticket: {
+      id: "b-1",
+      text: "# Deliver\n\nUseBeads bead: demo/b-1\n\nGitHub issue: acme/demo#42 (open)\n\nDo it.",
+    },
+  },
+};
+
 function usebeadsOk() {
   return completed({});
 }
@@ -100,15 +111,6 @@ await test("UB-4 a failed bead write-back and label failure aggregate errors", a
       "usebeads update": [usebeadsOk()],
     },
   });
-  const mixedInput = {
-    ...beadInput,
-    input: {
-      ticket: {
-        id: "b-1",
-        text: "# Deliver\n\nUseBeads bead: demo/b-1\n\nGitHub issue: acme/demo#42 (open)\n\nDo it.",
-      },
-    },
-  };
   await assert.rejects(developWithBeads(mixedInput), (error: unknown) => {
     assert.ok(error instanceof AggregateError);
     assert.equal(error.message, "bead-and-label-failed");
@@ -134,11 +136,17 @@ await test("UB-4 a pre-existing failure with a failed bead write-back and succes
       "usebeads comment": [usebeadsFailed()],
     },
   });
-  await assert.rejects(developWithBeads(beadInput), (error: unknown) => {
+  await assert.rejects(developWithBeads(mixedInput), (error: unknown) => {
     assert.equal(error instanceof AggregateError, false);
     assert.ok(error instanceof Error);
     assert.equal(error.message, "invalid-pull-request");
     return true;
   });
+  assert.equal(
+    bridge.requests.some(
+      (request) => request[0] === "effect" && request[1].method === "label",
+    ),
+    true,
+  );
   assert.equal(bridge.requests.length > 0, true);
 });
