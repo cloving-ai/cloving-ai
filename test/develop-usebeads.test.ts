@@ -287,7 +287,10 @@ await test("UB-4 an unmerged close comments the URL and marks the bead blocked",
     calls.map((request) => request.method),
     ["close-pr", "comment", "update"],
   );
-  assert.match(parsedText(at(calls, 1).payload), /pull\/7/);
+  assert.equal(
+    parsedText(at(calls, 1).payload),
+    "Pull request closed without merge: pull/7",
+  );
   assert.deepEqual(JSON.parse(at(calls, 2).payload), {
     changes: { status: "blocked" },
   });

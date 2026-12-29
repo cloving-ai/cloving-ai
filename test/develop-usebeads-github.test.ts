@@ -311,6 +311,11 @@ await test("UB-4 ticket input reads CRLF bead tickets", () => {
       "b-12",
       null,
     ],
+    [
+      "UseBeads bead: demo/b-13\r\nGitHub issue: acme/demo\r\nGitHub issue: acme/demo#47 (open)\r\n",
+      "b-13",
+      47,
+    ],
   ] as const;
   for (const [text, id, issueNumber] of cases) {
     const task = ticketInput({

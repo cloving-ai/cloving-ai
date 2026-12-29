@@ -1,8 +1,7 @@
 import type { CycleOutcome, MergeResult, PullRequest } from "cloving/workflows";
-import { mergeWhenGreen } from "cloving/workflows/steps/merge-when-green";
 import { protectedEffect } from "cloving/workflows/steps/protected-effect";
-import { acceptWork } from "./accept.ts";
 import { retryPause, shortError } from "./recovery.ts";
+import { acceptPull, mergeOnce } from "./round.ts";
 import {
   beadFailed,
   beadOf,
@@ -36,18 +35,8 @@ export async function deliverBeadPull(request: {
   readonly pull: PullRequest;
 }): Promise<RoundResult | CycleOutcome> {
   const { input, round, pull } = request;
-  const review = await acceptWork({
-    target: pull.target,
-    number: pull.number,
-    commit: pull.commit,
-  });
-  if (!review.accepted)
-    return {
-      merged: false,
-      reason: "review-changes",
-      output: review.feedback,
-      findings: review.findings,
-    };
+  const accepted = await acceptPull({ round: round, pull: pull });
+  if ("kind" in accepted || !accepted.merged) return accepted;
   const blocked = await renewBead({
     input,
     round,
@@ -64,7 +53,7 @@ export async function mergeWithBeads(request: {
 }): Promise<RoundResult | CycleOutcome> {
   const { pull, round } = request;
   try {
-    return await mergeWhenGreen({
+    return await mergeOnce({
       pull: pull,
       check: "beforeMerge",
       round: round,
@@ -115,7 +104,7 @@ export async function beadMergeAttempt(request: {
   });
   if (blocked !== null) return blocked;
   try {
-    return await mergeWhenGreen({
+    return await mergeOnce({
       pull: request.pull,
       check: "beforeMerge",
       round: request.round,

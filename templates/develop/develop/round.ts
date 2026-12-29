@@ -1,4 +1,9 @@
-import type { CycleOutcome, PullRequest } from "cloving/workflows";
+import type {
+  CycleOutcome,
+  MergeRequest,
+  MergeResult,
+  PullRequest,
+} from "cloving/workflows";
 import { mergeWhenGreen } from "cloving/workflows/steps/merge-when-green";
 import { acceptWork } from "./accept.ts";
 import { developReport } from "./report.ts";
@@ -40,30 +45,57 @@ function recoveredFeedback(
   };
 }
 
-export async function deliverPull(request: {
+export async function acceptPull(request: {
   readonly round: number;
   readonly pull: PullRequest;
 }): Promise<RoundResult | CycleOutcome> {
-  const { round, pull } = request;
+  const { pull } = request;
   const review = await acceptWork({
     target: pull.target,
     number: pull.number,
     commit: pull.commit,
   });
-  if (!review.accepted)
-    return {
-      merged: false,
-      reason: "review-changes",
-      output: review.feedback,
-      findings: review.findings,
-    };
+  if (review.accepted) return { merged: true, reason: null, output: "" };
+  return {
+    merged: false,
+    reason: "review-changes",
+    output: review.feedback,
+    findings: review.findings,
+  };
+}
+
+export async function mergeOnce(
+  request: MergeRequest,
+): Promise<MergeResult | CycleOutcome> {
+  return request.retry === undefined
+    ? await mergeWhenGreen({
+        pull: request.pull,
+        check: request.check,
+        round: request.round,
+      })
+    : await mergeWhenGreen({
+        pull: request.pull,
+        check: request.check,
+        round: request.round,
+        retry: request.retry,
+      });
+}
+
+export async function deliverPull(request: {
+  readonly round: number;
+  readonly pull: PullRequest;
+}): Promise<RoundResult | CycleOutcome> {
+  const round = request.round;
+  const pull = request.pull;
+  const accepted = await acceptPull(request);
+  if ("kind" in accepted || !accepted.merged) return accepted;
   try {
-    return await mergeWhenGreen({
+    return await mergeOnce({
       pull: pull,
       check: "beforeMerge",
       round: round,
     });
   } catch (error) {
-    return await retryMerge({ pull, round, error });
+    return await retryMerge({ pull: pull, round: round, error });
   }
 }

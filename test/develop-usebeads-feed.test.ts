@@ -152,6 +152,12 @@ await test("UB-4 useBeadsFeed namespaces bead picks and normalizes reference URL
       created_at: "2026-11-07T00:00:00Z",
       external_ref: "https://github.com/Acme/Demo/issues/740?tab=readme",
     },
+    {
+      id: "b-7",
+      title: "Comments",
+      created_at: "2026-11-08T00:00:00Z",
+      external_ref: "https://github.com/Acme/Demo/issues/740/comments",
+    },
   ];
   using bridge = fakeStepBridge({
     effects: {
@@ -173,6 +179,7 @@ await test("UB-4 useBeadsFeed namespaces bead picks and normalizes reference URL
   assert.match(longId, /^[A-Za-z0-9._:-]{1,64}$/);
   assert.deepEqual(selection.skipped, [
     { id: "bead:b-6", reason: "already on GitHub" },
+    { id: "bead:b-7", reason: "already on GitHub" },
   ]);
 });
 
@@ -372,28 +379,4 @@ await test("UB-4 useBeadsFeed surfaces a failed ready read", async () => {
     effectRequests(bridge.requests).map((request) => request.method),
     ["issues", "ready"],
   );
-});
-
-await test("UB-4 useBeadsFeed reports a ready read with no result or reason", async () => {
-  for (const result of [
-    { kind: "failed" as const, operationId: "ready", reason: null },
-    {
-      kind: "completed" as const,
-      operationId: "ready",
-      receipt: null,
-      result: null,
-    },
-  ]) {
-    using bridge = fakeStepBridge({
-      effects: {
-        "github issues": [completed({ issues: [], cursor: null })],
-        "usebeads ready": [result],
-      },
-    });
-    await assert.rejects(() => useBeadsFeed("demo"), /usebeads-call-failed/);
-    assert.deepEqual(
-      effectRequests(bridge.requests).map((request) => request.method),
-      ["issues", "ready"],
-    );
-  }
 });

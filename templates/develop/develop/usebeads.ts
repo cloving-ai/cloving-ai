@@ -220,7 +220,18 @@ async function finishRounds(request: BeadRoundsEnd): Promise<CycleOutcome> {
   if (!blocksRound(outcome, failure)) return endOf({ outcome, failure });
   const settled = await settleBead(request);
   const end = await blockTicket(input, { round, failure });
-  return endOf({ outcome: settled ?? outcome, failure: end });
+  if (settled === null || end === null)
+    return endOf({ outcome: settled ?? outcome, failure: end });
+  return endOf({
+    outcome: settled,
+    failure: {
+      error: new AggregateError(
+        [new Error(stopReason(settled, null)), end.error],
+        "bead-and-label-failed",
+        { cause: end.error },
+      ),
+    },
+  });
 }
 
 export async function developWithBeads(

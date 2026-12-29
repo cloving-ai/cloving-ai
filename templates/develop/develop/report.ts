@@ -70,17 +70,17 @@ export interface DevelopTask {
 }
 
 function ticketIssue(ticket: string) {
-  const line = ticket
-    .split(/\r?\n/)
-    .find((text) => text.startsWith("GitHub issue:"));
-  if (line === undefined) return null;
-  const match = /^GitHub issue: ([\w.-]+)\/([\w.-]+)#(\d+)/.exec(line);
-  if (match === null) return null;
-  return {
-    owner: match[1] ?? "",
-    repository: match[2] ?? "",
-    number: Number(match[3]),
-  };
+  for (const line of ticket.split(/\r?\n/)) {
+    if (!line.startsWith("GitHub issue:")) continue;
+    const match = /^GitHub issue: ([\w.-]+)\/([\w.-]+)#(\d+)/.exec(line);
+    if (match === null) continue;
+    return {
+      owner: match[1] ?? "",
+      repository: match[2] ?? "",
+      number: Number(match[3]),
+    };
+  }
+  return null;
 }
 
 const beadTrackerPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
