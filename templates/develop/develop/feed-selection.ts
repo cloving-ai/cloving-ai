@@ -51,12 +51,41 @@ function markerSafe(text: string): string {
   return text.replace(/^GitHub issue:/gm, "GitHub issue\\:");
 }
 
-function ticketRepository(issue: ReadyIssue): string | null {
+function issueRepositoryOf(
+  issue: ReadyIssue,
+): { readonly owner: string; readonly repository: string } | null {
   try {
-    return new URL(issue.url).pathname.split("/").slice(1, 3).join("/");
+    const url = new URL(issue.url);
+    if (url.protocol !== "https:" || url.hostname !== "github.com") return null;
+    const parts = url.pathname.split("/").filter(Boolean);
+    if (parts.length !== 4 || parts[2] !== "issues") return null;
+    const owner = parts[0] ?? "";
+    const repository = parts[1] ?? "";
+    const number = parts[3] ?? "";
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9-]*$/.test(owner)) return null;
+    if (
+      !/^[a-zA-Z0-9_.-]+$/.test(repository) ||
+      repository === "." ||
+      repository === ".."
+    )
+      return null;
+    if (
+      !/^[1-9]\d*$/.test(number) ||
+      !Number.isSafeInteger(issue.number) ||
+      Number(number) !== issue.number
+    )
+      return null;
+    return { owner, repository };
   } catch {
     return null;
   }
+}
+
+function ticketRepository(issue: ReadyIssue): string | null {
+  const repository = issueRepositoryOf(issue);
+  return repository === null
+    ? null
+    : `${repository.owner}/${repository.repository}`;
 }
 
 function ticketText(issue: ReadyIssue): string | null {
@@ -175,13 +204,9 @@ type MixedCandidate =
   | { readonly kind: "bead"; readonly bead: ReadyBead };
 
 function issueKeyOf(issue: ReadyIssue): string | null {
-  try {
-    const parts = new URL(issue.url).pathname.split("/").filter(Boolean);
-    if (parts.length !== 4 || parts[2] !== "issues") return null;
-    return `${(parts[0] ?? "").toLowerCase()}/${(parts[1] ?? "").toLowerCase()}#${String(issue.number)}`;
-  } catch {
-    return null;
-  }
+  const repository = issueRepositoryOf(issue);
+  if (repository === null) return null;
+  return `${repository.owner.toLowerCase()}/${repository.repository.toLowerCase()}#${String(issue.number)}`;
 }
 
 function githubIssueUrlKey(url: URL): string | null {
@@ -307,13 +332,16 @@ function addMixedIssue(selection: Selection, issue: ReadyIssue): void {
 }
 
 function addMixedBead(selection: Selection, bead: ReadyBead): void {
-  const criteria =
-    bead.acceptanceCriteria === ""
+  const description = markerSafe(bead.description.trim());
+  const criteria = markerSafe(bead.acceptanceCriteria.trim());
+  const body = description === "" ? "\n\n" : `\n\n${description}`;
+  const criteriaSection =
+    criteria === ""
       ? ""
-      : `${bead.description === "" ? "" : "\n\n"}## Acceptance criteria\n\n${markerSafe(bead.acceptanceCriteria)}`;
+      : `${description === "" ? "" : "\n\n"}## Acceptance criteria\n\n${criteria}`;
   addMixedPick(selection, {
     id: beadPickId(bead.id),
-    text: `# ${singleLine(bead.title)}\n\nUseBeads bead: ${bead.tracker}/${bead.id}\n\n${markerSafe(bead.description)}${criteria}`,
+    text: `# ${singleLine(bead.title)}\n\nUseBeads bead: ${bead.tracker}/${bead.id}${body}${criteriaSection}`,
   });
 }
 

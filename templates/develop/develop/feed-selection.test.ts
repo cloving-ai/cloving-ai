@@ -339,9 +339,10 @@ await test("UB-4 mixed selection dedupes normalized references and tolerates unk
   });
   assert.deepEqual(
     result.picks.map((pick) => pick.id),
-    ["740", "741", "bead:b-2", "bead:b-3"],
+    ["740", "bead:b-2", "bead:b-3"],
   );
   assert.deepEqual(result.skipped, [
+    { id: "741", reason: "invalid issue url" },
     { id: "742", reason: "in work" },
     { id: "bead:742", reason: "in work" },
     { id: "bead:b-1", reason: "already on GitHub" },
@@ -423,8 +424,24 @@ await test("UB-4 ready bead picks include acceptance criteria", () => {
           id: "b-3",
           title: "Only criteria",
           description: "",
-          acceptance_criteria: "Ship it.",
+          acceptanceCriteria: "Ship it.",
           created_at: "2026-11-03T00:00:00Z",
+          status: "open",
+        },
+        {
+          id: "b-4",
+          title: "Whitespace criteria",
+          description: "  \n",
+          acceptance_criteria: "  Ship it.\n",
+          created_at: "2026-11-04T00:00:00Z",
+          status: "open",
+        },
+        {
+          id: "b-5",
+          title: "Marker criteria",
+          description: "Body",
+          acceptance_criteria: "GitHub issue: acme/demo#9",
+          created_at: "2026-11-05T00:00:00Z",
           status: "open",
         },
       ],
@@ -445,21 +462,57 @@ await test("UB-4 ready bead picks include acceptance criteria", () => {
       id: "bead:b-3",
       text: "# Only criteria\n\nUseBeads bead: demo/b-3\n\n## Acceptance criteria\n\nShip it.",
     },
+    {
+      id: "bead:b-4",
+      text: "# Whitespace criteria\n\nUseBeads bead: demo/b-4\n\n## Acceptance criteria\n\nShip it.",
+    },
+    {
+      id: "bead:b-5",
+      text: "# Marker criteria\n\nUseBeads bead: demo/b-5\n\nBody\n\n## Acceptance criteria\n\nGitHub issue\\: acme/demo#9",
+    },
   ]);
+  assert.throws(
+    () =>
+      readyBeadsOf(
+        JSON.stringify({
+          items: [
+            {
+              id: "b-6",
+              title: "Bad criteria",
+              description: "",
+              acceptance_criteria: 7,
+              created_at: "2026-11-06T00:00:00Z",
+              status: "open",
+            },
+          ],
+        }),
+        "demo",
+      ),
+    /invalid-feed-result/,
+  );
 });
 
-await test("UB-4 selection skips malformed issue URLs", () => {
-  const ready = [{ ...issue(737), url: "not a url" }];
+await test("UB-4 selection skips malformed or non-issue GitHub URLs", () => {
+  const ready = [
+    { ...issue(730), url: "http://github.com/acme/demo/issues/730" },
+    { ...issue(731), url: "https://github.com/acme/../issues/731" },
+    { ...issue(733), url: "https://github.com/acme/demo/issues/732" },
+    { ...issue(734), url: "https://github.com/acme/issues/734" },
+    { ...issue(735), url: "https://gitlab.com/acme/demo/issues/735" },
+    { ...issue(736), url: "https://github.com/acme/demo/pull/736" },
+    { ...issue(737), url: "not a url" },
+  ];
+  const skipped = ready.map((item) => ({
+    id: String(item.number),
+    reason: "invalid issue url",
+  }));
   assert.deepEqual(selected(ready, { states: [], active: [] }), {
     picks: [],
-    skipped: [{ id: "737", reason: "invalid issue url" }],
+    skipped,
   });
   assert.deepEqual(
     mixedSelected(ready, { beads: [], states: [], active: [] }),
-    {
-      picks: [],
-      skipped: [{ id: "737", reason: "invalid issue url" }],
-    },
+    { picks: [], skipped },
   );
 });
 
@@ -482,8 +535,7 @@ await test("UB-4 mixed and GitHub-only selection share skip-reason precedence", 
   assert.deepEqual(selected(ready, context).skipped, [
     { id: "742", reason: "in work" },
   ]);
-  assert.deepEqual(
-    mixedSelected(ready, { ...context, beads: [] }).skipped,
-    [{ id: "742", reason: "in work" }],
-  );
+  assert.deepEqual(mixedSelected(ready, { ...context, beads: [] }).skipped, [
+    { id: "742", reason: "in work" },
+  ]);
 });
