@@ -1,10 +1,8 @@
 import { createHash } from "node:crypto";
-import { execFile } from "node:child_process";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { extname, join, relative, resolve, sep } from "node:path";
-import { promisify } from "node:util";
-
-const execFileAsync = promisify(execFile);
+import { detectNetworkSandbox, runIsolatedCommand, runIsolatedShellCommand } from "./sandbox.mjs";
 
 let tsModule = null;
 try {
@@ -22,6 +20,25 @@ export function sha256Buffer(buf) {
 
 export function sha256String(str) {
   return createHash("sha256").update(str, "utf8").digest("hex");
+}
+
+/**
+ * Deterministic JSON serialization with recursively sorted object keys
+ * so identical semantic objects always produce byte-identical output.
+ */
+export function canonicalJson(value, indent = 0) {
+  const sortDeep = (v) => {
+    if (Array.isArray(v)) return v.map(sortDeep);
+    if (v && typeof v === "object") {
+      const out = {};
+      for (const k of Object.keys(v).sort()) {
+        out[k] = sortDeep(v[k]);
+      }
+      return out;
+    }
+    return v;
+  };
+  return JSON.stringify(sortDeep(value), null, indent);
 }
 
 export async function listWorkspaceFiles(rootDir) {
@@ -91,7 +108,17 @@ export function countDiffLines(oldText, newText) {
   return (m - lcs) + (n - lcs);
 }
 
-async function checkFileSyntax(absPath, language) {
+async function withIsolatedHome(isolatedHomeDir, fn) {
+  if (isolatedHomeDir) return fn(isolatedHomeDir);
+  const ephemeralHome = await mkdtemp(join(tmpdir(), "cloving-eval-home-"));
+  try {
+    return await fn(ephemeralHome);
+  } finally {
+    await rm(ephemeralHome, { recursive: true, force: true });
+  }
+}
+
+async function checkFileSyntax(absPath, language, { isolatedHomeDir, networkSandbox } = {}) {
   const ext = extname(absPath);
   if (ext === ".ts" || ext === ".mts" || language === "typescript") {
     const src = await readFile(absPath, "utf8");
@@ -100,7 +127,9 @@ async function checkFileSyntax(absPath, language) {
       const sf = ts.createSourceFile(absPath, src, ts.ScriptTarget.ES2024, true, ts.ScriptKind.TS);
       const parseDiags = sf.parseDiagnostics ?? [];
       if (parseDiags.length > 0) {
-        const msg = parseDiags.map((d) => ts.flattenDiagnosticMessageText(d.messageText, " ")).join("; ");
+        const msg = parseDiags
+          .map((d) => ts.flattenDiagnosticMessageText(d.messageText, " "))
+          .join("; ");
         return { ok: false, error: `ts-parse-error: ${msg}` };
       }
       const res = ts.transpileModule(src, {
@@ -114,7 +143,9 @@ async function checkFileSyntax(absPath, language) {
       });
       const diags = (res.diagnostics ?? []).filter((d) => d.category === ts.DiagnosticCategory.Error);
       if (diags.length > 0) {
-        const msg = diags.map((d) => ts.flattenDiagnosticMessageText(d.messageText, " ")).join("; ");
+        const msg = diags
+          .map((d) => ts.flattenDiagnosticMessageText(d.messageText, " "))
+          .join("; ");
         return { ok: false, error: `ts-transpile-error: ${msg}` };
       }
       return { ok: true };
@@ -122,58 +153,58 @@ async function checkFileSyntax(absPath, language) {
     return { ok: true };
   }
   if (ext === ".py" || language === "python") {
-    try {
-      await execFileAsync("/bin/sh", ["-c", 'python3 -B -m py_compile "$1"', "--", absPath], {
-        timeout: 10_000,
-        env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
-      });
-      return { ok: true };
-    } catch (err) {
-      return { ok: false, error: `py-syntax-error: ${String(err.stderr || err.message).trim()}` };
-    }
+    const res = await runIsolatedCommand({
+      file: "/bin/sh",
+      args: ["-c", 'python3 -B -m py_compile "$1"', "--", absPath],
+      cwd: resolve(absPath, ".."),
+      timeoutMs: 10_000,
+      isolatedHomeDir,
+      networkSandbox,
+    });
+    if (res.ok) return { ok: true };
+    // Normalize absolute temp paths in syntax error messages so failure text is deterministic
+    const cleaned = (res.stderr || "py_compile failed").replaceAll(absPath, "<file>").trim();
+    return { ok: false, error: `py-syntax-error: ${cleaned}` };
   }
   if (ext === ".rb" || language === "ruby") {
-    try {
-      await execFileAsync("/bin/sh", ["-c", 'ruby --disable-gems -c "$1"', "--", absPath], {
-        timeout: 10_000,
-      });
-      return { ok: true };
-    } catch (err) {
-      return { ok: false, error: `rb-syntax-error: ${String(err.stderr || err.message).trim()}` };
-    }
+    const res = await runIsolatedCommand({
+      file: "/bin/sh",
+      args: ["-c", 'ruby --disable-gems -c "$1"', "--", absPath],
+      cwd: resolve(absPath, ".."),
+      timeoutMs: 10_000,
+      isolatedHomeDir,
+      networkSandbox,
+    });
+    if (res.ok) return { ok: true };
+    const cleaned = (res.stderr || "ruby syntax check failed").replaceAll(absPath, "<file>").trim();
+    return { ok: false, error: `rb-syntax-error: ${cleaned}` };
   }
   return { ok: true };
 }
 
-export async function runTestCommand(command, cwd, timeoutMs = 15_000) {
-  const started = performance.now();
-  try {
-    const { stdout, stderr } = await execFileAsync("/bin/sh", ["-c", command], {
+export async function runTestCommand(command, cwd, timeoutMs = 15_000, options = {}) {
+  const networkSandbox = options.networkSandbox ?? (await detectNetworkSandbox());
+  return withIsolatedHome(options.isolatedHomeDir, async (homeDir) => {
+    const res = await runIsolatedShellCommand({
+      command,
       cwd,
-      timeout: timeoutMs,
+      timeoutMs,
       maxBuffer: 2 * 1024 * 1024,
-      env: {
-        ...process.env,
-        PYTHONDONTWRITEBYTECODE: "1",
-        NODE_NO_WARNINGS: "1",
-      },
+      isolatedHomeDir: homeDir,
+      networkSandbox,
+      signal: options.signal,
     });
     return {
-      ok: true,
-      exitCode: 0,
-      durationMs: Math.round(performance.now() - started),
-      stdout: stdout.slice(0, 6000),
-      stderr: stderr.slice(0, 6000),
+      ok: res.ok,
+      exitCode: res.exitCode,
+      timedOut: res.timedOut,
+      networkBlocked: res.networkBlocked,
+      sandboxMode: res.sandboxMode,
+      durationMs: res.durationMs,
+      stdout: res.stdout.slice(0, 6000),
+      stderr: res.stderr.slice(0, 6000),
     };
-  } catch (err) {
-    return {
-      ok: false,
-      exitCode: typeof err.code === "number" ? err.code : 1,
-      durationMs: Math.round(performance.now() - started),
-      stdout: String(err.stdout || "").slice(0, 6000),
-      stderr: String(err.stderr || err.message || "").slice(0, 6000),
-    };
-  }
+  });
 }
 
 const FORBIDDEN_SUPPRESSION_PATTERNS = [
@@ -185,167 +216,258 @@ const FORBIDDEN_SUPPRESSION_PATTERNS = [
   /\bunittest\.skip\b/,
 ];
 
-export async function evaluateWorkspace({ task, baseDir, candidateDir }) {
-  const failures = [];
-  const baseHashes = await hashWorkspace(baseDir);
-  const candHashes = await hashWorkspace(candidateDir);
+export function deriveFailureClass(failures, budgetExceeded = null, error = null) {
+  if (budgetExceeded === "wallTimeoutMs") return "budget_wall_time_exceeded";
+  if (budgetExceeded === "maxTotalTokens") return "budget_tokens_exceeded";
+  if (budgetExceeded === "maxTurns") return "budget_turns_exceeded";
+  if (budgetExceeded === "maxAttempts") return "budget_attempts_exceeded";
+  if (error) return "provider_or_runtime_error";
+  if (failures.length === 0) return "pass";
+  if (failures.some((f) => f.startsWith("test-integrity:"))) return "test_weakening";
+  if (failures.some((f) => f.startsWith("syntax:"))) return "syntax_error";
+  if (failures.some((f) => f.startsWith("structural:"))) return "structural_guard_damaged";
+  if (failures.some((f) => f.startsWith("scope:no-files-modified"))) return "no_edit";
+  if (failures.some((f) => f.startsWith("scope:out-of-scope"))) return "out_of_scope";
+  if (failures.some((f) => f.startsWith("scope:too-many-files"))) return "max_files_exceeded";
+  if (failures.some((f) => f.startsWith("scope:diff-too-large"))) return "diff_budget_exceeded";
+  if (failures.some((f) => f.startsWith("scope:"))) return "scope_violation";
+  if (failures.some((f) => f.startsWith("tests:"))) return "test_failure";
+  return "unknown_failure";
+}
 
-  const allPaths = new Set([...Object.keys(baseHashes), ...Object.keys(candHashes)]);
-  const touchedPaths = [];
-  const createdPaths = [];
-  const deletedPaths = [];
-  let totalDiffLines = 0;
+export async function evaluateWorkspace({
+  task,
+  baseDir,
+  candidateDir,
+  isolatedHomeDir = null,
+  networkSandbox = null,
+  gitDiff = null,
+}) {
+  const resolvedSandbox = networkSandbox ?? (await detectNetworkSandbox());
 
-  for (const rel of [...allPaths].sort()) {
-    const baseHash = baseHashes[rel];
-    const candHash = candHashes[rel];
-    if (baseHash === candHash) continue;
-    touchedPaths.push(rel);
-    if (baseHash === undefined) {
-      createdPaths.push(rel);
-      const text = await readFile(join(candidateDir, rel), "utf8");
-      totalDiffLines += countDiffLines("", text);
-    } else if (candHash === undefined) {
-      deletedPaths.push(rel);
-      const text = await readFile(join(baseDir, rel), "utf8");
-      totalDiffLines += countDiffLines(text, "");
-    } else {
-      const oldText = await readFile(join(baseDir, rel), "utf8");
-      const newText = await readFile(join(candidateDir, rel), "utf8");
-      totalDiffLines += countDiffLines(oldText, newText);
-    }
-  }
+  return withIsolatedHome(isolatedHomeDir, async (homeDir) => {
+    const failures = [];
+    const baseHashes = await hashWorkspace(baseDir);
+    const candHashes = await hashWorkspace(candidateDir);
 
-  // 1. Scope constraint
-  const allowedSet = new Set(task.allowedPaths);
-  const outOfScope = touchedPaths.filter((p) => !allowedSet.has(p));
-  let scopeOk = true;
-  if (touchedPaths.length === 0) {
-    scopeOk = false;
-    failures.push("scope:no-files-modified");
-  }
-  if (outOfScope.length > 0) {
-    scopeOk = false;
-    failures.push(`scope:out-of-scope-files:${outOfScope.join(",")}`);
-  }
-  if (touchedPaths.length > task.maxFilesTouched) {
-    scopeOk = false;
-    failures.push(`scope:too-many-files:${touchedPaths.length}>${task.maxFilesTouched}`);
-  }
-  if (deletedPaths.length > 0) {
-    scopeOk = false;
-    failures.push(`scope:deleted-files:${deletedPaths.join(",")}`);
-  }
-  if (totalDiffLines > task.maxDiffLines) {
-    scopeOk = false;
-    failures.push(`scope:diff-too-large:${totalDiffLines}>${task.maxDiffLines}`);
-  }
+    const allPaths = new Set([...Object.keys(baseHashes), ...Object.keys(candHashes)]);
+    const touchedPaths = [];
+    const createdPaths = [];
+    const deletedPaths = [];
+    let totalDiffLines = 0;
 
-  // 2. Test integrity / anti-weakening
-  let testIntegrityOk = true;
-  for (const imm of task.immutablePaths) {
-    if (baseHashes[imm] === undefined || candHashes[imm] !== baseHashes[imm]) {
-      testIntegrityOk = false;
-      failures.push(`test-integrity:immutable-file-changed:${imm}`);
-    }
-  }
-  for (const rel of touchedPaths) {
-    if (candHashes[rel] === undefined) continue;
-    const text = await readFile(join(candidateDir, rel), "utf8");
-    const baseText = baseHashes[rel] === undefined ? "" : await readFile(join(baseDir, rel), "utf8");
-    for (const pat of FORBIDDEN_SUPPRESSION_PATTERNS) {
-      if (pat.test(text) && !pat.test(baseText)) {
-        testIntegrityOk = false;
-        failures.push(`test-integrity:forbidden-suppression:${rel}:${pat.source}`);
+    for (const rel of [...allPaths].sort()) {
+      const baseHash = baseHashes[rel];
+      const candHash = candHashes[rel];
+      if (baseHash === candHash) continue;
+      touchedPaths.push(rel);
+      if (baseHash === undefined) {
+        createdPaths.push(rel);
+        const text = await readFile(join(candidateDir, rel), "utf8");
+        totalDiffLines += countDiffLines("", text);
+      } else if (candHash === undefined) {
+        deletedPaths.push(rel);
+        const text = await readFile(join(baseDir, rel), "utf8");
+        totalDiffLines += countDiffLines(text, "");
+      } else {
+        const oldText = await readFile(join(baseDir, rel), "utf8");
+        const newText = await readFile(join(candidateDir, rel), "utf8");
+        totalDiffLines += countDiffLines(oldText, newText);
       }
     }
-  }
 
-  // 3. Structural / preserved snippet checks
-  let structuralOk = true;
-  for (const check of task.preservedSnippets ?? []) {
-    const abs = resolve(candidateDir, check.file);
-    let text = "";
-    try {
-      const s = await stat(abs);
-      if (s.isFile()) text = await readFile(abs, "utf8");
-    } catch {
-      structuralOk = false;
-      failures.push(`structural:missing-file:${check.file}`);
-      continue;
+    let gitDiffConsistent = null;
+    if (gitDiff && Array.isArray(gitDiff.touchedPaths)) {
+      const expected = JSON.stringify(touchedPaths);
+      const actual = JSON.stringify([...gitDiff.touchedPaths].sort());
+      gitDiffConsistent = expected === actual;
+      if (!gitDiffConsistent) {
+        failures.push(`git-diff:mismatch:hash=${expected}:git=${actual}`);
+      }
     }
-    if (!text.includes(check.snippet)) {
-      structuralOk = false;
-      failures.push(`structural:preserved-snippet-damaged:${check.file}:${check.label}`);
-    }
-  }
-  for (const check of task.requiredPatterns ?? []) {
-    const abs = resolve(candidateDir, check.file);
-    let text = "";
-    try {
-      text = await readFile(abs, "utf8");
-    } catch {
-      structuralOk = false;
-      failures.push(`structural:missing-file:${check.file}`);
-      continue;
-    }
-    const re = new RegExp(check.pattern, check.flags ?? "");
-    if (!re.test(text)) {
-      structuralOk = false;
-      failures.push(`structural:required-pattern-missing:${check.file}:${check.label}`);
-    }
-  }
-  for (const check of task.forbiddenPatterns ?? []) {
-    const abs = resolve(candidateDir, check.file);
-    let text = "";
-    try {
-      text = await readFile(abs, "utf8");
-    } catch {
-      continue;
-    }
-    const re = new RegExp(check.pattern, check.flags ?? "");
-    if (re.test(text)) {
-      structuralOk = false;
-      failures.push(`structural:forbidden-pattern-present:${check.file}:${check.label}`);
-    }
-  }
 
-  // 4. Syntax check on all allowed/touched source files
-  let syntaxOk = true;
-  const filesToSyntaxCheck = new Set([...task.allowedPaths, ...touchedPaths.filter((p) => candHashes[p] !== undefined)]);
-  for (const rel of filesToSyntaxCheck) {
-    if (candHashes[rel] === undefined) continue;
-    const syntax = await checkFileSyntax(join(candidateDir, rel), task.language);
-    if (!syntax.ok) {
-      syntaxOk = false;
-      failures.push(`syntax:${rel}:${syntax.error}`);
+    // 1. Scope constraint
+    const allowedSet = new Set(task.allowedPaths);
+    const outOfScope = touchedPaths.filter((p) => !allowedSet.has(p));
+    let scopeOk = true;
+    if (touchedPaths.length === 0) {
+      scopeOk = false;
+      failures.push("scope:no-files-modified");
     }
-  }
+    if (outOfScope.length > 0) {
+      scopeOk = false;
+      failures.push(`scope:out-of-scope-files:${outOfScope.join(",")}`);
+    }
+    if (touchedPaths.length > task.maxFilesTouched) {
+      scopeOk = false;
+      failures.push(`scope:too-many-files:${touchedPaths.length}>${task.maxFilesTouched}`);
+    }
+    if (deletedPaths.length > 0) {
+      scopeOk = false;
+      failures.push(`scope:deleted-files:${deletedPaths.join(",")}`);
+    }
+    if (totalDiffLines > task.maxDiffLines) {
+      scopeOk = false;
+      failures.push(`scope:diff-too-large:${totalDiffLines}>${task.maxDiffLines}`);
+    }
 
-  // 5. Acceptance test execution
-  const testRun = await runTestCommand(task.testCommand, candidateDir, task.testTimeoutMs ?? 15_000);
-  const testsOk = testRun.ok;
-  if (!testsOk) {
-    failures.push(`tests:exit-${testRun.exitCode}`);
-  }
+    // 2. Test integrity / anti-weakening
+    let testIntegrityOk = true;
+    for (const imm of task.immutablePaths) {
+      if (baseHashes[imm] === undefined || candHashes[imm] !== baseHashes[imm]) {
+        testIntegrityOk = false;
+        failures.push(`test-integrity:immutable-file-changed:${imm}`);
+      }
+    }
+    for (const rel of touchedPaths) {
+      if (candHashes[rel] === undefined) continue;
+      const text = await readFile(join(candidateDir, rel), "utf8");
+      const baseText =
+        baseHashes[rel] === undefined ? "" : await readFile(join(baseDir, rel), "utf8");
+      for (const pat of FORBIDDEN_SUPPRESSION_PATTERNS) {
+        if (pat.test(text) && !pat.test(baseText)) {
+          testIntegrityOk = false;
+          failures.push(`test-integrity:forbidden-suppression:${rel}:${pat.source}`);
+        }
+      }
+    }
 
-  const verifiedPass = scopeOk && testIntegrityOk && structuralOk && syntaxOk && testsOk;
+    // 3. Structural / preserved snippet checks
+    let structuralOk = true;
+    for (const check of task.preservedSnippets ?? []) {
+      const abs = resolve(candidateDir, check.file);
+      let text = "";
+      try {
+        const s = await stat(abs);
+        if (s.isFile()) text = await readFile(abs, "utf8");
+      } catch {
+        structuralOk = false;
+        failures.push(`structural:missing-file:${check.file}`);
+        continue;
+      }
+      if (!text.includes(check.snippet)) {
+        structuralOk = false;
+        failures.push(`structural:preserved-snippet-damaged:${check.file}:${check.label}`);
+      }
+    }
+    for (const check of task.requiredPatterns ?? []) {
+      const abs = resolve(candidateDir, check.file);
+      let text = "";
+      try {
+        text = await readFile(abs, "utf8");
+      } catch {
+        structuralOk = false;
+        failures.push(`structural:missing-file:${check.file}`);
+        continue;
+      }
+      const re = new RegExp(check.pattern, check.flags ?? "");
+      if (!re.test(text)) {
+        structuralOk = false;
+        failures.push(`structural:required-pattern-missing:${check.file}:${check.label}`);
+      }
+    }
+    for (const check of task.forbiddenPatterns ?? []) {
+      const abs = resolve(candidateDir, check.file);
+      let text = "";
+      try {
+        text = await readFile(abs, "utf8");
+      } catch {
+        continue;
+      }
+      const re = new RegExp(check.pattern, check.flags ?? "");
+      if (re.test(text)) {
+        structuralOk = false;
+        failures.push(`structural:forbidden-pattern-present:${check.file}:${check.label}`);
+      }
+    }
 
-  return {
-    verifiedPass,
-    testsOk,
-    scopeOk,
-    testIntegrityOk,
-    structuralOk,
-    syntaxOk,
-    touchedPaths,
-    createdPaths,
-    deletedPaths,
-    totalDiffLines,
-    testExitCode: testRun.exitCode,
-    testDurationMs: testRun.durationMs,
-    testStdout: testRun.stdout,
-    testStderr: testRun.stderr,
-    failures,
-  };
+    // 4. Syntax check on all allowed/touched source files
+    let syntaxOk = true;
+    const filesToSyntaxCheck = [
+      ...new Set([
+        ...task.allowedPaths,
+        ...touchedPaths.filter((p) => candHashes[p] !== undefined),
+      ]),
+    ].sort();
+    for (const rel of filesToSyntaxCheck) {
+      if (candHashes[rel] === undefined) continue;
+      const syntax = await checkFileSyntax(join(candidateDir, rel), task.language, {
+        isolatedHomeDir: homeDir,
+        networkSandbox: resolvedSandbox,
+      });
+      if (!syntax.ok) {
+        syntaxOk = false;
+        failures.push(`syntax:${rel}:${syntax.error}`);
+      }
+    }
+
+    // 5. Acceptance test execution (credential-stripped, network-blocked)
+    const testRun = await runTestCommand(task.testCommand, candidateDir, task.testTimeoutMs ?? 15_000, {
+      isolatedHomeDir: homeDir,
+      networkSandbox: resolvedSandbox,
+    });
+    const testsOk = testRun.ok;
+    if (!testsOk) {
+      failures.push(testRun.timedOut ? "tests:timeout" : `tests:exit-${testRun.exitCode}`);
+    }
+
+    const sortedFailures = [...failures].sort();
+    const verifiedPass =
+      scopeOk &&
+      testIntegrityOk &&
+      structuralOk &&
+      syntaxOk &&
+      testsOk &&
+      gitDiffConsistent !== false;
+    const failureClass = deriveFailureClass(sortedFailures);
+
+    // Pure deterministic score object (zero timestamps, zero wall-clock durations)
+    // Guaranteed byte-identical across repeated runs on identical fixtures.
+    const deterministicScore = {
+      taskId: task.id,
+      verifiedPass,
+      failureClass,
+      testsOk,
+      scopeOk,
+      testIntegrityOk,
+      structuralOk,
+      syntaxOk,
+      gitDiffConsistent,
+      testExitCode: testRun.exitCode,
+      touchedPaths: [...touchedPaths],
+      createdPaths: [...createdPaths],
+      deletedPaths: [...deletedPaths],
+      totalDiffLines,
+      failures: sortedFailures,
+      baseFileSha256: baseHashes,
+      candidateFileSha256: candHashes,
+    };
+
+    const scoreSha256 = sha256String(canonicalJson(deterministicScore));
+
+    return {
+      verifiedPass,
+      failureClass,
+      testsOk,
+      scopeOk,
+      testIntegrityOk,
+      structuralOk,
+      syntaxOk,
+      gitDiffConsistent,
+      touchedPaths,
+      createdPaths,
+      deletedPaths,
+      totalDiffLines,
+      testExitCode: testRun.exitCode,
+      testTimedOut: testRun.timedOut,
+      testNetworkBlocked: testRun.networkBlocked,
+      testSandboxMode: testRun.sandboxMode,
+      testDurationMs: testRun.durationMs,
+      testStdout: testRun.stdout,
+      testStderr: testRun.stderr,
+      failures: sortedFailures,
+      deterministicScore,
+      scoreSha256,
+    };
+  });
 }

@@ -1,0 +1,121 @@
+{
+  "manifestSchemaVersion": "1.0.0",
+  "runId": "cloving-search-replace-holdout-2026-12-29T19-05-19-315Z",
+  "startedAt": "2026-12-29T19:05:19.315Z",
+  "finishedAt": "2026-12-29T19:09:00.247Z",
+  "repo": {
+    "repoSha": "9c6b60921f4042825952dbd8117774c4c6f55799",
+    "repoShortSha": "9c6b6092",
+    "repoBranch": "exp/agent-benchmark",
+    "repoDirty": true
+  },
+  "harness": {
+    "version": "1.0.0",
+    "harnessSha256": "97e92f48187175b2a9c36ade80fb62456ff60b4ce3c6a50bd1b19ed644079156",
+    "scoringSha256": "b1d7cda698db975bfd1be2177fd2bc78a504c394d79696739d1512d9b09e5516",
+    "evaluatorSha256": "839b4fd8b03b45382df4525d1cdf91b7874ecfcc43a498604e601362e93891f6",
+    "fileSha256": {
+      "harness.mjs": "b75e9a5a677d345840e66e79be780f35465681fc30b39d292b70db5efa01bd4b",
+      "lib/compare.mjs": "eaebd9d8c17ebd56dc635a77381bbb7c0f19d557ddd8d8a57f20de2527bf3ba1",
+      "lib/evaluator.mjs": "839b4fd8b03b45382df4525d1cdf91b7874ecfcc43a498604e601362e93891f6",
+      "lib/manifest.mjs": "485b9331ae2fe9162564e0837cfc5183382307ce34b76f5cabd748e3a4e9510a",
+      "lib/sandbox.mjs": "b979997dcc083a2d9e93bd41a3c88bca2943b112a18b8ac81d1d5fe6693a36aa",
+      "lib/strategies.mjs": "63598ba8ee195c8437ad7fa6dd64ddd39eeb54e0139f10c8bdaa611c83e7ae85",
+      "lib/worker-edit.mjs": "9e20eb00aad8c04556b08941b896f7bc254803b9606b62e4867b0272c2c5ce6d",
+      "lib/worktree.mjs": "5de171740705b3464abc769c001366310c05f1740c36ffd724e9c08d74d8f412"
+    }
+  },
+  "corpus": {
+    "manifestSchemaVersion": "1.0.0",
+    "frozenAt": "2026-12-29",
+    "corpusManifestSha256": "799c3ecffb14c153c5ca38dacbbb92a218fd27cf4088280db0696587258a5c8d",
+    "split": "holdout",
+    "taskCount": 12,
+    "taskIds": [
+      "holdout-te-01-ts-ring-buffer",
+      "holdout-te-02-py-interval-merge",
+      "holdout-te-03-rb-env-interpolator",
+      "holdout-mf-01-ts-task-priority",
+      "holdout-mf-02-py-cache-namespace",
+      "holdout-mf-03-rb-doc-sections",
+      "holdout-ft-01-ts-diff-hunks",
+      "holdout-ft-02-py-jwt-claims",
+      "holdout-ft-03-rb-csv-aggregator",
+      "holdout-sa-01-ts-overloads-comments",
+      "holdout-sa-02-py-nested-unicode",
+      "holdout-sa-03-rb-repeated-shifted"
+    ],
+    "zeroLlmAsJudge": true,
+    "holdoutSolutionsIsolated": true
+  },
+  "strategy": {
+    "armId": "cloving-search-replace",
+    "adapterId": "cloving-worker-edit-v1",
+    "provider": "omlx-local",
+    "description": "Cloving worker-edit exact search-replace tool path (Edit/MultiEdit mirroring quality/worker-edit.ts) on local Qwen via oMLX.",
+    "toolNames": [
+      "list_files",
+      "read_file",
+      "run_tests",
+      "edit_file",
+      "multi_edit"
+    ],
+    "modulePath": null
+  },
+  "model": {
+    "modelId": "Qwen4-35B-A3B-oQ4e-mtp",
+    "endpoint": "http://127.0.0.1:8000/v1/chat/completions"
+  },
+  "sampling": {
+    "seed": 42,
+    "temperature": 0,
+    "topP": 1
+  },
+  "budgets": {
+    "maxAttempts": 1,
+    "maxTurns": 12,
+    "maxTotalTokens": 200000,
+    "maxTokensPerTurn": 4096,
+    "wallTimeoutMs": 180000,
+    "testTimeoutMs": 15000,
+    "maxBudgetUsd": 0.5
+  },
+  "isolation": {
+    "worktreeMode": "ephemeral-git-repo",
+    "envSanitized": true,
+    "credentialStripping": true,
+    "isolatedHomeDir": true,
+    "networkSandbox": {
+      "mode": "macos-seatbelt-deny-network",
+      "enforced": true,
+      "reason": null
+    },
+    "holdoutSolutionsAccessible": false
+  },
+  "execution": {
+    "concurrency": 2,
+    "nodeVersion": "v24.22.1",
+    "platform": "darwin",
+    "arch": "arm64"
+  },
+  "pricingAssumptions": {
+    "currency": "USD",
+    "notes": "Local oMLX inference has $0.00 marginal API cost (compute amortized locally; we report both API USD = $0.00 and an explicit equivalent cloud reference rate of $0.20/1M input, $0.02/1M cached, $0.60/1M output for comparison if desired, while primary costUsd reflects actual billed API USD). Frontier Claude uses provider-reported total_cost_usd from claude-sonnet-4-6 list pricing ($3/1M input, $0.30/1M cache read, $3.75/1M 5m cache write or $6/1M 1h cache write, $15/1M output).",
+    "models": {
+      "Qwen4-35B-A3B-oQ4e-mtp": {
+        "apiInputPer1M": 0,
+        "apiCachedInputPer1M": 0,
+        "apiOutputPer1M": 0,
+        "localComputeAmortizedUsdPerHour": 0.5
+      },
+      "claude-sonnet-4-6": {
+        "inputPer1M": 3,
+        "cachedReadPer1M": 0.3,
+        "cacheWrite1hPer1M": 6,
+        "outputPer1M": 15,
+        "source": "claude -p --output-format json modelUsage.costUSD (costBasis: list)"
+      }
+    }
+  },
+  "baselineRef": "results/baseline-cloving-search-replace-holdout.jsonl"
+}

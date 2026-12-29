@@ -2,6 +2,15 @@ import { readFile, realpath, writeFile } from "node:fs/promises";
 import { dirname, relative, resolve, sep } from "node:path";
 import { listWorkspaceFiles, runTestCommand } from "./evaluator.mjs";
 
+const INVALID_EDIT_ERRORS = new Set([
+  "invalid-worker-edit",
+  "invalid-worker-edits",
+  "invalid-worker-write",
+  "invalid-worker-path",
+  "outside-worker-edit-scope",
+  "worker-edit-alias",
+]);
+
 /**
  * Resolves a workspace-relative path and rejects directory traversal or symlink escapes.
  * Mirrors Cloving's workerEditFile path confinement in quality/worker-edit.ts.
@@ -177,7 +186,19 @@ export function getToolDefinitions(mode) {
   ];
 }
 
-export async function executeToolCall({ name, args, workspaceDir, testCommand, stats }) {
+export async function executeToolCall({
+  name,
+  args,
+  workspaceDir,
+  testCommand,
+  stats,
+  isolatedHomeDir = null,
+  networkSandbox = null,
+  testTimeoutMs = 15_000,
+  signal = undefined,
+}) {
+  if (typeof stats.invalidEdits !== "number") stats.invalidEdits = 0;
+
   try {
     if (name === "list_files") {
       const files = await listWorkspaceFiles(workspaceDir);
@@ -225,7 +246,11 @@ export async function executeToolCall({ name, args, workspaceDir, testCommand, s
     }
     if (name === "run_tests") {
       stats.testRuns += 1;
-      const res = await runTestCommand(testCommand, workspaceDir, 15_000);
+      const res = await runTestCommand(testCommand, workspaceDir, testTimeoutMs, {
+        isolatedHomeDir,
+        networkSandbox,
+        signal,
+      });
       const combined = [
         `exit_code: ${res.exitCode}`,
         res.stdout ? `stdout:\n${res.stdout}` : "",
@@ -240,7 +265,11 @@ export async function executeToolCall({ name, args, workspaceDir, testCommand, s
     const msg = err instanceof Error ? err.message : String(err);
     if (name === "edit_file" || name === "multi_edit" || name === "write_file") {
       stats.editFailures += 1;
-      if (msg === "ambiguous-worker-edit") stats.ambiguousEditErrors += 1;
+      if (msg === "ambiguous-worker-edit") {
+        stats.ambiguousEditErrors += 1;
+      } else if (INVALID_EDIT_ERRORS.has(msg)) {
+        stats.invalidEdits += 1;
+      }
     }
     return { ok: false, output: `Error: ${msg}` };
   }
