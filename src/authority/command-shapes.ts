@@ -46,6 +46,9 @@ export const effectShapes: Readonly<Record<string, Shape>> = {
       ["spendLimitUsd", "recordedCostUsd"],
     ],
     validators: { target: effectTarget },
+    consistent: (fields) =>
+      fields["target"] !== "" ||
+      (fields["capability"] === "usebeads" && fields["method"] === "ready"),
   },
   "grant-lease": {
     required: ["operationId", "leaseGeneration", "expiresAt", "capacity"],
