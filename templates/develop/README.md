@@ -81,8 +81,8 @@ export async function developFeed() {
 }
 ```
 
-In `develop.declaration.json`, set `workflow.effectLimit` to 100 for the
-default options or 106 with `red-green` (the wrapper adds 19 to the base counts
+In `develop.declaration.json`, set `workflow.effectLimit` to 118 for the
+default options or 124 with `red-green` (the wrapper adds 37 to the base counts
 of 81 and 87). The wrapper does not carry the `panel`, `record`, or person
 partial-choice option edits to the round flow; keep those options unselected or
 adapt the wrapper calls in `develop/usebeads.ts`. Raise
@@ -102,8 +102,9 @@ beads with the GitHub `cloving: ready` picks, keeps the shared limits of 20
 picks and 50 skips, and skips a bead whose `external_ref` names a ready issue of
 this repository. Each bead pick carries the `UseBeads bead: <tracker>/<id>`
 line. `developWithBeads` claims the bead before the work starts, renews its lease
-before opening the pull request and again after review before merging, and
-comments the pull request URL. After a merge it closes the bead with the URL as
+before opening the pull request and again after review, immediately before
+merging and before each merge retry, and comments the pull request URL. After a
+merge it closes the bead with the URL as
 the reason. An unmerged close comments the URL and sets the bead to `blocked`,
 and partial work comments and releases the bead to ready. A generic blocked stop
 comments `Development blocked: <reason>` and sets the bead to `blocked`. A lost

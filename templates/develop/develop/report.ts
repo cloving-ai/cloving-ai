@@ -5,7 +5,6 @@ import {
   type PullRequest,
   type TicketStatus,
 } from "cloving/workflows";
-import { protectedEffect } from "cloving/workflows/steps/protected-effect";
 import {
   developTurn,
   type DevelopLessons,
@@ -71,7 +70,11 @@ export interface DevelopTask {
 }
 
 function ticketIssue(ticket: string) {
-  const match = /^GitHub issue: ([\w.-]+)\/([\w.-]+)#(\d+)/m.exec(ticket);
+  const line = ticket
+    .split(/\r?\n/)
+    .find((text) => text.startsWith("GitHub issue:"));
+  if (line === undefined) return null;
+  const match = /^GitHub issue: ([\w.-]+)\/([\w.-]+)#(\d+)/.exec(line);
   if (match === null) return null;
   return {
     owner: match[1] ?? "",
@@ -332,23 +335,6 @@ export type BeadRenew = BeadStep & { readonly key: string };
 
 export function beforeMergeKey(retry: number): string {
   return retry === 0 ? "before-merge" : `before-merge:retry-${String(retry)}`;
-}
-
-export async function renewBead(
-  request: BeadRenew,
-): Promise<CycleOutcome | null> {
-  const { input, round, key } = request;
-  const bead = beadOf(input);
-  if (bead === null) return null;
-  const result = await protectedEffect({
-    scope: { phase: "usebeads", operation: "renew", round, key },
-    capability: "usebeads",
-    method: "renew",
-    target: bead.id,
-    units: 1,
-    payload: "{}",
-  });
-  return beadFailed(result) ? blockedBead(input, "bead-lease-lost") : null;
 }
 export type BeadRelease = {
   readonly bead: TicketBead;

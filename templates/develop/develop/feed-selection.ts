@@ -43,7 +43,7 @@ export interface BlockerState {
 }
 
 function singleLine(text: string): string {
-  return text.replace(/[\r\n]+/g, " ");
+  return text.replace(/[\r\n\u2028\u2029]+/g, " ");
 }
 
 function markerSafe(text: string): string {

@@ -346,7 +346,7 @@ await test("UB-4 opt-in UseBeads wrappers pass folder admission", async () => {
         ...declaration,
         workflow: {
           ...workflow,
-          effectLimit: 100,
+          effectLimit: 118,
           capabilities: ["claude", "github", "usebeads"],
         },
         methods: {
@@ -363,7 +363,10 @@ await test("UB-4 opt-in UseBeads wrappers pass folder admission", async () => {
         },
       }),
     );
-    const loaded = await loadWorkflowFolders(folderInput(directory));
+    const loaded = await loadWorkflowFolders({
+      ...folderInput(directory),
+      limits: { effects: 118, chain: 5 },
+    });
     assert.deepEqual([loaded.refusals, loaded.candidates.length], [[], 1]);
     const candidate = loaded.candidates[0];
     assert.ok(candidate);
@@ -374,8 +377,8 @@ await test("UB-4 opt-in UseBeads wrappers pass folder admission", async () => {
     assert.deepEqual(analysis.unsupportedForms, []);
     const work = analysis.workflows?.["develop"];
     assert.ok(work);
-    assert.equal(work.knownCallCount, 100);
-    assert.equal(work.knownUnitTotal, 100);
+    assert.equal(work.knownCallCount, 118);
+    assert.equal(work.knownUnitTotal, 118);
     assert.equal(
       await readFile(join(folder, "develop.ts"), "utf8"),
       optInSource,

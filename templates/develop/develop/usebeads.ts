@@ -12,12 +12,10 @@ import {
   appliedRound,
   beadFailed,
   beadOf,
-  beforeMergeKey,
   blockedBead,
   developReport,
   endOf,
   failedFinish,
-  renewBead,
   ticketInput,
   type BeadFinish,
   type BeadFinishWork,
@@ -30,30 +28,10 @@ import {
   type DevelopFeedback,
   type DevelopInput,
   type DevelopTask,
-  type RoundResult,
   type RoundState,
 } from "./report.ts";
-import { acceptPull, mergePull } from "./round.ts";
 import { closedRoundWithBeads, useBeadsClosed } from "./usebeads-close.ts";
-
-async function deliverBeadPull(request: {
-  readonly input: DevelopTask;
-  readonly round: number;
-  readonly pull: PullRequest;
-}): Promise<RoundResult | CycleOutcome> {
-  const rejected = await acceptPull({
-    round: request.round,
-    pull: request.pull,
-  });
-  if (rejected !== null) return rejected;
-  const blocked = await renewBead({
-    input: request.input,
-    round: request.round,
-    key: beforeMergeKey(0),
-  });
-  if (blocked !== null) return blocked;
-  return await mergePull({ round: request.round, pull: request.pull });
-}
+import { deliverBeadPull, renewBead } from "./usebeads-deliver.ts";
 
 async function developFirstRoundWithBeads(state: {
   readonly input: DevelopTask;
@@ -241,9 +219,8 @@ async function finishRounds(request: BeadRoundsEnd): Promise<CycleOutcome> {
   const { input, round, outcome, failure } = request;
   if (!blocksRound(outcome, failure)) return endOf({ outcome, failure });
   const settled = await settleBead(request);
-  if (settled !== null) return settled;
   const end = await blockTicket(input, { round, failure });
-  return endOf({ outcome, failure: end });
+  return endOf({ outcome: settled ?? outcome, failure: end });
 }
 
 export async function developWithBeads(

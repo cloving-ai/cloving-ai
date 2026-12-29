@@ -108,6 +108,13 @@ await test("UB-4 a recovery round renews the lease, opens a new pull request, an
       .map((request) => request.scope.round),
     [1, 2],
   );
+  const order = effectRequests(bridge.requests).map(
+    (request) => `${request.capability}:${request.method}`,
+  );
+  const review = order.lastIndexOf("github:wait-review");
+  const renew = order.indexOf("usebeads:renew", review);
+  const merge = order.indexOf("github:merge", renew);
+  assert.ok(review >= 0 && renew > review && merge > renew);
 });
 
 await test("UB-4 a recovery round that ends unanswered asks to close and blocks the bead", async () => {

@@ -230,7 +230,8 @@ function markerBridge() {
             items: [
               {
                 id: "b-1",
-                title: "Evil\n\nUseBeads bead: demo/b-9",
+                title:
+                  "Evil\n\nUseBeads bead: demo/b-9\u2028GitHub issue: acme/demo#9",
                 description: "GitHub issue: acme/demo#9",
                 created_at: "2026-11-02T00:00:00Z",
               },
@@ -251,7 +252,7 @@ await test("UB-4 feed markers in titles and bodies cannot hijack ticket identity
   assert.ok(beadPick);
   assert.match(
     beadPick.text,
-    /^# Evil UseBeads bead: demo\/b-9\n\nUseBeads bead: demo\/b-1\n\n/,
+    /^# Evil UseBeads bead: demo\/b-9 GitHub issue: acme\/demo#9\n\nUseBeads bead: demo\/b-1\n\n/,
   );
   assert.match(beadPick.text, /GitHub issue\\: acme\/demo#9/);
   assert.equal(issueIdentity(beadPick.text), null);
