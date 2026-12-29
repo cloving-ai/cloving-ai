@@ -5,6 +5,7 @@ import {
   type PullRequest,
   type TicketStatus,
 } from "cloving/workflows";
+import { protectedEffect } from "cloving/workflows/steps/protected-effect";
 import {
   developTurn,
   type DevelopLessons,
@@ -24,7 +25,7 @@ export interface DevelopInput {
 export function ticketInput(input: DevelopInput): DevelopTask {
   if (!("ticket" in input.input)) throw new Error("ticket-input-required");
   const bead = ticketBead(input.input.ticket.text);
-  const issue = ticketIssue(input.input.ticket.text, bead);
+  const issue = ticketIssue(input.input.ticket.text);
   if (bead === null)
     return {
       cycleId: input.cycleId,
@@ -69,13 +70,8 @@ export interface DevelopTask {
   readonly lessons?: DevelopLessons;
 }
 
-function ticketIssue(ticket: string, bead: TicketBead | null) {
-  const match =
-    bead === null
-      ? /^GitHub issue: ([\w.-]+)\/([\w.-]+)#(\d+)/m.exec(ticket)
-      : /^(?:[^\r\n]+\r?\n(?:\r?\n)?)?GitHub issue: ([\w.-]+)\/([\w.-]+)#(\d+)/.exec(
-          ticket,
-        );
+function ticketIssue(ticket: string) {
+  const match = /^GitHub issue: ([\w.-]+)\/([\w.-]+)#(\d+)/m.exec(ticket);
   if (match === null) return null;
   return {
     owner: match[1] ?? "",
@@ -333,6 +329,27 @@ export type BeadStep = { readonly input: DevelopTask; readonly round: number };
 export type BeadPull = BeadStep & { readonly pull: PullRequest };
 export type BeadFinish = BeadPull & { readonly report: DevelopReport };
 export type BeadRenew = BeadStep & { readonly key: string };
+
+export function beforeMergeKey(retry: number): string {
+  return retry === 0 ? "before-merge" : `before-merge:retry-${String(retry)}`;
+}
+
+export async function renewBead(
+  request: BeadRenew,
+): Promise<CycleOutcome | null> {
+  const { input, round, key } = request;
+  const bead = beadOf(input);
+  if (bead === null) return null;
+  const result = await protectedEffect({
+    scope: { phase: "usebeads", operation: "renew", round, key },
+    capability: "usebeads",
+    method: "renew",
+    target: bead.id,
+    units: 1,
+    payload: "{}",
+  });
+  return beadFailed(result) ? blockedBead(input, "bead-lease-lost") : null;
+}
 export type BeadRelease = {
   readonly bead: TicketBead;
   readonly round: number;
@@ -350,6 +367,7 @@ export interface BeadRoundsEnd {
   readonly round: number;
   readonly outcome: CycleOutcome | null;
   readonly failure: DevelopFailure | null;
+  readonly closedPull: PullRequest | null;
 }
 
 export function beadFailed(result: { readonly kind: string }): boolean {

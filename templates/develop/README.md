@@ -102,12 +102,13 @@ beads with the GitHub `cloving: ready` picks, keeps the shared limits of 20
 picks and 50 skips, and skips a bead whose `external_ref` names a ready issue of
 this repository. Each bead pick carries the `UseBeads bead: <tracker>/<id>`
 line. `developWithBeads` claims the bead before the work starts, renews its lease
-before opening the pull request and before merging, and comments the pull
-request URL. After a merge it closes the bead with the URL as the reason. An
-unmerged close comments the URL and sets the bead to `blocked`, and partial
-work comments and releases the bead to ready. A lost claim ends the run with
-`bead-claim-lost`; a lost lease ends it with `bead-lease-lost` before the next
-write.
+before opening the pull request and again after review before merging, and
+comments the pull request URL. After a merge it closes the bead with the URL as
+the reason. An unmerged close comments the URL and sets the bead to `blocked`,
+and partial work comments and releases the bead to ready. A generic blocked stop
+comments `Development blocked: <reason>` and sets the bead to `blocked`. A lost
+claim ends the run with `bead-claim-lost`; a lost lease ends it with
+`bead-lease-lost` before the next write.
 
 `develop/next-ticket.mts` and `develop/ready-tickets.mts` stay for one release.
 The feed replaces these scripts. Both scripts still use `develop/ticket-queue.mts`

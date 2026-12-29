@@ -104,9 +104,7 @@ await test("UB-4 develops a bead: claims, renews, comments, and closes it after 
     beadCalls.every((request) => request.target === "b-1"),
     true,
   );
-  assert.deepEqual(JSON.parse(at(beadCalls, 0).payload), {
-    x_lease_seconds: 7200,
-  });
+  assert.deepEqual(JSON.parse(at(beadCalls, 0).payload), {});
   assert.match(parsedText(at(beadCalls, 2).payload), /pull\/7/);
   assert.deepEqual(JSON.parse(at(beadCalls, 4).payload), { reason: "pull/7" });
   assert.equal(

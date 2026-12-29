@@ -100,7 +100,6 @@ await test("UB-4 a recovery round renews the lease, opens a new pull request, an
     "comment",
     "renew",
     "renew",
-    "renew",
     "close",
   ]);
   assert.deepEqual(
@@ -155,8 +154,6 @@ await test("UB-4 a recovery round that ends unanswered asks to close and blocks 
     "claim",
     "renew",
     "comment",
-    "renew",
-    "renew",
     "renew",
     "comment",
     "update",
@@ -213,16 +210,7 @@ await test("UB-4 a closed recovery round reports a failed bead write-back", asyn
     );
     assert.deepEqual(
       usebeadsMethods(bridge.requests),
-      [
-        "claim",
-        "renew",
-        "comment",
-        "renew",
-        "renew",
-        "renew",
-        "comment",
-        "update",
-      ],
+      ["claim", "renew", "comment", "renew", "comment", "update"],
       method,
     );
   }

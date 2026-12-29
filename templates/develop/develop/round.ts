@@ -2,11 +2,7 @@ import type { CycleOutcome, PullRequest } from "cloving/workflows";
 import { mergeWhenGreen } from "cloving/workflows/steps/merge-when-green";
 import { acceptWork } from "./accept.ts";
 import { developReport } from "./report.ts";
-import {
-  type DevelopState,
-  type DevelopFeedback,
-  type RoundResult,
-} from "./report.ts";
+import type { DevelopState, DevelopFeedback, RoundResult } from "./report.ts";
 import { openPull, finishPull } from "./pull.ts";
 import { recover, retryMerge } from "./recovery.ts";
 
@@ -40,23 +36,30 @@ function recoveredFeedback(
   };
 }
 
-export async function deliverPull(request: {
+export async function acceptPull(request: {
   readonly round: number;
   readonly pull: PullRequest;
-}): Promise<RoundResult | CycleOutcome> {
-  const { round, pull } = request;
+}): Promise<RoundResult | null> {
+  const { pull } = request;
   const review = await acceptWork({
     target: pull.target,
     number: pull.number,
     commit: pull.commit,
   });
-  if (!review.accepted)
-    return {
-      merged: false,
-      reason: "review-changes",
-      output: review.feedback,
-      findings: review.findings,
-    };
+  if (review.accepted) return null;
+  return {
+    merged: false,
+    reason: "review-changes",
+    output: review.feedback,
+    findings: review.findings,
+  };
+}
+
+export async function mergePull(request: {
+  readonly round: number;
+  readonly pull: PullRequest;
+}): Promise<RoundResult | CycleOutcome> {
+  const { round, pull } = request;
   try {
     return await mergeWhenGreen({
       pull: pull,
@@ -66,4 +69,13 @@ export async function deliverPull(request: {
   } catch (error) {
     return await retryMerge({ pull, round, error });
   }
+}
+
+export async function deliverPull(request: {
+  readonly round: number;
+  readonly pull: PullRequest;
+}): Promise<RoundResult | CycleOutcome> {
+  const rejected = await acceptPull(request);
+  if (rejected !== null) return rejected;
+  return await mergePull(request);
 }
