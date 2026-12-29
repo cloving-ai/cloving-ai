@@ -94,7 +94,8 @@ export function updateInput(fields: Payload, call: Call): unknown {
   for (const [name, value] of Object.entries(changes))
     if (!/fencing/i.test(name)) patch[name] = value;
   for (const [name, value] of Object.entries(fields))
-    if (!updateKeys.has(name) && name !== "actor") patch[name] = value;
+    if (!updateKeys.has(name) && name !== "actor" && !/fencing/i.test(name))
+      patch[name] = value;
   return http.updateBody({
     ...baseAction(fields, call),
     patch,
