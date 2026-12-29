@@ -359,3 +359,19 @@ await test("UB-4 ticket input lowercases issue identity", () => {
   assert.equal(lower.issue.repository, "demo");
   assert.equal(lower.issue.number, 50);
 });
+
+await test("UB-4 ticket input accepts an underscore owner", () => {
+  const task = ticketInput({
+    cycleId: "run-1",
+    repository: "main-checkout",
+    input: {
+      ticket: {
+        id: "t-4",
+        text: "UseBeads bead: demo/b-18\r\nGitHub issue: jdoe_acme/demo#51 (open)\r\n",
+      },
+    },
+  });
+  assert.equal(task.issue?.owner, "jdoe_acme");
+  assert.equal(task.issue.repository, "demo");
+  assert.equal(task.issue.number, 51);
+});

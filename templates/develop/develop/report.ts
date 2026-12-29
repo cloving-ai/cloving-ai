@@ -75,7 +75,7 @@ function ticketIssue(ticket: string) {
     .filter((line) => line.startsWith("GitHub issue:"));
   if (markers.length !== 1) return null;
   const match =
-    /^GitHub issue: ([a-zA-Z0-9][a-zA-Z0-9-]*)\/([a-zA-Z0-9_.-]+)#([1-9][0-9]*)(?: \((?:open|closed)\))?\s*$/.exec(
+    /^GitHub issue: ([a-zA-Z0-9][a-zA-Z0-9_-]*)\/([a-zA-Z0-9_.-]+)#([1-9][0-9]*)(?: \((?:open|closed)\))?\s*$/.exec(
       markers[0] ?? "",
     );
   if (match === null) return null;
