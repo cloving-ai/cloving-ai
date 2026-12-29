@@ -52,7 +52,7 @@ function markerSafe(text: string): string {
 }
 
 function validOwner(owner: string): boolean {
-  return /^[a-zA-Z0-9][a-zA-Z0-9-]*$/.test(owner);
+  return /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(owner);
 }
 
 function validRepository(repository: string): boolean {
@@ -80,16 +80,21 @@ function httpsUrlOf(value: string): URL | null {
   }
 }
 
+function issuePathOf(url: URL): readonly [string, string, string] | null {
+  const parts = url.pathname.slice(1).split("/");
+  if (parts.some((part) => part === "")) return null;
+  if (parts.length !== 4 || parts[2] !== "issues") return null;
+  return [parts[0] ?? "", parts[1] ?? "", parts[3] ?? ""];
+}
+
 function issueRepositoryOf(
   issue: ReadyIssue,
 ): { readonly owner: string; readonly repository: string } | null {
   const url = httpsUrlOf(issue.url);
   if (url === null) return null;
-  const parts = url.pathname.split("/").filter(Boolean);
-  if (parts.length !== 4 || parts[2] !== "issues") return null;
-  const owner = parts[0] ?? "";
-  const repository = parts[1] ?? "";
-  const number = parts[3] ?? "";
+  const parts = issuePathOf(url);
+  if (parts === null) return null;
+  const [owner, repository, number] = parts;
   if (!validOwner(owner) || !validRepository(repository)) return null;
   if (!matchingIssueNumber(number, issue.number)) return null;
   return { owner, repository };

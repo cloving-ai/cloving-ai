@@ -86,7 +86,6 @@ const rawBeads = [
   rawBead("b-2", {
     title: "No criteria",
     description: "Keep it simple.",
-    acceptance_criteria: null,
   }),
   rawBead("b-3", {
     title: "Only criteria",
@@ -104,8 +103,10 @@ const malformedIssues = [
   { ...issue(731), url: "https://github.com/acme/../issues/731" },
   { ...issue(733), url: "https://github.com/acme/demo/issues/732" },
   { ...issue(734), url: "https://github.com/acme/issues/734" },
+  { ...issue(735), url: "https://github.com/acme//demo/issues/735" },
   { ...issue(736), url: "https://github.com/acme/demo/pull/736" },
   { ...issue(737), url: "not a url" },
+  { ...issue(738), url: "https://github.com/acme/demo/issues/738/" },
 ];
 
 await test("UB-4 ready bead picks carry acceptance criteria", () => {
@@ -155,6 +156,24 @@ await test("UB-4 ready bead feed rejects invalid acceptance criteria", () => {
   );
 });
 
+await test("UB-4 ready bead accepts null acceptance criteria as missing", () => {
+  const rows = [
+    rawBead("b-7", {
+      title: "Null criteria",
+      description: "Keep it simple.",
+      acceptance_criteria: null,
+    }),
+  ];
+  const ready = readyBeadsOf(JSON.stringify({ items: rows }), "demo");
+  const result = mixedSelected([], { beads: ready, states: [], active: [] });
+  assert.deepEqual(result.picks, [
+    {
+      id: "bead:b-7",
+      text: "# Null criteria\n\nUseBeads bead: demo/b-7\n\nKeep it simple.",
+    },
+  ]);
+});
+
 await test("UB-4 selection accepts Enterprise URLs and skips malformed ones", () => {
   const enterprise = {
     ...issue(729),
@@ -176,6 +195,27 @@ await test("UB-4 selection accepts Enterprise URLs and skips malformed ones", ()
       ["729"],
     );
     assert.deepEqual(result.skipped, skipped);
+  }
+});
+
+await test("UB-4 selection accepts an owner with an underscore in both paths", () => {
+  const managed = {
+    ...issue(7),
+    url: "https://github.com/jdoe_acme/demo/issues/7",
+  };
+  const context = { states: [], active: [] };
+  const results = [
+    selected([managed], context),
+    mixedSelected([managed], { ...context, beads: [] }),
+  ];
+  for (const result of results) {
+    assert.deepEqual(result.picks, [
+      {
+        id: "7",
+        text: "# Task 7\n\nGitHub issue: jdoe_acme/demo#7\n\n",
+      },
+    ]);
+    assert.deepEqual(result.skipped, []);
   }
 });
 

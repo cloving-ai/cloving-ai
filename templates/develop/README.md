@@ -103,9 +103,10 @@ id and rely on the configured tracker for write-back. `useBeadsFeed` merges read
 beads with the GitHub `cloving: ready` picks, keeps the shared limits of 20
 picks and 50 skips, and skips a bead whose `external_ref` names a ready issue of
 this repository. Each bead pick carries the `UseBeads bead: <tracker>/<id>`
-line and, when present, its acceptance criteria under
-`## Acceptance criteria`. `developWithBeads` claims the bead before the work
-starts, renews its lease
+line and, when present as a string, its acceptance criteria under
+`## Acceptance criteria`; a null or absent field means none, and any other
+value makes the feed result invalid. `developWithBeads` claims the bead before
+the work starts, renews its lease
 before opening the pull request and again after review, immediately before
 merging and before each merge retry, and comments the pull request URL. After a
 merge it closes the bead with the URL as
