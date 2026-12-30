@@ -22,6 +22,33 @@ export function flagString(flags: FlagMap, key: string): string | null {
   return typeof value === "string" ? value : null;
 }
 
+function parseSingleTaskId(raw: string): string[] {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) throw new Error("Invalid --task: empty task ID");
+  return [trimmed];
+}
+
+export function parseTaskIdsFlag(flags: FlagMap): string[] | null {
+  if (flags["task"] === true) {
+    throw new Error("Invalid --task: missing task ID value");
+  }
+  if (flags["tasks"] === true) {
+    throw new Error("Invalid --tasks: missing task ID list");
+  }
+  const single = flagString(flags, "task");
+  if (single !== null) return parseSingleTaskId(single);
+  const list = flagString(flags, "tasks");
+  if (list === null) return null;
+  const parsed = list
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+  if (parsed.length === 0) {
+    throw new Error("Invalid --tasks: empty task ID list");
+  }
+  return parsed;
+}
+
 export function parsePositiveIntFlag(
   flags: FlagMap,
   spec: { readonly key: string; readonly fallback: number },

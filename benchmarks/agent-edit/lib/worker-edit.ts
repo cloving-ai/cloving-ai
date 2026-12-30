@@ -1,10 +1,18 @@
 import { constants } from "node:fs";
-import { lstat, open, readFile, realpath } from "node:fs/promises";
+import { lstat, open, realpath } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 import { runTestCommand } from "./evaluator.ts";
 import { isRecord } from "./json-decode.ts";
-import type { SandboxState, StrategyStats } from "./types.ts";
-import { listWorkspaceFiles } from "./workspace-bundle.ts";
+import type {
+  DirectoryIdentity,
+  SandboxState,
+  StrategyStats,
+} from "./types.ts";
+import {
+  assertDirectoryIdentity,
+  listWorkspaceFiles,
+} from "./workspace-bundle.ts";
+export { getToolDefinitions, type ToolDefinition } from "./worker-tools.ts";
 
 const INVALID_EDIT_ERRORS = new Set([
   "invalid-worker-edit",
@@ -15,15 +23,6 @@ const INVALID_EDIT_ERRORS = new Set([
   "forbidden-git-path",
   "worker-edit-alias",
 ]);
-
-export interface ToolDefinition {
-  readonly type: "function";
-  readonly function: {
-    readonly name: string;
-    readonly description: string;
-    readonly parameters: Readonly<Record<string, unknown>>;
-  };
-}
 
 function isEnoent(err: unknown): boolean {
   return err instanceof Error && "code" in err && err.code === "ENOENT";
@@ -55,11 +54,23 @@ async function verifyNoSymlinkEscape(
   }
 }
 
+const NOFOLLOW_READ_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW;
 const NOFOLLOW_WRITE_FLAGS =
   constants.O_WRONLY |
   constants.O_CREAT |
   constants.O_TRUNC |
   constants.O_NOFOLLOW;
+
+async function readFileNoFollow(absPath: string): Promise<string> {
+  const handle = await open(absPath, NOFOLLOW_READ_FLAGS);
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) throw new Error("worker-edit-alias");
+    return await handle.readFile("utf8");
+  } finally {
+    await handle.close();
+  }
+}
 
 async function writeFileNoFollow(
   absPath: string,
@@ -140,116 +151,6 @@ export function applyClovingEdit(source: string, edit: unknown): string {
   );
 }
 
-function makeTool(
-  name: string,
-  spec: {
-    readonly description: string;
-    readonly properties: Readonly<Record<string, unknown>>;
-    readonly required: readonly string[];
-  },
-): ToolDefinition {
-  return {
-    type: "function",
-    function: {
-      name,
-      description: spec.description,
-      parameters: {
-        type: "object",
-        properties: spec.properties,
-        required: spec.required,
-      },
-    },
-  };
-}
-
-function commonTools(): ToolDefinition[] {
-  return [
-    makeTool("list_files", {
-      description: "List all files in the workspace.",
-      properties: {},
-      required: [],
-    }),
-    makeTool("read_file", {
-      description: "Read a workspace file with 1-indexed line numbers.",
-      properties: {
-        path: { type: "string", description: "Workspace-relative file path." },
-      },
-      required: ["path"],
-    }),
-    makeTool("run_tests", {
-      description: "Run the acceptance test suite in the workspace.",
-      properties: {},
-      required: [],
-    }),
-  ];
-}
-
-function editFileTool(): ToolDefinition {
-  return makeTool("edit_file", {
-    description:
-      "Apply an exact substring search-and-replace edit to a file. Fails with ambiguous-worker-edit if old_string is not found or matches more than once unless replace_all is true.",
-    properties: {
-      path: { type: "string", description: "Workspace-relative file path." },
-      old_string: {
-        type: "string",
-        description: "Exact existing text to replace.",
-      },
-      new_string: { type: "string", description: "Exact replacement text." },
-      replace_all: {
-        type: "boolean",
-        description:
-          "Replace all occurrences instead of requiring a unique match.",
-      },
-    },
-    required: ["path", "old_string", "new_string"],
-  });
-}
-
-function multiEditTool(): ToolDefinition {
-  return makeTool("multi_edit", {
-    description:
-      "Apply an ordered list of exact search-and-replace edits atomically to a single file.",
-    properties: {
-      path: { type: "string", description: "Workspace-relative file path." },
-      edits: {
-        type: "array",
-        items: {
-          type: "object",
-          properties: {
-            old_string: { type: "string" },
-            new_string: { type: "string" },
-            replace_all: { type: "boolean" },
-          },
-          required: ["old_string", "new_string"],
-        },
-      },
-    },
-    required: ["path", "edits"],
-  });
-}
-
-export function getToolDefinitions(mode: string): ToolDefinition[] {
-  const base = commonTools();
-  if (mode === "cloving-search-replace") {
-    return [...base, editFileTool(), multiEditTool()];
-  }
-  return [
-    ...base,
-    makeTool("write_file", {
-      description:
-        "Overwrite an existing file with complete updated file contents.",
-      properties: {
-        path: { type: "string", description: "Workspace-relative file path." },
-        content: {
-          type: "string",
-          description: "Complete new content for the file.",
-        },
-      },
-      required: ["path", "content"],
-    }),
-  ];
-}
-
 export interface ExecuteToolOptions {
   readonly name: string;
   readonly args: Readonly<Record<string, unknown>>;
@@ -257,6 +158,8 @@ export interface ExecuteToolOptions {
   readonly testCommand: string;
   readonly stats: StrategyStats;
   readonly isolatedHomeDir?: string | null;
+  readonly workDirIdentity?: DirectoryIdentity | null;
+  readonly isolatedHomeIdentity?: DirectoryIdentity | null;
   readonly networkSandbox?: SandboxState | null;
   readonly testTimeoutMs?: number;
   readonly signal?: AbortSignal | undefined;
@@ -273,7 +176,7 @@ async function applyMultiEdit(
   if (!Array.isArray(edits) || edits.length === 0) {
     throw new Error("invalid-worker-edits");
   }
-  let current = await readFile(absPath, "utf8");
+  let current = await readFileNoFollow(absPath);
   for (const edit of edits) current = applyClovingEdit(current, edit);
   await writeFileNoFollow(absPath, current);
   return edits.length;
@@ -289,7 +192,7 @@ async function runEditTool(
   );
   if (options.name === "edit_file") {
     const updated = applyClovingEdit(
-      await readFile(target.absPath, "utf8"),
+      await readFileNoFollow(target.absPath),
       options.args,
     );
     await writeFileNoFollow(target.absPath, updated);
@@ -322,6 +225,8 @@ async function runTestsTool(
     cwd: options.workspaceDir,
     timeoutMs: options.testTimeoutMs ?? 15_000,
     isolatedHomeDir: options.isolatedHomeDir ?? null,
+    workDirIdentity: options.workDirIdentity ?? null,
+    isolatedHomeIdentity: options.isolatedHomeIdentity ?? null,
     networkSandbox: options.networkSandbox ?? null,
     signal: options.signal,
   });
@@ -335,9 +240,27 @@ async function runTestsTool(
   return { ok: res.ok, output: combined.slice(0, 6000) };
 }
 
+async function assertToolRootsUnchanged(
+  options: ExecuteToolOptions,
+): Promise<void> {
+  if (options.workDirIdentity) {
+    await assertDirectoryIdentity(
+      options.workspaceDir,
+      options.workDirIdentity,
+    );
+  }
+  if (options.isolatedHomeIdentity && options.isolatedHomeDir) {
+    await assertDirectoryIdentity(
+      options.isolatedHomeDir,
+      options.isolatedHomeIdentity,
+    );
+  }
+}
+
 async function dispatchTool(
   options: ExecuteToolOptions,
 ): Promise<{ readonly ok: boolean; readonly output: string }> {
+  await assertToolRootsUnchanged(options);
   if (options.name === "list_files") {
     return {
       ok: true,
@@ -349,7 +272,7 @@ async function dispatchTool(
       options.workspaceDir,
       options.args["path"],
     );
-    const numbered = (await readFile(absPath, "utf8"))
+    const numbered = (await readFileNoFollow(absPath))
       .split("\n")
       .map((line, index) => `${String(index + 1).padStart(4, " ")}| ${line}`)
       .join("\n");

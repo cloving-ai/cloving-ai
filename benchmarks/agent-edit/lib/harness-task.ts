@@ -224,7 +224,7 @@ async function evaluateWorktree(
     task,
     baseFiles: task.workspaceFiles,
     candidateDir: context.worktree.workDir,
-    isolatedHomeDir: context.worktree.isolatedHomeDir,
+    isolatedHomeDir: null,
     networkSandbox: context.sandbox,
     gitDiff,
   });
@@ -269,7 +269,7 @@ export async function executeTaskRun(
       task,
       baseFiles: task.workspaceFiles,
       candidateDir: worktree.workDir,
-      isolatedHomeDir: worktree.isolatedHomeDir,
+      isolatedHomeDir: null,
       networkSandbox: sandbox,
       gitDiff,
     });

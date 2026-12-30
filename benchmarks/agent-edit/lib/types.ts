@@ -145,11 +145,19 @@ export interface GitDiffSummary {
   readonly patch: string;
 }
 
+export interface DirectoryIdentity {
+  readonly realpath: string;
+  readonly dev: number;
+  readonly ino: number;
+}
+
 export interface WorktreeHandle {
   readonly tempRoot: string;
   readonly workDir: string;
   readonly gitDir: string;
   readonly isolatedHomeDir: string;
+  readonly workDirIdentity: DirectoryIdentity;
+  readonly isolatedHomeIdentity: DirectoryIdentity;
   readonly baseCommitSha: string;
   readonly baseHashes: Readonly<Record<string, string>>;
   readonly inspectGitDiff: () => Promise<GitDiffSummary>;
@@ -217,6 +225,7 @@ export interface StrategyStats {
   cacheCreationTokens: number;
   outputTokens: number;
   reasoningTokens: number;
+  apiCostUsd?: number;
   budgetExceeded: string | null;
   error: string | null;
 }

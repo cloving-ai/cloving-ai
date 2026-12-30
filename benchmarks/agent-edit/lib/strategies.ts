@@ -209,19 +209,22 @@ function checkPostAttemptBudgets(
 }
 
 function recordFailedAttempt(
-  aggregateStats: StrategyStats,
+  state: BudgetRunState,
   failed: {
     readonly liveStats: StrategyStats;
     readonly attemptResult: AttemptOutcome;
   },
 ): void {
-  accumulateStats(aggregateStats, failed.liveStats);
+  accumulateStats(state.aggregateStats, failed.liveStats);
+  if (typeof failed.liveStats.apiCostUsd === "number") {
+    state.totalApiCostUsd += failed.liveStats.apiCostUsd;
+  }
   if (failed.attemptResult.timedOut) {
-    aggregateStats.budgetExceeded = "wallTimeoutMs";
-    aggregateStats.error = "budget:wall-time-exceeded";
+    state.aggregateStats.budgetExceeded = "wallTimeoutMs";
+    state.aggregateStats.error = "budget:wall-time-exceeded";
     return;
   }
-  aggregateStats.error = failed.attemptResult.errorMessage;
+  state.aggregateStats.error = failed.attemptResult.errorMessage;
 }
 
 interface BudgetRunState {
@@ -283,7 +286,7 @@ export async function runStrategyWithBudgets(
       liveStats,
     });
     if (!attemptResult.output) {
-      recordFailedAttempt(state.aggregateStats, { liveStats, attemptResult });
+      recordFailedAttempt(state, { liveStats, attemptResult });
       break;
     }
     applySuccessfulAttempt(state, {

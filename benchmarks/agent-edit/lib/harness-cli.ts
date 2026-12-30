@@ -12,6 +12,7 @@ import {
   parseFlags,
   parsePositiveIntFlag,
   parseRunNumericFlags,
+  parseTaskIdsFlag,
   type FlagMap,
 } from "./harness-flags.ts";
 import {
@@ -24,7 +25,7 @@ import { getBuiltinStrategies } from "./strategies.ts";
 import type { CorpusManifest } from "./types.ts";
 import { loadTaskDefinition } from "./workspace-bundle.ts";
 
-export { parsePositiveIntFlag, parseRunNumericFlags };
+export { parsePositiveIntFlag, parseRunNumericFlags, parseTaskIdsFlag };
 
 function printUsage(): void {
   console.log(`Usage: node benchmarks/agent-edit/harness.mjs <command> [options]
@@ -126,17 +127,6 @@ async function handleCompare(flags: FlagMap): Promise<void> {
   );
 }
 
-function parseTaskIds(flags: FlagMap): string[] | null {
-  const single = flagString(flags, "task");
-  if (single) return [single];
-  const list = flagString(flags, "tasks");
-  if (!list) return null;
-  return list
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean);
-}
-
 function resolveRunOutDir(
   flags: FlagMap,
   meta: {
@@ -216,7 +206,7 @@ function buildRunRequest(
       armId,
       strategyModulePath: flagString(flags, "strategy-module"),
       split,
-      taskIds: parseTaskIds(flags),
+      taskIds: parseTaskIdsFlag(flags),
       modelId: flagString(flags, "model"),
       endpoint: flagString(flags, "endpoint"),
       ...numericFlags,

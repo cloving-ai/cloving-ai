@@ -10,7 +10,7 @@ import {
 } from "./evaluator-gates.ts";
 import {
   runTestCommand,
-  verifyTestRunnerCompletion,
+  runVerifiedTestCommand,
   withCleanScoringWorkspace,
   withIsolatedHome,
   type RunTestCommandOptions,
@@ -316,17 +316,15 @@ async function runValidationGates(
     homeDir: state.homeDir,
     networkSandbox: state.sandbox,
   });
-  const testRun = await runTestCommand(options.task.testCommand, {
-    cwd: state.scoringDir,
-    timeoutMs: options.task.testTimeoutMs,
-    isolatedHomeDir: state.homeDir,
-    networkSandbox: state.sandbox,
-  });
-  const completion = verifyTestRunnerCompletion({
-    language: options.task.language,
-    testCommand: options.task.testCommand,
-    testRun,
-  });
+  const { testRun, completion } = await runVerifiedTestCommand(
+    { command: options.task.testCommand, language: options.task.language },
+    {
+      cwd: state.scoringDir,
+      timeoutMs: options.task.testTimeoutMs,
+      isolatedHomeDir: state.homeDir,
+      networkSandbox: state.sandbox,
+    },
+  );
   const post = await runPostTestRevalidation(options, state);
   const failures = collectValidationFailures({
     gitFailure: gitCheck.failure,
@@ -391,7 +389,7 @@ export async function evaluateWorkspace(
   options: EvaluateWorkspaceOptions,
 ): Promise<EvalResult> {
   const sandbox = options.networkSandbox ?? (await detectNetworkSandbox());
-  return withIsolatedHome(options.isolatedHomeDir, (homeDir) =>
+  return withIsolatedHome(null, (homeDir) =>
     evaluateInIsolatedHome(options, { homeDir, sandbox }),
   );
 }

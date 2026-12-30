@@ -160,6 +160,7 @@ function verifyManifestFields(manifestPathText: string): void {
   expectEqual(netSandbox["mode"], "none-external-plugin");
   expectEqual(netSandbox["enforced"], false);
   expectMatch(String(strategy["moduleSha256"]), /^[0-9a-f]{64}$/);
+  expectEqual(strategy["modulePath"], "external:custom-simref-stub.mjs");
 }
 
 function makeSampleBaseRecord(): RunRecord {

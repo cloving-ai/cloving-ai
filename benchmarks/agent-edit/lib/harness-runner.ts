@@ -106,6 +106,21 @@ function renderRunSummaryMarkdown(
   ].join("\n");
 }
 
+function filterSelectedTaskIds(
+  splitEntries: readonly ManifestTaskEntry[],
+  spec: { readonly split: string; readonly taskIds: readonly string[] },
+): ManifestTaskEntry[] {
+  const availableIds = new Set(splitEntries.map((task) => task.id));
+  const unknown = spec.taskIds.filter((id) => !availableIds.has(id));
+  if (unknown.length > 0) {
+    throw new Error(
+      `Unknown task ID(s) for split=${spec.split}: ${unknown.join(",")}`,
+    );
+  }
+  const idSet = new Set(spec.taskIds);
+  return splitEntries.filter((task) => idSet.has(task.id));
+}
+
 function selectRunEntries(
   manifest: CorpusManifest,
   options: {
@@ -113,13 +128,16 @@ function selectRunEntries(
     readonly taskIds: readonly string[] | null;
   },
 ): ManifestTaskEntry[] {
-  let entries = manifest.tasks.filter((task) =>
+  const splitEntries = manifest.tasks.filter((task) =>
     options.split === "all" ? true : task.split === options.split,
   );
-  if (options.taskIds && options.taskIds.length > 0) {
-    const idSet = new Set(options.taskIds);
-    entries = entries.filter((task) => idSet.has(task.id));
-  }
+  const entries =
+    options.taskIds && options.taskIds.length > 0
+      ? filterSelectedTaskIds(splitEntries, {
+          split: options.split,
+          taskIds: options.taskIds,
+        })
+      : splitEntries;
   if (entries.length === 0) {
     throw new Error(
       `No corpus tasks matched split=${options.split} tasks=${JSON.stringify(options.taskIds)}`,

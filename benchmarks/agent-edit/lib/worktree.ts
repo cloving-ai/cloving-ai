@@ -1,19 +1,25 @@
 import { execFile } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, relative, resolve, sep } from "node:path";
+import { join } from "node:path";
 import { promisify } from "node:util";
-import { decodeSolutionBundle, parseJsonText } from "./json-decode.ts";
 import type {
+  DirectoryIdentity,
   GitDiffStatusEntry,
   GitDiffSummary,
   WorktreeHandle,
 } from "./types.ts";
 import {
-  hashFileMap,
+  assertDirectoryIdentity,
+  captureDirectoryIdentity,
   hashWorkspace,
-  listWorkspaceFiles,
   materializeFiles,
+} from "./workspace-bundle.ts";
+
+export {
+  verifyHoldoutIsolation,
+  type HoldoutIsolationCheck,
 } from "./workspace-bundle.ts";
 
 const execFileAsync = promisify(execFile);
@@ -96,6 +102,88 @@ async function initGitRepo(
   return stdout.trim();
 }
 
+async function createFreshHomeDir(
+  tempRoot: string,
+): Promise<{ readonly dir: string; readonly identity: DirectoryIdentity }> {
+  const dir = join(tempRoot, `home-${randomUUID().slice(0, 8)}`);
+  await mkdir(join(dir, "tmp"), { recursive: true });
+  return { dir, identity: await captureDirectoryIdentity(dir) };
+}
+
+async function populateWorktree(
+  workDir: string,
+  options: CreateWorktreeOptions,
+): Promise<void> {
+  if (options.workspaceFiles) {
+    await materializeFiles(workDir, options.workspaceFiles);
+    return;
+  }
+  if (options.baseDir) {
+    await cp(options.baseDir, workDir, { recursive: true });
+    return;
+  }
+  throw new Error("missing-worktree-source");
+}
+
+interface WorktreeHandleSpec {
+  readonly tempRoot: string;
+  readonly workDir: string;
+  readonly gitDir: string;
+  readonly initialHome: {
+    readonly dir: string;
+    readonly identity: DirectoryIdentity;
+  };
+  readonly workDirIdentity: DirectoryIdentity;
+  readonly baseCommitSha: string;
+  readonly baseHashes: Readonly<Record<string, string>>;
+}
+
+function buildWorktreeHandle(spec: WorktreeHandleSpec): WorktreeHandle {
+  let home = spec.initialHome;
+  let cleanedUp = false;
+  const gitCtx = (): GitContext => ({
+    workDir: spec.workDir,
+    gitDir: spec.gitDir,
+    isolatedHomeDir: home.dir,
+  });
+  const verifyRoots = async (): Promise<void> => {
+    await assertDirectoryIdentity(spec.workDir, spec.workDirIdentity);
+    await assertDirectoryIdentity(home.dir, home.identity);
+  };
+  return {
+    tempRoot: spec.tempRoot,
+    workDir: spec.workDir,
+    gitDir: spec.gitDir,
+    get isolatedHomeDir(): string {
+      return home.dir;
+    },
+    workDirIdentity: spec.workDirIdentity,
+    get isolatedHomeIdentity(): DirectoryIdentity {
+      return home.identity;
+    },
+    baseCommitSha: spec.baseCommitSha,
+    baseHashes: spec.baseHashes,
+    async inspectGitDiff(): Promise<GitDiffSummary> {
+      await verifyRoots();
+      return inspectWorktreeGitDiff(gitCtx(), spec.baseCommitSha);
+    },
+    async resetToBase(): Promise<void> {
+      await verifyRoots();
+      const ctx = gitCtx();
+      await runGit(["reset", "--hard", "-q", spec.baseCommitSha], ctx);
+      await runGit(["clean", "-fdxq"], ctx);
+      const prevHome = home.dir;
+      home = await createFreshHomeDir(spec.tempRoot);
+      await rm(prevHome, { recursive: true, force: true });
+    },
+    async cleanup(): Promise<void> {
+      if (cleanedUp) return;
+      cleanedUp = true;
+      await rm(spec.tempRoot, { recursive: true, force: true });
+    },
+  };
+}
+
 export async function createTaskWorktree(
   options: CreateWorktreeOptions,
 ): Promise<WorktreeHandle> {
@@ -108,40 +196,25 @@ export async function createTaskWorktree(
   );
   const workDir = join(tempRoot, "workspace");
   const gitDir = join(tempRoot, "gitdir");
-  const isolatedHomeDir = join(tempRoot, "home");
   await mkdir(workDir, { recursive: true });
-  await mkdir(join(isolatedHomeDir, "tmp"), { recursive: true });
-  if (options.workspaceFiles) {
-    await materializeFiles(workDir, options.workspaceFiles);
-  } else if (options.baseDir) {
-    await cp(options.baseDir, workDir, { recursive: true });
-  } else {
-    throw new Error("missing-worktree-source");
-  }
-  const gitContext: GitContext = { workDir, gitDir, isolatedHomeDir };
-  const baseCommitSha = await initGitRepo(options.taskId, gitContext);
+  const initialHome = await createFreshHomeDir(tempRoot);
+  const workDirIdentity = await captureDirectoryIdentity(workDir);
+  await populateWorktree(workDir, options);
+  const baseCommitSha = await initGitRepo(options.taskId, {
+    workDir,
+    gitDir,
+    isolatedHomeDir: initialHome.dir,
+  });
   const baseHashes = await hashWorkspace(workDir);
-  let cleanedUp = false;
-  return {
+  return buildWorktreeHandle({
     tempRoot,
     workDir,
     gitDir,
-    isolatedHomeDir,
+    initialHome,
+    workDirIdentity,
     baseCommitSha,
     baseHashes,
-    async inspectGitDiff(): Promise<GitDiffSummary> {
-      return inspectWorktreeGitDiff(gitContext, baseCommitSha);
-    },
-    async resetToBase(): Promise<void> {
-      await runGit(["reset", "--hard", "-q", baseCommitSha], gitContext);
-      await runGit(["clean", "-fdxq"], gitContext);
-    },
-    async cleanup(): Promise<void> {
-      if (cleanedUp) return;
-      cleanedUp = true;
-      await rm(tempRoot, { recursive: true, force: true });
-    },
-  };
+  });
 }
 
 function isIgnoredDiffPath(pathText: string): boolean {
@@ -295,93 +368,4 @@ export async function inspectWorktreeGitDiff(
     deletedLines: numstat.deletedLines,
     patch: patchOut,
   });
-}
-
-export interface HoldoutIsolationCheck {
-  readonly ok: boolean;
-  readonly reason?: string;
-  readonly checkedFiles?: number;
-  readonly solutionFilesChecked?: number;
-}
-
-type SolutionHashLoadResult =
-  | { readonly ok: true; readonly hashes: Record<string, string> }
-  | { readonly ok: false; readonly reason: string };
-
-async function loadRequiredSolutionHashes(
-  bundlePath: string,
-): Promise<SolutionHashLoadResult> {
-  try {
-    const raw = await readFile(bundlePath, "utf8");
-    const hashes = hashFileMap(
-      decodeSolutionBundle(parseJsonText(raw)).solutionFiles,
-    );
-    if (Object.keys(hashes).length === 0) {
-      return { ok: false, reason: `holdout-solution-empty:${bundlePath}` };
-    }
-    return { ok: true, hashes };
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return { ok: false, reason: `holdout-solution-unreadable:${msg}` };
-  }
-}
-
-function findMatchedSolutionHash(
-  solHashes: Readonly<Record<string, string>>,
-  wsHashes: Readonly<Record<string, string>>,
-): string | null {
-  const wsPathByHash = new Map<string, string>();
-  for (const [wsPath, wsHash] of Object.entries(wsHashes)) {
-    wsPathByHash.set(wsHash, wsPath);
-  }
-  for (const [solPath, solHash] of Object.entries(solHashes)) {
-    const matchedWsPath = wsPathByHash.get(solHash);
-    if (matchedWsPath !== undefined) {
-      return `holdout-solution-hash-present-in-base-workspace:${solPath}->${matchedWsPath}`;
-    }
-  }
-  return null;
-}
-
-export async function verifyHoldoutIsolation(options: {
-  readonly workDir: string;
-  readonly holdoutSolutionsDir: string;
-  readonly taskId: string;
-}): Promise<HoldoutIsolationCheck> {
-  const realWork = await realpath(options.workDir);
-  let realHoldout: string;
-  try {
-    realHoldout = await realpath(options.holdoutSolutionsDir);
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return { ok: false, reason: `holdout-solutions-dir-unreadable:${msg}` };
-  }
-  const relCheck = relative(realHoldout, realWork);
-  if (
-    relCheck === "" ||
-    (!relCheck.startsWith("..") && !relCheck.startsWith(sep))
-  ) {
-    return { ok: false, reason: "workspace-inside-holdout-solutions" };
-  }
-  const wsFiles = await listWorkspaceFiles(options.workDir);
-  for (const file of wsFiles) {
-    if (file.includes("holdout-solutions")) {
-      return { ok: false, reason: `holdout-path-leaked:${file}` };
-    }
-  }
-  const bundlePath = resolve(realHoldout, `${options.taskId}.json`);
-  const loaded = await loadRequiredSolutionHashes(bundlePath);
-  if (!loaded.ok) {
-    return { ok: false, reason: loaded.reason, checkedFiles: wsFiles.length };
-  }
-  const wsHashes = await hashWorkspace(options.workDir);
-  const hashCollision = findMatchedSolutionHash(loaded.hashes, wsHashes);
-  if (hashCollision !== null) {
-    return { ok: false, reason: hashCollision, checkedFiles: wsFiles.length };
-  }
-  return {
-    ok: true,
-    checkedFiles: wsFiles.length,
-    solutionFilesChecked: Object.keys(loaded.hashes).length,
-  };
 }

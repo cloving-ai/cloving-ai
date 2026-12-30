@@ -129,6 +129,8 @@ async function runSingleToolCall(
     args: parsed.args,
     workspaceDir: context.input.worktree.workDir,
     isolatedHomeDir: context.input.worktree.isolatedHomeDir,
+    workDirIdentity: context.input.worktree.workDirIdentity,
+    isolatedHomeIdentity: context.input.worktree.isolatedHomeIdentity,
     networkSandbox: context.input.networkSandbox,
     testCommand: context.input.task.testCommand,
     testTimeoutMs: Math.min(

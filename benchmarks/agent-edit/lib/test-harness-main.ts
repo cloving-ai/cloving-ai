@@ -15,6 +15,7 @@ import {
 } from "./test-harness-isolation.ts";
 import { testResumeAndCliHardening } from "./test-harness-resume.ts";
 import { testSecurityAndValidationGuards } from "./test-harness-security.ts";
+import { testV2HardeningSuite } from "./test-harness-v2.ts";
 import { loadCorpusManifest } from "./workspace-bundle.ts";
 
 interface TestResultEntry {
@@ -84,6 +85,10 @@ export async function runTestHarness(): Promise<void> {
     [
       "resume-and-cli: full RunRecord round-trip, taskIds/harness/plugin resume checks, task.json SHA-256, atomic/corrupt resume, strict flags, failed Claude cost",
       () => testResumeAndCliHardening(manifest),
+    ],
+    [
+      "v2-hardening: root-swap guard, git-common/home/open Seatbelt denial, unforgeable test proofs, Python stdout, Ruby skips, process-group kill, baseline-runner, fresh home, N9/N10/N12",
+      () => testV2HardeningSuite(manifest),
     ],
   ];
   const results: TestResultEntry[] = [];

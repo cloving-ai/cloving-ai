@@ -1,7 +1,15 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
-import { dirname, join, relative, sep } from "node:path";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { RepoProvenance, RunManifestDocument } from "./manifest-resume.ts";
@@ -79,6 +87,7 @@ export async function computeHarnessProvenance(
     "lib/evaluator-gates.ts",
     "lib/evaluator-runner.ts",
     "lib/sandbox.ts",
+    "lib/sandbox-exec.ts",
     "lib/sandbox-profile.ts",
     "lib/workspace-bundle.ts",
     "lib/worktree.ts",
@@ -208,13 +217,52 @@ function buildIsolationMetadata(
   };
 }
 
+function sanitizeModulePath(absModulePath: string, repoRoot: string): string {
+  const rel = relative(resolve(repoRoot), resolve(absModulePath));
+  if (rel.length > 0 && !rel.startsWith("..") && !isAbsolute(rel)) {
+    return rel.split(sep).join("/");
+  }
+  return `external:${basename(absModulePath)}`;
+}
+
+async function hashModuleGraph(entryPath: string): Promise<string> {
+  const visited = new Map<string, string>();
+  const queue = [resolve(entryPath)];
+  const relImportPattern =
+    /(?:import|export)\s+(?:[^'"]*?\s+from\s+)?["'](\.\.?\/[^"']+)["']/g;
+  while (queue.length > 0) {
+    const current = queue.shift();
+    if (!current || visited.has(current)) continue;
+    let raw: Buffer;
+    try {
+      raw = await readFile(current);
+    } catch {
+      continue;
+    }
+    visited.set(current, sha256Buffer(raw));
+    const text = raw.toString("utf8");
+    for (const match of text.matchAll(relImportPattern)) {
+      const spec = match[1];
+      if (!spec) continue;
+      queue.push(resolve(dirname(current), spec));
+    }
+  }
+  const hasher = createHash("sha256");
+  const entryDir = dirname(resolve(entryPath));
+  for (const abs of [...visited.keys()].sort()) {
+    const key = relative(entryDir, abs).split(sep).join("/");
+    hasher.update(`${key}:${visited.get(abs) ?? ""}\n`, "utf8");
+  }
+  return hasher.digest("hex");
+}
+
 async function buildStrategySection(
   strategy: BenchmarkStrategy,
+  repoRoot: string,
 ): Promise<RunManifestDocument["strategy"]> {
-  const modulePath = strategy.modulePath ?? null;
-  const moduleSha256 = modulePath
-    ? sha256Buffer(await readFile(modulePath))
-    : null;
+  const rawPath = strategy.modulePath ?? null;
+  const modulePath = rawPath ? sanitizeModulePath(rawPath, repoRoot) : null;
+  const moduleSha256 = rawPath ? await hashModuleGraph(rawPath) : null;
   return {
     armId: strategy.id,
     adapterId: strategy.adapterId,
@@ -233,7 +281,10 @@ export async function buildRunManifest(
     options.benchRoot ?? BENCH_ROOT,
   );
   const repo = await getRepoProvenance(options.repoRoot);
-  const strategy = await buildStrategySection(options.strategy);
+  const strategy = await buildStrategySection(
+    options.strategy,
+    options.repoRoot,
+  );
   const isolation = buildIsolationMetadata(
     options.networkSandbox,
     options.strategy,

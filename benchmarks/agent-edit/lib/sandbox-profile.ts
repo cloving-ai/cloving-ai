@@ -1,36 +1,20 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { realpath } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import type { SandboxState } from "./types.ts";
 
 const execFileAsync = promisify(execFile);
-const DEFAULT_BENCH_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-
-const SENSITIVE_HOME_SUBPATHS: readonly string[] = [
-  ".ssh",
-  ".omlx",
-  ".aws",
-  ".gnupg",
-  ".config/gh",
-  ".cloving",
-  ".claude",
-];
-
-const SENSITIVE_HOME_LITERALS: readonly string[] = [
-  ".clovingconfig",
-  ".npmrc",
-  ".netrc",
-  ".git-credentials",
-];
+export const DEFAULT_BENCH_ROOT = dirname(
+  dirname(fileURLToPath(import.meta.url)),
+);
 
 function escapeSbpl(pathText: string): string {
   return pathText.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
 
-async function safeRealpath(target: string): Promise<string> {
+export async function safeRealpath(target: string): Promise<string> {
   const resolved = resolve(target);
   try {
     return await realpath(resolved);
@@ -43,11 +27,131 @@ function buildPathRules(
   kind: "subpath" | "literal",
   paths: readonly string[],
 ): string {
-  return paths.map((item) => `  (${kind} "${escapeSbpl(item)}")`).join("\n");
+  const unique = [...new Set(paths.filter((item) => item.length > 0))];
+  return unique.map((item) => `  (${kind} "${escapeSbpl(item)}")`).join("\n");
 }
 
 function isInsideDir(child: string, parent: string): boolean {
   return child === parent || child.startsWith(`${parent}/`);
+}
+
+interface RuntimeResolution {
+  readonly pythonBin: string;
+  readonly rubyBin: string;
+  readonly allowedReadPrefixes: readonly string[];
+}
+
+let cachedRuntime: RuntimeResolution | null = null;
+
+async function queryCommandStdout(
+  file: string,
+  args: readonly string[],
+): Promise<string | null> {
+  try {
+    const { stdout } = await execFileAsync(file, [...args], { timeout: 5_000 });
+    return stdout.trim();
+  } catch {
+    return null;
+  }
+}
+
+async function addResolvedPrefix(
+  target: Set<string>,
+  candidate: string,
+): Promise<void> {
+  if (!candidate) return;
+  const resolved = resolve(candidate);
+  target.add(resolved);
+  target.add(await safeRealpath(resolved));
+}
+
+async function resolveRuntimeInfo(): Promise<RuntimeResolution> {
+  if (cachedRuntime) return cachedRuntime;
+  const prefixes = new Set<string>();
+  const rawNode = process.execPath;
+  const realNode = await safeRealpath(rawNode);
+  await addResolvedPrefix(prefixes, dirname(dirname(rawNode)));
+  await addResolvedPrefix(prefixes, dirname(dirname(realNode)));
+  const pyOut = await queryCommandStdout("python3", [
+    "-c",
+    "import sys; print(sys.executable); print(sys.prefix); print(sys.base_prefix)",
+  ]);
+  const pyLines = pyOut ? pyOut.split(/\r?\n/).filter(Boolean) : [];
+  const pythonBin = pyLines[0] ? await safeRealpath(pyLines[0]) : "python3";
+  for (const line of pyLines.slice(1)) await addResolvedPrefix(prefixes, line);
+  if (pyLines[0]) {
+    await addResolvedPrefix(prefixes, dirname(dirname(pyLines[0])));
+  }
+  const rbOut = await queryCommandStdout("ruby", [
+    "--disable-gems",
+    "-rrbconfig",
+    "-e",
+    'puts RbConfig.ruby; puts RbConfig::CONFIG["prefix"]',
+  ]);
+  const rbLines = rbOut ? rbOut.split(/\r?\n/).filter(Boolean) : [];
+  const rubyBin = rbLines[0] ? await safeRealpath(rbLines[0]) : "ruby";
+  if (rbLines[1]) await addResolvedPrefix(prefixes, rbLines[1]);
+  if (rbLines[0]) {
+    await addResolvedPrefix(prefixes, dirname(dirname(rbLines[0])));
+  }
+  cachedRuntime = {
+    pythonBin,
+    rubyBin,
+    allowedReadPrefixes: [...prefixes].sort(),
+  };
+  return cachedRuntime;
+}
+
+export async function resolveRuntimeExecutable(bin: string): Promise<string> {
+  if (bin === "node") return process.execPath;
+  if (bin === "python3") return (await resolveRuntimeInfo()).pythonBin;
+  if (bin === "ruby") return (await resolveRuntimeInfo()).rubyBin;
+  return bin;
+}
+
+const cachedGitCommonDir = new Map<string, string | null>();
+
+export async function resolveGitCommonDir(
+  repoRoot: string,
+): Promise<string | null> {
+  const realRepo = await safeRealpath(repoRoot);
+  if (cachedGitCommonDir.has(realRepo)) {
+    return cachedGitCommonDir.get(realRepo) ?? null;
+  }
+  const out = await queryCommandStdout("git", [
+    "-c",
+    "core.fsmonitor=false",
+    "-c",
+    "core.hooksPath=/dev/null",
+    "-C",
+    realRepo,
+    "rev-parse",
+    "--git-common-dir",
+  ]);
+  if (!out) {
+    cachedGitCommonDir.set(realRepo, null);
+    return null;
+  }
+  const resolved = await safeRealpath(resolve(realRepo, out));
+  cachedGitCommonDir.set(realRepo, resolved);
+  return resolved;
+}
+
+async function resolveHostHomeRoots(): Promise<string[]> {
+  const rawHome = resolve(homedir());
+  const realHome = await safeRealpath(rawHome);
+  const roots = new Set<string>([rawHome, realHome]);
+  const probeChildren = [
+    tmpdir(),
+    join(rawHome, "Sites"),
+    join(rawHome, ".local"),
+  ];
+  for (const child of probeChildren) {
+    const realChild = await safeRealpath(child);
+    const idx = realChild.indexOf(`${rawHome}/`);
+    if (idx > 0) roots.add(realChild.slice(0, idx + rawHome.length));
+  }
+  return [...roots].sort();
 }
 
 export interface SeatbeltProfileOptions {
@@ -56,35 +160,40 @@ export interface SeatbeltProfileOptions {
   readonly benchRoot?: string;
 }
 
-export async function buildSeatbeltProfile(
-  options: SeatbeltProfileOptions,
-): Promise<string> {
-  const realCwd = await safeRealpath(options.cwd);
-  const realIsoHome = await safeRealpath(options.isolatedHomeDir);
-  const realBenchRoot = await safeRealpath(
-    options.benchRoot ?? DEFAULT_BENCH_ROOT,
-  );
-  const realHoldoutDir = join(realBenchRoot, "holdout-solutions");
-  const realSolutionsDir = join(realBenchRoot, "solutions");
-  const realHostHome = await safeRealpath(homedir());
-  const deniedReadSubpaths = [
-    realBenchRoot,
-    ...SENSITIVE_HOME_SUBPATHS.map((rel) => join(realHostHome, rel)),
-  ];
-  const deniedReadLiterals = SENSITIVE_HOME_LITERALS.map((rel) =>
-    join(realHostHome, rel),
-  );
-  const allowReadBack = [realCwd, realIsoHome].filter(
-    (dir) =>
-      !isInsideDir(dir, realHoldoutDir) && !isInsideDir(dir, realSolutionsDir),
-  );
-  const lines = [
-    "(version 1)",
-    "(allow default)",
+function buildDenyServicesBlock(): string[] {
+  return [
     "(deny network*)",
+    "(deny lsopen)",
+    "(deny appleevent-send)",
+    "(deny process-exec",
+    buildPathRules("literal", ["/usr/bin/open", "/usr/bin/osascript"]),
+    ")",
+    "(deny mach-lookup",
+    '  (global-name-prefix "com.apple.lsd.")',
+    '  (global-name-prefix "com.apple.coreservices.launchservicesd")',
+    '  (global-name-prefix "com.apple.coreservices.quarantine-resolver")',
+    '  (global-name "com.apple.windowserver.active")',
+    '  (global-name "com.apple.pasteboard.1")',
+    ")",
+  ];
+}
+
+function buildWriteRulesBlock(roots: {
+  readonly rawCwd: string;
+  readonly realCwd: string;
+  readonly rawHome: string;
+  readonly realHome: string;
+}): string[] {
+  const rootLiterals = [
+    roots.rawCwd,
+    roots.realCwd,
+    roots.rawHome,
+    roots.realHome,
+  ];
+  return [
     "(deny file-write*)",
     "(allow file-write*",
-    buildPathRules("subpath", [realCwd, realIsoHome]),
+    buildPathRules("subpath", [roots.realCwd, roots.realHome]),
     buildPathRules("literal", [
       "/dev/null",
       "/dev/zero",
@@ -94,96 +203,113 @@ export async function buildSeatbeltProfile(
       "/dev/dtracehelper",
     ]),
     ")",
-    "(deny file-read*",
-    buildPathRules("subpath", deniedReadSubpaths),
-    buildPathRules("literal", deniedReadLiterals),
+    "(deny file-write-unlink",
+    buildPathRules("literal", rootLiterals),
+    ")",
+    "(deny file-write-create",
+    buildPathRules("literal", rootLiterals),
     ")",
   ];
-  if (allowReadBack.length > 0) {
-    lines.push(
-      "(allow file-read*",
-      buildPathRules("subpath", allowReadBack),
-      ")",
-    );
-  }
-  lines.push(
-    "(deny file-read*",
-    buildPathRules("subpath", [realHoldoutDir, realSolutionsDir]),
-    ")",
-  );
-  return lines.join("\n");
 }
 
-export function fallbackSandboxState(reason: string): SandboxState {
-  return {
-    mode: "none-fallback",
-    enforced: false,
-    holdoutReadBlocked: false,
-    binary: null,
-    profile: null,
-    reason,
-  };
-}
-
-async function probeHoldoutReadBlocked(
-  profile: string,
-  context: { readonly cwd: string; readonly holdoutDir: string },
-): Promise<boolean> {
-  const probeScript = [
-    'const fs = require("node:fs");',
-    `try { fs.readdirSync(${JSON.stringify(context.holdoutDir)}); process.stdout.write("READABLE"); }`,
-    'catch (e) { process.stdout.write(e && (e.code === "EPERM" || e.code === "EACCES") ? "BLOCKED" : ("ERR:" + (e && e.code))); }',
-  ].join(" ");
-  const { stdout } = await execFileAsync(
-    "/usr/bin/sandbox-exec",
-    ["-p", profile, process.execPath, "-e", probeScript],
-    { cwd: context.cwd, timeout: 5_000 },
-  );
-  return stdout.trim() === "BLOCKED";
-}
-
-export async function probeDarwinSandbox(): Promise<SandboxState> {
-  const probeRoot = await mkdtemp(join(tmpdir(), "cloving-sb-probe-"));
-  const probeCwd = join(probeRoot, "work");
-  const probeHome = join(probeRoot, "home");
-  try {
-    await mkdir(probeCwd, { recursive: true });
-    await mkdir(join(probeHome, "tmp"), { recursive: true });
-    const profile = await buildSeatbeltProfile({
-      cwd: probeCwd,
-      isolatedHomeDir: probeHome,
-      benchRoot: DEFAULT_BENCH_ROOT,
-    });
-    const { stdout } = await execFileAsync(
-      "/usr/bin/sandbox-exec",
-      ["-p", profile, process.execPath, "-e", "process.stdout.write('ok')"],
-      { cwd: probeCwd, timeout: 5_000 },
-    );
-    if (stdout.trim() !== "ok") {
-      return fallbackSandboxState(
-        `sandbox-exec probe unexpected output: ${stdout.slice(0, 120)}`,
-      );
+function collectAncestorDirs(paths: readonly string[]): string[] {
+  const ancestors = new Set<string>();
+  for (const item of paths) {
+    let cur = dirname(resolve(item));
+    while (cur && cur !== "/" && !ancestors.has(cur)) {
+      ancestors.add(cur);
+      const next = dirname(cur);
+      if (next === cur) break;
+      cur = next;
     }
-    const holdoutReadBlocked = await probeHoldoutReadBlocked(profile, {
-      cwd: probeCwd,
-      holdoutDir: join(DEFAULT_BENCH_ROOT, "holdout-solutions"),
-    });
-    return {
-      mode: "macos-seatbelt-isolated",
-      enforced: true,
-      holdoutReadBlocked,
-      binary: "/usr/bin/sandbox-exec",
-      profile: "dynamic-per-invocation",
-      reason: holdoutReadBlocked
-        ? null
-        : "seatbelt active but holdout-solutions read denial probe did not return EPERM",
-    };
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return fallbackSandboxState(
-      `sandbox-exec unavailable or nested-sandbox denied: ${msg.slice(0, 200)}`,
-    );
-  } finally {
-    await rm(probeRoot, { recursive: true, force: true });
   }
+  return [...ancestors].sort();
+}
+
+async function resolveSeatbeltReadSets(
+  options: SeatbeltProfileOptions,
+  roots: {
+    readonly rawCwd: string;
+    readonly realCwd: string;
+    readonly rawIsoHome: string;
+    readonly realIsoHome: string;
+  },
+): Promise<{
+  readonly initialDenyReads: readonly string[];
+  readonly ancestorMetadata: readonly string[];
+  readonly allowReadPaths: readonly string[];
+  readonly hardDenyPaths: readonly string[];
+}> {
+  const realBenchRoot = await safeRealpath(
+    options.benchRoot ?? DEFAULT_BENCH_ROOT,
+  );
+  const realRepoRoot = await safeRealpath(resolve(realBenchRoot, "..", ".."));
+  const gitCommonDir = await resolveGitCommonDir(realRepoRoot);
+  const gitCheckoutParent =
+    gitCommonDir && basename(gitCommonDir) === ".git"
+      ? dirname(gitCommonDir)
+      : null;
+  const hardDenyPaths = [
+    join(realBenchRoot, "holdout-solutions"),
+    join(realBenchRoot, "solutions"),
+    ...(gitCommonDir ? [gitCommonDir] : []),
+  ];
+  const initialDenyReads = [
+    ...(await resolveHostHomeRoots()),
+    realBenchRoot,
+    realRepoRoot,
+    ...hardDenyPaths,
+    ...(gitCheckoutParent ? [gitCheckoutParent] : []),
+  ];
+  const runtime = await resolveRuntimeInfo();
+  const notHardDenied = (dir: string): boolean =>
+    !hardDenyPaths.some((denied) => isInsideDir(dir, denied));
+  const allowReadPaths = [
+    ...runtime.allowedReadPrefixes,
+    roots.realCwd,
+    roots.realIsoHome,
+    roots.rawCwd,
+    roots.rawIsoHome,
+  ].filter(notHardDenied);
+  const ancestorMetadata =
+    collectAncestorDirs(allowReadPaths).filter(notHardDenied);
+  return { initialDenyReads, ancestorMetadata, allowReadPaths, hardDenyPaths };
+}
+
+export async function buildSeatbeltProfile(
+  options: SeatbeltProfileOptions,
+): Promise<string> {
+  const rawCwd = resolve(options.cwd);
+  const realCwd = await safeRealpath(rawCwd);
+  const rawIsoHome = resolve(options.isolatedHomeDir);
+  const realIsoHome = await safeRealpath(rawIsoHome);
+  const readSets = await resolveSeatbeltReadSets(options, {
+    rawCwd,
+    realCwd,
+    rawIsoHome,
+    realIsoHome,
+  });
+  return [
+    "(version 1)",
+    "(allow default)",
+    ...buildDenyServicesBlock(),
+    ...buildWriteRulesBlock({
+      rawCwd,
+      realCwd,
+      rawHome: rawIsoHome,
+      realHome: realIsoHome,
+    }),
+    "(deny file-read*",
+    buildPathRules("subpath", readSets.initialDenyReads),
+    ")",
+    "(allow file-read-metadata",
+    buildPathRules("literal", readSets.ancestorMetadata),
+    ")",
+    "(allow file-read*",
+    buildPathRules("subpath", readSets.allowReadPaths),
+    ")",
+    "(deny file-read*",
+    buildPathRules("subpath", readSets.hardDenyPaths),
+    ")",
+  ].join("\n");
 }

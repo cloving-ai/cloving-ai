@@ -130,9 +130,15 @@ export async function checkFileSyntax(
   if (ext === ".py" || options.language === "python") {
     return checkSubprocessSyntax(absPath, {
       file: "python3",
-      args: ["-B", "-m", "py_compile", absPath],
+      args: [
+        "-I",
+        "-B",
+        "-c",
+        'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read(), filename=sys.argv[1])',
+        absPath,
+      ],
       prefix: "py-syntax-error",
-      fallback: "py_compile failed",
+      fallback: "py syntax check failed",
       context: options,
     });
   }

@@ -1,6 +1,14 @@
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, extname, join, relative, sep } from "node:path";
+import {
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  realpath,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import {
   decodeCorpusManifest,
   decodeSolutionBundle,
@@ -9,6 +17,7 @@ import {
 } from "./json-decode.ts";
 import type {
   CorpusManifest,
+  DirectoryIdentity,
   ManifestTaskEntry,
   TaskDefinition,
 } from "./types.ts";
@@ -27,6 +36,50 @@ export function sha256Buffer(buffer: Buffer): string {
 
 export function sha256String(text: string): string {
   return createHash("sha256").update(text, "utf8").digest("hex");
+}
+
+export async function captureDirectoryIdentity(
+  dirPath: string,
+): Promise<DirectoryIdentity> {
+  const linkStat = await lstat(dirPath);
+  if (linkStat.isSymbolicLink() || !linkStat.isDirectory()) {
+    throw new Error(`invalid-root-directory:${dirPath}`);
+  }
+  const real = await realpath(dirPath);
+  const info = await stat(real);
+  if (!info.isDirectory()) {
+    throw new Error(`invalid-root-directory:${dirPath}`);
+  }
+  return { realpath: real, dev: info.dev, ino: info.ino };
+}
+
+export async function assertDirectoryIdentity(
+  dirPath: string,
+  expected: DirectoryIdentity,
+): Promise<void> {
+  let linkStat: Awaited<ReturnType<typeof lstat>>;
+  try {
+    linkStat = await lstat(dirPath);
+  } catch (err: unknown) {
+    throw new Error(`workspace-root-swapped:missing:${dirPath}`, {
+      cause: err,
+    });
+  }
+  if (linkStat.isSymbolicLink() || !linkStat.isDirectory()) {
+    throw new Error(`workspace-root-swapped:symlink:${dirPath}`);
+  }
+  const real = await realpath(dirPath);
+  if (real !== expected.realpath) {
+    throw new Error(`workspace-root-swapped:realpath:${dirPath}`);
+  }
+  const info = await stat(real);
+  if (
+    !info.isDirectory() ||
+    info.dev !== expected.dev ||
+    info.ino !== expected.ino
+  ) {
+    throw new Error(`workspace-root-swapped:inode:${dirPath}`);
+  }
 }
 
 export async function listWorkspaceFiles(rootDir: string): Promise<string[]> {
@@ -132,4 +185,93 @@ export async function loadSolutionFiles(
 ): Promise<Readonly<Record<string, string>>> {
   const raw = await readFile(solutionBundlePath(benchRoot, entry), "utf8");
   return decodeSolutionBundle(parseJsonText(raw)).solutionFiles;
+}
+
+export interface HoldoutIsolationCheck {
+  readonly ok: boolean;
+  readonly reason?: string;
+  readonly checkedFiles?: number;
+  readonly solutionFilesChecked?: number;
+}
+
+type SolutionHashLoadResult =
+  | { readonly ok: true; readonly hashes: Record<string, string> }
+  | { readonly ok: false; readonly reason: string };
+
+async function loadRequiredSolutionHashes(
+  bundlePath: string,
+): Promise<SolutionHashLoadResult> {
+  try {
+    const raw = await readFile(bundlePath, "utf8");
+    const hashes = hashFileMap(
+      decodeSolutionBundle(parseJsonText(raw)).solutionFiles,
+    );
+    if (Object.keys(hashes).length === 0) {
+      return { ok: false, reason: `holdout-solution-empty:${bundlePath}` };
+    }
+    return { ok: true, hashes };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return { ok: false, reason: `holdout-solution-unreadable:${msg}` };
+  }
+}
+
+function findMatchedSolutionHash(
+  solHashes: Readonly<Record<string, string>>,
+  wsHashes: Readonly<Record<string, string>>,
+): string | null {
+  const wsPathByHash = new Map<string, string>();
+  for (const [wsPath, wsHash] of Object.entries(wsHashes)) {
+    wsPathByHash.set(wsHash, wsPath);
+  }
+  for (const [solPath, solHash] of Object.entries(solHashes)) {
+    const matchedWsPath = wsPathByHash.get(solHash);
+    if (matchedWsPath !== undefined) {
+      return `holdout-solution-hash-present-in-base-workspace:${solPath}->${matchedWsPath}`;
+    }
+  }
+  return null;
+}
+
+export async function verifyHoldoutIsolation(options: {
+  readonly workDir: string;
+  readonly holdoutSolutionsDir: string;
+  readonly taskId: string;
+}): Promise<HoldoutIsolationCheck> {
+  const realWork = await realpath(options.workDir);
+  let realHoldout: string;
+  try {
+    realHoldout = await realpath(options.holdoutSolutionsDir);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return { ok: false, reason: `holdout-solutions-dir-unreadable:${msg}` };
+  }
+  const relCheck = relative(realHoldout, realWork);
+  if (
+    relCheck === "" ||
+    (!relCheck.startsWith("..") && !relCheck.startsWith(sep))
+  ) {
+    return { ok: false, reason: "workspace-inside-holdout-solutions" };
+  }
+  const wsFiles = await listWorkspaceFiles(options.workDir);
+  for (const file of wsFiles) {
+    if (file.includes("holdout-solutions")) {
+      return { ok: false, reason: `holdout-path-leaked:${file}` };
+    }
+  }
+  const bundlePath = resolve(realHoldout, `${options.taskId}.json`);
+  const loaded = await loadRequiredSolutionHashes(bundlePath);
+  if (!loaded.ok) {
+    return { ok: false, reason: loaded.reason, checkedFiles: wsFiles.length };
+  }
+  const wsHashes = await hashWorkspace(options.workDir);
+  const hashCollision = findMatchedSolutionHash(loaded.hashes, wsHashes);
+  if (hashCollision !== null) {
+    return { ok: false, reason: hashCollision, checkedFiles: wsFiles.length };
+  }
+  return {
+    ok: true,
+    checkedFiles: wsFiles.length,
+    solutionFilesChecked: Object.keys(loaded.hashes).length,
+  };
 }

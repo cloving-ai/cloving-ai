@@ -1,8 +1,17 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import {
+  flagString,
+  parseFlags,
+  parsePositiveIntFlag,
+} from "./harness-flags.ts";
 import { executeTaskRun, loadOmlxApiKey, runPool } from "./harness-runner.ts";
-import { decodeRunRecords } from "./json-decode-records.ts";
-import { BENCH_ROOT } from "./manifest.ts";
+import {
+  collectOrderedRecords,
+  loadExistingRecords,
+  writeGuardedFile,
+} from "./manifest-resume.ts";
+import { BENCH_ROOT, buildRunManifest } from "./manifest.ts";
 import { detectNetworkSandbox } from "./sandbox.ts";
 import { resolveStrategy } from "./strategies.ts";
 import type {
@@ -13,7 +22,9 @@ import type {
 } from "./types.ts";
 import { loadCorpusManifest } from "./workspace-bundle.ts";
 
-interface BaselineCliOptions {
+const REPO_ROOT = resolve(BENCH_ROOT, "..", "..");
+
+export interface BaselineCliOptions {
   readonly arm: string;
   readonly split: string;
   readonly task: string | null;
@@ -22,21 +33,21 @@ interface BaselineCliOptions {
   readonly retryErrors: boolean;
 }
 
-function readFlagValue(argv: readonly string[], flag: string): string | null {
-  const index = argv.indexOf(flag);
-  if (index < 0) return null;
-  return argv[index + 1] ?? null;
-}
-
-function parseBaselineArgs(argv: readonly string[]): BaselineCliOptions {
-  const rawConc = readFlagValue(argv, "--concurrency");
+export function parseBaselineArgs(argv: readonly string[]): BaselineCliOptions {
+  const flags = parseFlags(argv);
+  if (flags["task"] === true) {
+    throw new Error("Invalid --task: missing value");
+  }
   return {
-    arm: readFlagValue(argv, "--arm") ?? "all",
-    split: readFlagValue(argv, "--split") ?? "all",
-    task: readFlagValue(argv, "--task"),
-    concurrency: Math.max(1, Number(rawConc) || 2),
-    resume: argv.includes("--resume"),
-    retryErrors: argv.includes("--retry-errors"),
+    arm: flagString(flags, "arm") ?? "all",
+    split: flagString(flags, "split") ?? "all",
+    task: flagString(flags, "task"),
+    concurrency: parsePositiveIntFlag(flags, {
+      key: "concurrency",
+      fallback: 2,
+    }),
+    resume: Boolean(flags["resume"]),
+    retryErrors: Boolean(flags["retry-errors"]),
   };
 }
 
@@ -52,38 +63,30 @@ function defaultBudgets(manifest: CorpusManifest): StrategyBudgets {
   };
 }
 
-async function loadResumedMap(
-  outPath: string,
-  opts: Pick<BaselineCliOptions, "resume" | "retryErrors">,
-): Promise<Map<string, RunRecord>> {
-  const existing = new Map<string, RunRecord>();
-  if (!opts.resume) return existing;
-  try {
-    const records = decodeRunRecords(await readFile(outPath, "utf8"));
-    for (const rec of records) {
-      if (opts.retryErrors && rec.error) continue;
-      existing.set(rec.taskId, rec);
-    }
-  } catch {
-    return existing;
-  }
-  return existing;
+interface BaselineFlushState {
+  readonly outPath: string;
+  readonly entries: readonly ManifestTaskEntry[];
+  readonly byId: Map<string, RunRecord>;
+  readonly singleTask: string | null;
+  readonly secrets: readonly string[];
+  flushChain: Promise<void>;
 }
 
-async function flushOrderedRecords(
-  outPath: string,
-  state: {
-    readonly entries: readonly ManifestTaskEntry[];
-    readonly byId: ReadonlyMap<string, RunRecord>;
-    readonly singleTask: string | null;
-  },
+async function flushBaselineRecords(
+  state: BaselineFlushState,
 ): Promise<RunRecord[]> {
-  const ordered = state.entries
-    .map((entry) => state.byId.get(entry.id))
-    .filter((rec): rec is RunRecord => rec !== undefined);
-  if (!state.singleTask) {
-    await writeFile(outPath, JSON.stringify(ordered, null, 2) + "\n", "utf8");
-  }
+  let ordered: RunRecord[] = [];
+  const next = state.flushChain.then(async () => {
+    ordered = collectOrderedRecords(state.entries, state.byId);
+    if (!state.singleTask) {
+      await writeGuardedFile(state.outPath, {
+        text: JSON.stringify(ordered, null, 2) + "\n",
+        secrets: state.secrets,
+      });
+    }
+  });
+  state.flushChain = next.catch(() => undefined);
+  await next;
   return ordered;
 }
 
@@ -121,55 +124,158 @@ function logSplitDone(
   );
 }
 
-async function runArmSplit(
+async function loadBaselineResumeMap(
+  paths: { readonly manifestPath: string; readonly outPath: string },
+  spec: {
+    readonly opts: BaselineCliOptions;
+    readonly runManifest: Awaited<ReturnType<typeof buildRunManifest>>;
+    readonly secrets: readonly string[];
+  },
+): Promise<Map<string, RunRecord>> {
+  const existingById = await loadExistingRecords(
+    { manifestPath: paths.manifestPath, resultsPath: paths.outPath },
+    { resume: spec.opts.resume, runManifest: spec.runManifest },
+  );
+  if (spec.opts.retryErrors) {
+    for (const [id, rec] of existingById.entries()) {
+      if (rec.error) existingById.delete(id);
+    }
+  }
+  if (!spec.opts.task) {
+    await writeGuardedFile(paths.manifestPath, {
+      text: JSON.stringify(spec.runManifest, null, 2) + "\n",
+      secrets: spec.secrets,
+    });
+  }
+  return existingById;
+}
+
+interface PreparedBaselineRun {
+  readonly strategy: Awaited<ReturnType<typeof resolveStrategy>>;
+  readonly networkSandbox: Awaited<ReturnType<typeof detectNetworkSandbox>>;
+  readonly budgets: StrategyBudgets;
+  readonly sampling: {
+    readonly seed: number;
+    readonly temperature: number;
+    readonly topP: number;
+  };
+  readonly existingById: Map<string, RunRecord>;
+  readonly flushState: BaselineFlushState;
+}
+
+interface PrepareBaselineInput {
+  readonly arm: string;
+  readonly split: string;
+  readonly opts: BaselineCliOptions;
+  readonly apiKey: string;
+  readonly entries: readonly ManifestTaskEntry[];
+  readonly resultsDir: string;
+}
+
+async function prepareBaselineRun(
+  manifest: CorpusManifest,
+  run: PrepareBaselineInput,
+): Promise<PreparedBaselineRun> {
+  const strategy = await resolveStrategy({
+    armId: run.arm,
+    corpusManifest: manifest,
+  });
+  const networkSandbox = await detectNetworkSandbox();
+  const budgets = defaultBudgets(manifest);
+  const sampling = { seed: 42, temperature: 0, topP: 1 };
+  await mkdir(run.resultsDir, { recursive: true });
+  const outPath = join(run.resultsDir, `baseline-${run.arm}-${run.split}.json`);
+  const manifestPath = join(
+    run.resultsDir,
+    `baseline-${run.arm}-${run.split}.manifest.json`,
+  );
+  const startedAt = new Date().toISOString();
+  const runManifest = await buildRunManifest({
+    benchRoot: BENCH_ROOT,
+    repoRoot: REPO_ROOT,
+    corpusManifest: manifest,
+    runId: `baseline-${run.arm}-${run.split}-${startedAt.replace(/[:.]/g, "-")}`,
+    strategy,
+    modelId: strategy.defaultModelId,
+    endpoint: strategy.defaultEndpoint,
+    split: run.split,
+    taskIds: run.entries.map((entry) => entry.id),
+    concurrency: run.opts.concurrency,
+    sampling,
+    budgets,
+    networkSandbox,
+    startedAt,
+  });
+  const secrets = run.apiKey ? [run.apiKey] : [];
+  const existingById = await loadBaselineResumeMap(
+    { manifestPath, outPath },
+    { opts: run.opts, runManifest, secrets },
+  );
+  return {
+    strategy,
+    networkSandbox,
+    budgets,
+    sampling,
+    existingById,
+    flushState: {
+      outPath,
+      entries: run.entries,
+      byId: existingById,
+      singleTask: run.opts.task,
+      secrets,
+      flushChain: Promise.resolve(),
+    },
+  };
+}
+
+export async function runBaselineArmSplit(
   manifest: CorpusManifest,
   run: {
     readonly arm: string;
     readonly split: string;
     readonly opts: BaselineCliOptions;
     readonly apiKey: string;
+    readonly resultsDir?: string;
   },
-): Promise<void> {
+): Promise<RunRecord[]> {
   const entries = manifest.tasks.filter(
     (entry) =>
       entry.split === run.split &&
       (!run.opts.task || entry.id === run.opts.task),
   );
-  if (entries.length === 0) return;
-  const strategy = await resolveStrategy({
-    armId: run.arm,
-    corpusManifest: manifest,
+  if (entries.length === 0 && run.opts.task) {
+    throw new Error(
+      `Unknown task ID "${run.opts.task}" for split=${run.split}`,
+    );
+  }
+  if (entries.length === 0) return [];
+  const prep = await prepareBaselineRun(manifest, {
+    ...run,
+    entries,
+    resultsDir: run.resultsDir ?? join(BENCH_ROOT, "results"),
   });
-  const networkSandbox = await detectNetworkSandbox();
-  const outPath = join(
-    BENCH_ROOT,
-    "results",
-    `baseline-${run.arm}-${run.split}.json`,
-  );
-  const existingById = await loadResumedMap(outPath, run.opts);
-  const toRun = entries.filter((entry) => !existingById.has(entry.id));
+  const toRun = entries.filter((entry) => !prep.existingById.has(entry.id));
   console.log(
     `[${run.arm} / ${run.split}] Running ${String(toRun.length)}/${String(entries.length)} tasks (concurrency=${String(run.opts.concurrency)})...`,
   );
   const started = performance.now();
   let completed = 0;
-  const flushState = { entries, byId: existingById, singleTask: run.opts.task };
   await runPool(toRun, {
     concurrency: run.opts.concurrency,
     fn: async (entry) => {
       const rec = await executeTaskRun({
         entry,
-        strategy,
+        strategy: prep.strategy,
         corpusManifest: manifest,
-        budgets: defaultBudgets(manifest),
-        sampling: { seed: 42, temperature: 0, topP: 1 },
+        budgets: prep.budgets,
+        sampling: prep.sampling,
         credentials: { omlxApiKey: run.apiKey },
-        networkSandbox,
+        networkSandbox: prep.networkSandbox,
         benchRoot: BENCH_ROOT,
       });
       completed += 1;
-      existingById.set(rec.taskId, rec);
-      await flushOrderedRecords(outPath, flushState);
+      prep.existingById.set(rec.taskId, rec);
+      await flushBaselineRecords(prep.flushState);
       logBaselineTask(
         { arm: run.arm, split: run.split, completed, total: toRun.length },
         rec,
@@ -177,8 +283,9 @@ async function runArmSplit(
       return rec;
     },
   });
-  const ordered = await flushOrderedRecords(outPath, flushState);
+  const ordered = await flushBaselineRecords(prep.flushState);
   logSplitDone({ arm: run.arm, split: run.split, started }, ordered);
+  return ordered;
 }
 
 export async function runBaselineCli(
@@ -197,7 +304,7 @@ export async function runBaselineCli(
   await mkdir(join(BENCH_ROOT, "results"), { recursive: true });
   for (const arm of arms) {
     for (const split of splits) {
-      await runArmSplit(manifest, { arm, split, opts, apiKey });
+      await runBaselineArmSplit(manifest, { arm, split, opts, apiKey });
     }
   }
 }

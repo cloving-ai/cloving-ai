@@ -1,16 +1,20 @@
-import { execFile } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { promisify } from "node:util";
-import { isRecord } from "./json-decode.ts";
 import {
-  buildSeatbeltProfile,
   fallbackSandboxState,
   probeDarwinSandbox,
+  spawnInProcessGroup,
+} from "./sandbox-exec.ts";
+import {
+  buildSeatbeltProfile,
+  resolveRuntimeExecutable,
 } from "./sandbox-profile.ts";
-import type { IsolatedCommandResult, SandboxState } from "./types.ts";
-
-const execFileAsync = promisify(execFile);
+import type {
+  DirectoryIdentity,
+  IsolatedCommandResult,
+  SandboxState,
+} from "./types.ts";
+import { assertDirectoryIdentity } from "./workspace-bundle.ts";
 
 export const SEATBELT_DENY_NETWORK_PROFILE =
   "(version 1)(allow default)(deny network*)";
@@ -219,9 +223,12 @@ export interface IsolatedCommandOptions {
   readonly timeoutMs?: number;
   readonly maxBuffer?: number;
   readonly isolatedHomeDir?: string | null;
+  readonly workDirIdentity?: DirectoryIdentity | null;
+  readonly isolatedHomeIdentity?: DirectoryIdentity | null;
   readonly networkSandbox?: SandboxState | null;
   readonly benchRoot?: string;
   readonly extraEnv?: Readonly<Record<string, string>>;
+  readonly stdinText?: string;
   readonly signal?: AbortSignal | undefined;
 }
 
@@ -230,46 +237,6 @@ async function prepareHomeDirs(isolatedHomeDir: string): Promise<void> {
   await mkdir(join(isolatedHomeDir, ".config"), { recursive: true });
   await mkdir(join(isolatedHomeDir, ".cache"), { recursive: true });
   await mkdir(join(isolatedHomeDir, ".local", "share"), { recursive: true });
-}
-
-function resolveExitCode(
-  code: unknown,
-  options: { readonly timedOut: boolean },
-): number {
-  if (typeof code === "number") return code;
-  return options.timedOut ? 124 : 1;
-}
-
-function resolveStderrText(
-  errObj: Record<string, unknown>,
-  err: unknown,
-): string {
-  const stderr = errObj["stderr"];
-  if (typeof stderr === "string" && stderr.length > 0) return stderr;
-  return err instanceof Error ? err.message : String(err);
-}
-
-function formatErrorResult(
-  err: unknown,
-  meta: {
-    readonly networkBlocked: boolean;
-    readonly sandboxMode: string;
-    readonly durationMs: number;
-  },
-): IsolatedCommandResult {
-  const errObj = isRecord(err) ? err : {};
-  const killed = Boolean(errObj["killed"]) && errObj["signal"] === "SIGKILL";
-  const timedOut = killed || errObj["name"] === "AbortError";
-  return {
-    ok: false,
-    exitCode: resolveExitCode(errObj["code"], { timedOut }),
-    timedOut,
-    networkBlocked: meta.networkBlocked,
-    sandboxMode: meta.sandboxMode,
-    durationMs: meta.durationMs,
-    stdout: typeof errObj["stdout"] === "string" ? errObj["stdout"] : "",
-    stderr: resolveStderrText(errObj, err),
-  };
 }
 
 async function resolveExecTarget(
@@ -286,6 +253,7 @@ async function resolveExecTarget(
   readonly execArgs: string[];
   readonly networkBlocked: boolean;
 }> {
+  const resolvedBin = await resolveRuntimeExecutable(target.file);
   if (
     sandbox.enforced &&
     sandbox.mode === "macos-seatbelt-isolated" &&
@@ -300,21 +268,36 @@ async function resolveExecTarget(
     });
     return {
       execBin: sandbox.binary,
-      execArgs: ["-p", profile, target.file, ...target.args],
+      execArgs: ["-p", profile, resolvedBin, ...target.args],
       networkBlocked: true,
     };
   }
   return {
-    execBin: target.file,
+    execBin: resolvedBin,
     execArgs: [...target.args],
     networkBlocked: false,
   };
+}
+
+async function verifyCommandRoots(
+  options: IsolatedCommandOptions,
+): Promise<void> {
+  if (options.workDirIdentity) {
+    await assertDirectoryIdentity(options.cwd, options.workDirIdentity);
+  }
+  if (options.isolatedHomeIdentity && options.isolatedHomeDir) {
+    await assertDirectoryIdentity(
+      options.isolatedHomeDir,
+      options.isolatedHomeIdentity,
+    );
+  }
 }
 
 export async function runIsolatedCommand(
   options: IsolatedCommandOptions,
 ): Promise<IsolatedCommandResult> {
   const homeDir = options.isolatedHomeDir ?? "/tmp/cloving-bench-fallback-home";
+  await verifyCommandRoots(options);
   await prepareHomeDirs(homeDir);
   const sandbox = options.networkSandbox ?? (await detectNetworkSandbox());
   const env = buildSanitizedEnv(
@@ -331,36 +314,28 @@ export async function runIsolatedCommand(
       : { benchRoot: options.benchRoot }),
   });
   const started = performance.now();
-  try {
-    const { stdout, stderr } = await execFileAsync(
-      execTarget.execBin,
-      execTarget.execArgs,
-      {
-        cwd: options.cwd,
-        timeout: options.timeoutMs ?? 15_000,
-        maxBuffer: options.maxBuffer ?? 2 * 1024 * 1024,
-        env,
-        ...(options.signal === undefined ? {} : { signal: options.signal }),
-        killSignal: "SIGKILL",
-      },
-    );
-    return {
-      ok: true,
-      exitCode: 0,
-      timedOut: false,
-      networkBlocked: execTarget.networkBlocked,
-      sandboxMode: sandbox.mode,
-      durationMs: Math.round(performance.now() - started),
-      stdout,
-      stderr,
-    };
-  } catch (err: unknown) {
-    return formatErrorResult(err, {
-      networkBlocked: execTarget.networkBlocked,
-      sandboxMode: sandbox.mode,
-      durationMs: Math.round(performance.now() - started),
-    });
-  }
+  const res = await spawnInProcessGroup({
+    file: execTarget.execBin,
+    args: execTarget.execArgs,
+    cwd: options.cwd,
+    env,
+    timeoutMs: options.timeoutMs ?? 15_000,
+    maxBuffer: options.maxBuffer ?? 2 * 1024 * 1024,
+    ...(options.stdinText === undefined
+      ? {}
+      : { stdinText: options.stdinText }),
+    ...(options.signal === undefined ? {} : { signal: options.signal }),
+  });
+  return {
+    ok: res.ok,
+    exitCode: res.exitCode,
+    timedOut: res.timedOut,
+    networkBlocked: execTarget.networkBlocked,
+    sandboxMode: sandbox.mode,
+    durationMs: Math.round(performance.now() - started),
+    stdout: res.stdout,
+    stderr: res.stderr,
+  };
 }
 
 export interface IsolatedParsedCommandOptions extends Omit<
