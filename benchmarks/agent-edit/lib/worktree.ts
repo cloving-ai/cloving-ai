@@ -248,15 +248,43 @@ export interface HoldoutIsolationCheck {
   readonly solutionFilesChecked?: number;
 }
 
-async function loadOptionalSolutionHashes(
+type SolutionHashLoadResult =
+  | { readonly ok: true; readonly hashes: Record<string, string> }
+  | { readonly ok: false; readonly reason: string };
+
+async function loadRequiredSolutionHashes(
   bundlePath: string,
-): Promise<Record<string, string> | null> {
+): Promise<SolutionHashLoadResult> {
   try {
     const raw = await readFile(bundlePath, "utf8");
-    return hashFileMap(decodeSolutionBundle(parseJsonText(raw)).solutionFiles);
-  } catch {
-    return null;
+    const hashes = hashFileMap(
+      decodeSolutionBundle(parseJsonText(raw)).solutionFiles,
+    );
+    if (Object.keys(hashes).length === 0) {
+      return { ok: false, reason: `holdout-solution-empty:${bundlePath}` };
+    }
+    return { ok: true, hashes };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return { ok: false, reason: `holdout-solution-unreadable:${msg}` };
   }
+}
+
+function findMatchedSolutionHash(
+  solHashes: Readonly<Record<string, string>>,
+  wsHashes: Readonly<Record<string, string>>,
+): string | null {
+  const wsPathByHash = new Map<string, string>();
+  for (const [wsPath, wsHash] of Object.entries(wsHashes)) {
+    wsPathByHash.set(wsHash, wsPath);
+  }
+  for (const [solPath, solHash] of Object.entries(solHashes)) {
+    const matchedWsPath = wsPathByHash.get(solHash);
+    if (matchedWsPath !== undefined) {
+      return `holdout-solution-hash-present-in-base-workspace:${solPath}->${matchedWsPath}`;
+    }
+  }
+  return null;
 }
 
 export async function verifyHoldoutIsolation(options: {
@@ -265,7 +293,13 @@ export async function verifyHoldoutIsolation(options: {
   readonly taskId: string;
 }): Promise<HoldoutIsolationCheck> {
   const realWork = await realpath(options.workDir);
-  const realHoldout = await realpath(options.holdoutSolutionsDir);
+  let realHoldout: string;
+  try {
+    realHoldout = await realpath(options.holdoutSolutionsDir);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return { ok: false, reason: `holdout-solutions-dir-unreadable:${msg}` };
+  }
   const relCheck = relative(realHoldout, realWork);
   if (
     relCheck === "" ||
@@ -280,22 +314,18 @@ export async function verifyHoldoutIsolation(options: {
     }
   }
   const bundlePath = resolve(realHoldout, `${options.taskId}.json`);
-  const solHashes = await loadOptionalSolutionHashes(bundlePath);
-  if (!solHashes) {
-    return { ok: true, checkedFiles: wsFiles.length, solutionFilesChecked: 0 };
+  const loaded = await loadRequiredSolutionHashes(bundlePath);
+  if (!loaded.ok) {
+    return { ok: false, reason: loaded.reason, checkedFiles: wsFiles.length };
   }
   const wsHashes = await hashWorkspace(options.workDir);
-  for (const [solPath, solHash] of Object.entries(solHashes)) {
-    if (wsHashes[solPath] === solHash) {
-      return {
-        ok: false,
-        reason: `holdout-solution-hash-present-in-base-workspace:${solPath}`,
-      };
-    }
+  const hashCollision = findMatchedSolutionHash(loaded.hashes, wsHashes);
+  if (hashCollision !== null) {
+    return { ok: false, reason: hashCollision, checkedFiles: wsFiles.length };
   }
   return {
     ok: true,
     checkedFiles: wsFiles.length,
-    solutionFilesChecked: Object.keys(solHashes).length,
+    solutionFilesChecked: Object.keys(loaded.hashes).length,
   };
 }

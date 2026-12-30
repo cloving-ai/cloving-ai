@@ -59,6 +59,16 @@ const SAFE_ENV_ALLOWLIST = new Set([
   "COMSPEC",
 ]);
 
+const SAFE_EXTRA_ENV_ALLOWLIST = new Set([
+  "BENCH_MODE",
+  "LANG",
+  "LC_ALL",
+  "LC_CTYPE",
+  "TZ",
+  "NO_COLOR",
+  "CI",
+]);
+
 const FORBIDDEN_SHELL_CHARS = /[;&|`$<>()\n\r]/;
 
 export function isSensitiveEnvName(name: string): boolean {
@@ -75,17 +85,32 @@ export interface SanitizedEnvOptions {
   readonly baseEnv?: Readonly<Record<string, string | undefined>>;
 }
 
+function applyExtraEnv(
+  env: Record<string, string>,
+  extraEnv: Readonly<Record<string, string>>,
+): void {
+  for (const [key, value] of Object.entries(extraEnv)) {
+    if (!SAFE_EXTRA_ENV_ALLOWLIST.has(key) || isSensitiveEnvName(key)) {
+      throw new Error(`forbidden-extra-env:${key}`);
+    }
+    env[key] = value;
+  }
+}
+
 export function buildSanitizedEnv(
   isolatedHomeDir: string,
   options: SanitizedEnvOptions = {},
 ): Record<string, string> {
   const baseEnv = options.baseEnv ?? process.env;
-  const extraEnv = options.extraEnv ?? {};
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(baseEnv)) {
-    if (typeof value !== "string") continue;
-    if (!SAFE_ENV_ALLOWLIST.has(key) || isSensitiveEnvName(key)) continue;
-    env[key] = value;
+    if (
+      typeof value === "string" &&
+      SAFE_ENV_ALLOWLIST.has(key) &&
+      !isSensitiveEnvName(key)
+    ) {
+      env[key] = value;
+    }
   }
   const tmpDir = join(isolatedHomeDir, "tmp");
   Object.assign(env, {
@@ -107,9 +132,7 @@ export function buildSanitizedEnv(
     GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_TERMINAL_PROMPT: "0",
   });
-  for (const [key, value] of Object.entries(extraEnv)) {
-    if (!isSensitiveEnvName(key)) env[key] = value;
-  }
+  if (options.extraEnv) applyExtraEnv(env, options.extraEnv);
   return env;
 }
 
@@ -360,38 +383,17 @@ export async function runIsolatedCommand(
   }
 }
 
-export interface IsolatedParsedCommandOptions {
+export interface IsolatedParsedCommandOptions extends Omit<
+  IsolatedCommandOptions,
+  "file" | "args"
+> {
   readonly command: string;
-  readonly cwd: string;
-  readonly timeoutMs?: number;
-  readonly maxBuffer?: number;
-  readonly isolatedHomeDir?: string | null;
-  readonly networkSandbox?: SandboxState | null;
-  readonly extraEnv?: Readonly<Record<string, string>>;
-  readonly signal?: AbortSignal | undefined;
 }
 
 export async function runIsolatedParsedCommand(
   options: IsolatedParsedCommandOptions,
 ): Promise<IsolatedCommandResult> {
-  const { file, args } = parseCommandArgv(options.command);
-  return runIsolatedCommand({
-    file,
-    args,
-    cwd: options.cwd,
-    ...(options.timeoutMs === undefined
-      ? {}
-      : { timeoutMs: options.timeoutMs }),
-    ...(options.maxBuffer === undefined
-      ? {}
-      : { maxBuffer: options.maxBuffer }),
-    ...(options.isolatedHomeDir === undefined
-      ? {}
-      : { isolatedHomeDir: options.isolatedHomeDir }),
-    ...(options.networkSandbox === undefined
-      ? {}
-      : { networkSandbox: options.networkSandbox }),
-    ...(options.extraEnv === undefined ? {} : { extraEnv: options.extraEnv }),
-    ...(options.signal === undefined ? {} : { signal: options.signal }),
-  });
+  const { command, ...rest } = options;
+  const { file, args } = parseCommandArgv(command);
+  return runIsolatedCommand({ ...rest, file, args });
 }

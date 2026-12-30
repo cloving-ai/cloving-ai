@@ -1,4 +1,5 @@
 import {
+  buildFrontierClaudeEnv,
   createFrontierClaudeStrategy,
   createNoopStrategy,
   loadExternalStrategy,
@@ -27,6 +28,7 @@ import type {
 import { getToolDefinitions } from "./worker-edit.ts";
 
 export {
+  buildFrontierClaudeEnv,
   createEmptyStats,
   createOpenAiCompatibleToolLoopStrategy,
   renderTaskPrompt,

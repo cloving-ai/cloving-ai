@@ -19,6 +19,39 @@ import type {
 
 const execFileAsync = promisify(execFile);
 
+const FRONTIER_CLAUDE_ENV_ALLOWLIST = new Set([
+  "PATH",
+  "HOME",
+  "USER",
+  "LOGNAME",
+  "TERM",
+  "LANG",
+  "LC_ALL",
+  "LC_CTYPE",
+  "TZ",
+  "TMPDIR",
+  "XDG_CONFIG_HOME",
+  "XDG_CACHE_HOME",
+  "XDG_DATA_HOME",
+  "ANTHROPIC_API_KEY",
+]);
+
+export function buildFrontierClaudeEnv(
+  baseEnv: Readonly<Record<string, string | undefined>> = process.env,
+): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const key of FRONTIER_CLAUDE_ENV_ALLOWLIST) {
+    const value = baseEnv[key];
+    if (typeof value === "string" && value.length > 0) {
+      env[key] = value;
+    }
+  }
+  env["PYTHONDONTWRITEBYTECODE"] = "1";
+  env["PYTHONNOUSERSITE"] = "1";
+  env["NO_COLOR"] = "1";
+  return env;
+}
+
 function isEditToolName(name: string): boolean {
   return name === "Edit" || name === "Write" || name === "MultiEdit";
 }
@@ -212,7 +245,7 @@ async function runClaudeTask(
         maxBuffer: 8 * 1024 * 1024,
         ...(input.signal === undefined ? {} : { signal: input.signal }),
         killSignal: "SIGKILL",
-        env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
+        env: buildFrontierClaudeEnv(process.env),
       },
     );
     const parsed = parseClaudeStream(stdout, {

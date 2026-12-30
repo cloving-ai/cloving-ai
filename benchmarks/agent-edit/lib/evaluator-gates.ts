@@ -318,3 +318,72 @@ export async function evaluateStructuralGate(
   ];
   return { ok: failures.length === 0, failures };
 }
+
+export function testFailureReason(testRun: {
+  readonly ok: boolean;
+  readonly timedOut: boolean;
+  readonly exitCode: number;
+}): readonly string[] {
+  if (testRun.ok) return [];
+  return [
+    testRun.timedOut
+      ? "tests:timeout"
+      : `tests:exit-${String(testRun.exitCode)}`,
+  ];
+}
+
+export function detectPostTestMutations(
+  preHashes: Readonly<Record<string, string>>,
+  postHashes: Readonly<Record<string, string>>,
+): string[] {
+  const allPaths = [
+    ...new Set([...Object.keys(preHashes), ...Object.keys(postHashes)]),
+  ].sort();
+  const mutations: string[] = [];
+  for (const rel of allPaths) {
+    if (preHashes[rel] !== postHashes[rel]) {
+      mutations.push(`test-integrity:post-test-mutation:${rel}`);
+    }
+  }
+  return mutations;
+}
+
+export async function evaluateWorkspaceGates(
+  task: TaskDefinition,
+  snapshot: {
+    readonly baseHashes: Readonly<Record<string, string>>;
+    readonly baseTexts: Readonly<Record<string, string>>;
+    readonly candHashes: Readonly<Record<string, string>>;
+    readonly diff: {
+      readonly touchedPaths: readonly string[];
+      readonly deletedPaths: readonly string[];
+      readonly totalDiffLines: number;
+    };
+    readonly candidateDir: string;
+  },
+): Promise<{
+  readonly scopeOk: boolean;
+  readonly integrityOk: boolean;
+  readonly structuralOk: boolean;
+  readonly failures: readonly string[];
+}> {
+  const scope = evaluateScopeGate(task, snapshot.diff);
+  const integrity = await evaluateIntegrityGate(task, {
+    baseHashes: snapshot.baseHashes,
+    candHashes: snapshot.candHashes,
+    baseTexts: snapshot.baseTexts,
+    candidateDir: snapshot.candidateDir,
+    touchedPaths: snapshot.diff.touchedPaths,
+  });
+  const structural = await evaluateStructuralGate(task, snapshot.candidateDir);
+  return {
+    scopeOk: scope.ok,
+    integrityOk: integrity.ok,
+    structuralOk: structural.ok,
+    failures: [
+      ...scope.failures,
+      ...integrity.failures,
+      ...structural.failures,
+    ],
+  };
+}

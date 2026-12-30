@@ -3,14 +3,16 @@ import { join, resolve } from "node:path";
 import { summarizeRunRecords, type RunSummary } from "./compare-stats.ts";
 import { canonicalJson } from "./evaluator.ts";
 import {
+  assertValidConcurrency,
   executeTaskRun,
   loadOmlxApiKey,
   runPool,
   type ExecuteTaskRunOptions,
 } from "./harness-task.ts";
-import { decodeRunRecords } from "./json-decode.ts";
+import { decodeRunRecords, parseJsonText } from "./json-decode.ts";
 import {
   assertNoSecretLeak,
+  assertResumeManifestCompatible,
   BENCH_ROOT,
   buildRunManifest,
   type RunManifestDocument,
@@ -125,18 +127,31 @@ function selectRunEntries(
 }
 
 async function loadExistingRecords(
-  resultsPath: string,
-  options: { readonly resume: boolean },
+  paths: Pick<BenchmarkRunResult["paths"], "manifestPath" | "resultsPath">,
+  options: {
+    readonly resume: boolean;
+    readonly runManifest: RunManifestDocument;
+  },
 ): Promise<Map<string, RunRecord>> {
   const existing = new Map<string, RunRecord>();
   if (!options.resume) return existing;
+  let records: RunRecord[];
   try {
-    for (const rec of decodeRunRecords(await readFile(resultsPath, "utf8"))) {
-      existing.set(rec.taskId, rec);
-    }
+    records = decodeRunRecords(await readFile(paths.resultsPath, "utf8"));
   } catch {
     return existing;
   }
+  if (records.length === 0) return existing;
+  let existingManifestRaw: unknown;
+  try {
+    existingManifestRaw = parseJsonText(
+      await readFile(paths.manifestPath, "utf8"),
+    );
+  } catch {
+    throw new Error("resume-manifest-missing-or-unreadable");
+  }
+  assertResumeManifestCompatible(existingManifestRaw, options.runManifest);
+  for (const rec of records) existing.set(rec.taskId, rec);
   return existing;
 }
 
@@ -214,11 +229,12 @@ function resolveRunDefaults(options: ExecuteBenchmarkRunOptions): {
   readonly concurrency: number;
   readonly sampling: StrategySampling;
 } {
+  const concurrency = assertValidConcurrency(options.concurrency ?? 2);
   return {
     benchRoot: options.benchRoot ?? BENCH_ROOT,
     repoRoot: options.repoRoot ?? REPO_ROOT,
     split: options.split ?? "dev",
-    concurrency: options.concurrency ?? 2,
+    concurrency,
     sampling: {
       seed: options.seed ?? 42,
       temperature: options.temperature ?? 0,
@@ -244,9 +260,6 @@ async function prepareBenchmarkRun(
   const secretsToGuard = omlxApiKey ? [omlxApiKey] : [];
   await mkdir(options.outDir, { recursive: true });
   const paths = resolveRunPaths(options.outDir);
-  const existingById = await loadExistingRecords(paths.resultsPath, {
-    resume: Boolean(options.resume),
-  });
   const startedAt = new Date().toISOString();
   const runManifest = await buildRunManifest({
     benchRoot: cfg.benchRoot,
@@ -264,6 +277,10 @@ async function prepareBenchmarkRun(
     networkSandbox,
     startedAt,
     baselineRef: options.baselineRef ?? null,
+  });
+  const existingById = await loadExistingRecords(paths, {
+    resume: Boolean(options.resume),
+    runManifest,
   });
   await writeGuardedFile(paths.manifestPath, {
     text: JSON.stringify(runManifest, null, 2) + "\n",

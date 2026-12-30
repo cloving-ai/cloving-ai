@@ -1,5 +1,6 @@
-import { readFile, realpath, writeFile } from "node:fs/promises";
-import { dirname, relative, resolve, sep } from "node:path";
+import { constants } from "node:fs";
+import { lstat, open, readFile, realpath } from "node:fs/promises";
+import { join, relative, resolve, sep } from "node:path";
 import { runTestCommand } from "./evaluator.ts";
 import { isRecord } from "./json-decode.ts";
 import type { SandboxState, StrategyStats } from "./types.ts";
@@ -31,17 +32,43 @@ async function verifyNoSymlinkEscape(
   target: string,
   root: string,
 ): Promise<void> {
-  let existing = target;
-  for (;;) {
+  let current = root;
+  let lastExisting = root;
+  for (const seg of relative(root, target).split(sep).filter(Boolean)) {
+    current = join(current, seg);
     try {
-      if ((await realpath(existing)) !== existing) {
+      if ((await lstat(current)).isSymbolicLink()) {
         throw new Error("worker-edit-alias");
       }
-      return;
+      lastExisting = current;
     } catch (err: unknown) {
-      if (!isEnoent(err) || existing === root) throw err;
-      existing = dirname(existing);
+      if (isEnoent(err)) break;
+      throw err;
     }
+  }
+  if (
+    lastExisting !== root &&
+    (await realpath(lastExisting)) !== lastExisting
+  ) {
+    throw new Error("worker-edit-alias");
+  }
+}
+
+const NOFOLLOW_WRITE_FLAGS =
+  constants.O_WRONLY |
+  constants.O_CREAT |
+  constants.O_TRUNC |
+  constants.O_NOFOLLOW;
+
+async function writeFileNoFollow(
+  absPath: string,
+  content: string,
+): Promise<void> {
+  const handle = await open(absPath, NOFOLLOW_WRITE_FLAGS, 0o644);
+  try {
+    await handle.writeFile(content, "utf8");
+  } finally {
+    await handle.close();
   }
 }
 
@@ -108,109 +135,92 @@ export function applyClovingEdit(source: string, edit: unknown): string {
   );
 }
 
+function makeTool(
+  name: string,
+  spec: {
+    readonly description: string;
+    readonly properties: Readonly<Record<string, unknown>>;
+    readonly required: readonly string[];
+  },
+): ToolDefinition {
+  return {
+    type: "function",
+    function: {
+      name,
+      description: spec.description,
+      parameters: {
+        type: "object",
+        properties: spec.properties,
+        required: spec.required,
+      },
+    },
+  };
+}
+
 function commonTools(): ToolDefinition[] {
   return [
-    {
-      type: "function",
-      function: {
-        name: "list_files",
-        description: "List all files in the workspace.",
-        parameters: { type: "object", properties: {}, required: [] },
+    makeTool("list_files", {
+      description: "List all files in the workspace.",
+      properties: {},
+      required: [],
+    }),
+    makeTool("read_file", {
+      description: "Read a workspace file with 1-indexed line numbers.",
+      properties: {
+        path: { type: "string", description: "Workspace-relative file path." },
       },
-    },
-    {
-      type: "function",
-      function: {
-        name: "read_file",
-        description: "Read a workspace file with 1-indexed line numbers.",
-        parameters: {
-          type: "object",
-          properties: {
-            path: {
-              type: "string",
-              description: "Workspace-relative file path.",
-            },
-          },
-          required: ["path"],
-        },
-      },
-    },
-    {
-      type: "function",
-      function: {
-        name: "run_tests",
-        description: "Run the acceptance test suite in the workspace.",
-        parameters: { type: "object", properties: {}, required: [] },
-      },
-    },
+      required: ["path"],
+    }),
+    makeTool("run_tests", {
+      description: "Run the acceptance test suite in the workspace.",
+      properties: {},
+      required: [],
+    }),
   ];
 }
 
 function editFileTool(): ToolDefinition {
-  return {
-    type: "function",
-    function: {
-      name: "edit_file",
-      description:
-        "Apply an exact substring search-and-replace edit to a file. Fails with ambiguous-worker-edit if old_string is not found or matches more than once unless replace_all is true.",
-      parameters: {
-        type: "object",
-        properties: {
-          path: {
-            type: "string",
-            description: "Workspace-relative file path.",
-          },
-          old_string: {
-            type: "string",
-            description: "Exact existing text to replace.",
-          },
-          new_string: {
-            type: "string",
-            description: "Exact replacement text.",
-          },
-          replace_all: {
-            type: "boolean",
-            description:
-              "Replace all occurrences instead of requiring a unique match.",
-          },
-        },
-        required: ["path", "old_string", "new_string"],
+  return makeTool("edit_file", {
+    description:
+      "Apply an exact substring search-and-replace edit to a file. Fails with ambiguous-worker-edit if old_string is not found or matches more than once unless replace_all is true.",
+    properties: {
+      path: { type: "string", description: "Workspace-relative file path." },
+      old_string: {
+        type: "string",
+        description: "Exact existing text to replace.",
+      },
+      new_string: { type: "string", description: "Exact replacement text." },
+      replace_all: {
+        type: "boolean",
+        description:
+          "Replace all occurrences instead of requiring a unique match.",
       },
     },
-  };
+    required: ["path", "old_string", "new_string"],
+  });
 }
 
 function multiEditTool(): ToolDefinition {
-  return {
-    type: "function",
-    function: {
-      name: "multi_edit",
-      description:
-        "Apply an ordered list of exact search-and-replace edits atomically to a single file.",
-      parameters: {
-        type: "object",
-        properties: {
-          path: {
-            type: "string",
-            description: "Workspace-relative file path.",
+  return makeTool("multi_edit", {
+    description:
+      "Apply an ordered list of exact search-and-replace edits atomically to a single file.",
+    properties: {
+      path: { type: "string", description: "Workspace-relative file path." },
+      edits: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            old_string: { type: "string" },
+            new_string: { type: "string" },
+            replace_all: { type: "boolean" },
           },
-          edits: {
-            type: "array",
-            items: {
-              type: "object",
-              properties: {
-                old_string: { type: "string" },
-                new_string: { type: "string" },
-                replace_all: { type: "boolean" },
-              },
-              required: ["old_string", "new_string"],
-            },
-          },
+          required: ["old_string", "new_string"],
         },
-        required: ["path", "edits"],
       },
     },
-  };
+    required: ["path", "edits"],
+  });
 }
 
 export function getToolDefinitions(mode: string): ToolDefinition[] {
@@ -220,28 +230,18 @@ export function getToolDefinitions(mode: string): ToolDefinition[] {
   }
   return [
     ...base,
-    {
-      type: "function",
-      function: {
-        name: "write_file",
-        description:
-          "Overwrite an existing file with complete updated file contents.",
-        parameters: {
-          type: "object",
-          properties: {
-            path: {
-              type: "string",
-              description: "Workspace-relative file path.",
-            },
-            content: {
-              type: "string",
-              description: "Complete new content for the file.",
-            },
-          },
-          required: ["path", "content"],
+    makeTool("write_file", {
+      description:
+        "Overwrite an existing file with complete updated file contents.",
+      properties: {
+        path: { type: "string", description: "Workspace-relative file path." },
+        content: {
+          type: "string",
+          description: "Complete new content for the file.",
         },
       },
-    },
+      required: ["path", "content"],
+    }),
   ];
 }
 
@@ -270,7 +270,7 @@ async function applyMultiEdit(
   }
   let current = await readFile(absPath, "utf8");
   for (const edit of edits) current = applyClovingEdit(current, edit);
-  await writeFile(absPath, current, "utf8");
+  await writeFileNoFollow(absPath, current);
   return edits.length;
 }
 
@@ -287,7 +287,7 @@ async function runEditTool(
       await readFile(target.absPath, "utf8"),
       options.args,
     );
-    await writeFile(target.absPath, updated, "utf8");
+    await writeFileNoFollow(target.absPath, updated);
     options.stats.editSuccesses += 1;
     return { ok: true, output: `Edited ${target.relPath} successfully.` };
   }
@@ -301,7 +301,7 @@ async function runEditTool(
   }
   const content = options.args["content"];
   if (typeof content !== "string") throw new Error("invalid-worker-write");
-  await writeFile(target.absPath, content, "utf8");
+  await writeFileNoFollow(target.absPath, content);
   options.stats.editSuccesses += 1;
   return {
     ok: true,
@@ -316,13 +316,9 @@ async function runTestsTool(
   const res = await runTestCommand(options.testCommand, {
     cwd: options.workspaceDir,
     timeoutMs: options.testTimeoutMs ?? 15_000,
-    ...(options.isolatedHomeDir === undefined
-      ? {}
-      : { isolatedHomeDir: options.isolatedHomeDir }),
-    ...(options.networkSandbox === undefined
-      ? {}
-      : { networkSandbox: options.networkSandbox }),
-    ...(options.signal === undefined ? {} : { signal: options.signal }),
+    isolatedHomeDir: options.isolatedHomeDir ?? null,
+    networkSandbox: options.networkSandbox ?? null,
+    signal: options.signal,
   });
   const combined = [
     `exit_code: ${String(res.exitCode)}`,

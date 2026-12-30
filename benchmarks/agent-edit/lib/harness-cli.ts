@@ -48,6 +48,25 @@ function flagNumber(flags: FlagMap, key: string): number | null {
   return Number.isFinite(num) ? num : null;
 }
 
+export function parsePositiveIntFlag(
+  flags: FlagMap,
+  spec: { readonly key: string; readonly fallback: number },
+): number {
+  const value = flags[spec.key];
+  if (value === undefined) return spec.fallback;
+  if (typeof value !== "string") {
+    throw new Error(`Invalid --${spec.key}: expected positive integer >= 1`);
+  }
+  const trimmed = value.trim();
+  const parsed = /^\d+$/.test(trimmed) ? Number(trimmed) : Number.NaN;
+  if (!Number.isSafeInteger(parsed) || parsed < 1) {
+    throw new Error(
+      `Invalid --${spec.key}: "${value}" (expected positive integer >= 1)`,
+    );
+  }
+  return parsed;
+}
+
 function printUsage(): void {
   console.log(`Usage: node benchmarks/agent-edit/harness.mjs <command> [options]
 
@@ -242,8 +261,14 @@ function buildRunRequest(
       endpoint: flagString(flags, "endpoint"),
       seed: flagNumber(flags, "seed") ?? 42,
       temperature: flagNumber(flags, "temperature") ?? 0,
-      concurrency: Math.max(1, flagNumber(flags, "concurrency") ?? 2),
-      maxAttempts: flagNumber(flags, "max-attempts") ?? 1,
+      concurrency: parsePositiveIntFlag(flags, {
+        key: "concurrency",
+        fallback: 2,
+      }),
+      maxAttempts: parsePositiveIntFlag(flags, {
+        key: "max-attempts",
+        fallback: 1,
+      }),
       maxTurns: flagNumber(flags, "max-turns"),
       maxTotalTokens: flagNumber(flags, "max-total-tokens") ?? 200_000,
       wallTimeoutMs: flagNumber(flags, "wall-timeout-ms"),

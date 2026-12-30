@@ -37,6 +37,15 @@ export async function loadOmlxApiKey(): Promise<string> {
   }
 }
 
+export function assertValidConcurrency(concurrency: number): number {
+  if (!Number.isInteger(concurrency) || concurrency < 1) {
+    throw new Error(
+      `invalid-concurrency:${String(concurrency)} (expected positive integer >= 1)`,
+    );
+  }
+  return concurrency;
+}
+
 export async function runPool<T, R>(
   items: readonly T[],
   options: {
@@ -44,6 +53,7 @@ export async function runPool<T, R>(
     readonly fn: (item: T, index: number) => Promise<R>;
   },
 ): Promise<R[]> {
+  const validConcurrency = assertValidConcurrency(options.concurrency);
   const results = new Array<R>(items.length);
   let idx = 0;
   async function worker(): Promise<void> {
@@ -56,7 +66,7 @@ export async function runPool<T, R>(
       }
     }
   }
-  const count = Math.min(Math.max(1, options.concurrency), items.length);
+  const count = Math.min(validConcurrency, items.length);
   await Promise.all(Array.from({ length: count }, () => worker()));
   return results;
 }

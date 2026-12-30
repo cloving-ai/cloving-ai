@@ -5,9 +5,9 @@ import {
   checkFileSyntax,
   countDiffLines,
   deriveFailureClass,
-  evaluateIntegrityGate,
-  evaluateScopeGate,
-  evaluateStructuralGate,
+  detectPostTestMutations,
+  evaluateWorkspaceGates,
+  testFailureReason,
 } from "./evaluator-gates.ts";
 import { canonicalJson } from "./json-decode.ts";
 import { detectNetworkSandbox, runIsolatedParsedCommand } from "./sandbox.ts";
@@ -277,13 +277,34 @@ interface ValidationState {
   readonly sandbox: SandboxState;
 }
 
-function testFailureReason(testRun: IsolatedCommandResult): readonly string[] {
-  if (testRun.ok) return [];
-  return [
-    testRun.timedOut
-      ? "tests:timeout"
-      : `tests:exit-${String(testRun.exitCode)}`,
-  ];
+async function runPostTestRevalidation(
+  options: EvaluateWorkspaceOptions,
+  state: ValidationState,
+): Promise<{
+  readonly postCandHashes: Readonly<Record<string, string>>;
+  readonly postDiff: WorkspaceDiff;
+  readonly postMutations: readonly string[];
+  readonly postGates: Awaited<ReturnType<typeof evaluateWorkspaceGates>>;
+}> {
+  const postCandHashes = await hashWorkspace(options.candidateDir);
+  const postDiff = await computeWorkspaceDiff({
+    baseHashes: state.base.hashes,
+    baseTexts: state.base.texts,
+    candHashes: postCandHashes,
+    candidateDir: options.candidateDir,
+  });
+  const postMutations = detectPostTestMutations(
+    state.candHashes,
+    postCandHashes,
+  );
+  const postGates = await evaluateWorkspaceGates(options.task, {
+    baseHashes: state.base.hashes,
+    baseTexts: state.base.texts,
+    candHashes: postCandHashes,
+    diff: postDiff,
+    candidateDir: options.candidateDir,
+  });
+  return { postCandHashes, postDiff, postMutations, postGates };
 }
 
 async function runValidationGates(
@@ -294,18 +315,13 @@ async function runValidationGates(
     state.diff.touchedPaths,
     options.gitDiff,
   );
-  const scope = evaluateScopeGate(options.task, state.diff);
-  const integrity = await evaluateIntegrityGate(options.task, {
+  const preGates = await evaluateWorkspaceGates(options.task, {
     baseHashes: state.base.hashes,
-    candHashes: state.candHashes,
     baseTexts: state.base.texts,
+    candHashes: state.candHashes,
+    diff: state.diff,
     candidateDir: options.candidateDir,
-    touchedPaths: state.diff.touchedPaths,
   });
-  const structural = await evaluateStructuralGate(
-    options.task,
-    options.candidateDir,
-  );
   const syntax = await runSyntaxGate(options.task, {
     candHashes: state.candHashes,
     touchedPaths: state.diff.touchedPaths,
@@ -319,24 +335,31 @@ async function runValidationGates(
     isolatedHomeDir: state.homeDir,
     networkSandbox: state.sandbox,
   });
+  const post = await runPostTestRevalidation(options, state);
+  const failures = [
+    ...new Set([
+      ...(gitCheck.failure ? [gitCheck.failure] : []),
+      ...preGates.failures,
+      ...syntax.failures,
+      ...testFailureReason(testRun),
+      ...post.postMutations,
+      ...post.postGates.failures,
+    ]),
+  ];
   return {
-    scopeOk: scope.ok,
-    integrityOk: integrity.ok,
-    structuralOk: structural.ok,
+    scopeOk: preGates.scopeOk && post.postGates.scopeOk,
+    integrityOk:
+      preGates.integrityOk &&
+      post.postGates.integrityOk &&
+      post.postMutations.length === 0,
+    structuralOk: preGates.structuralOk && post.postGates.structuralOk,
     syntaxOk: syntax.ok,
     gitDiffConsistent: gitCheck.consistent,
     testRun,
-    failures: [
-      ...(gitCheck.failure ? [gitCheck.failure] : []),
-      ...scope.failures,
-      ...integrity.failures,
-      ...structural.failures,
-      ...syntax.failures,
-      ...testFailureReason(testRun),
-    ],
+    failures,
     baseHashes: state.base.hashes,
-    candHashes: state.candHashes,
-    diff: state.diff,
+    candHashes: post.postCandHashes,
+    diff: post.postDiff,
   };
 }
 

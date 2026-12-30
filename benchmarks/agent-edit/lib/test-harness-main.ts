@@ -12,6 +12,7 @@ import {
   testHoldoutIsolation,
   testPluginProvenanceAndCompare,
 } from "./test-harness-isolation.ts";
+import { testSecurityAndValidationGuards } from "./test-harness-security.ts";
 import { loadCorpusManifest } from "./workspace-bundle.ts";
 
 interface TestResultEntry {
@@ -69,6 +70,10 @@ export async function runTestHarness(): Promise<void> {
     [
       "pluggable-arm + provenance manifest + secret redaction guard + McNemar/Wilson compare",
       () => testPluginProvenanceAndCompare(),
+    ],
+    [
+      "security-guards: path-independent holdout hash, post-test mutation, dangling symlink, frontier env, concurrency & resume validation",
+      () => testSecurityAndValidationGuards(manifest),
     ],
   ];
   const results: TestResultEntry[] = [];

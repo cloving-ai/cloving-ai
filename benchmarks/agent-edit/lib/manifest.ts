@@ -4,6 +4,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { isRecord } from "./json-decode.ts";
 import type {
   BenchmarkStrategy,
   CorpusManifest,
@@ -215,7 +216,23 @@ export interface RunManifestDocument {
 
 function buildIsolationMetadata(
   networkSandbox: SandboxState,
+  strategy: BenchmarkStrategy,
 ): RunManifestDocument["isolation"] {
+  if (strategy.provider === "anthropic-claude-cli") {
+    return {
+      worktreeMode: "ephemeral-git-repo",
+      envSanitized: true,
+      credentialStripping: true,
+      isolatedHomeDir: false,
+      networkSandbox: {
+        mode: "none-frontier-api",
+        enforced: false,
+        reason:
+          "frontier-claude CLI requires outbound Anthropic API access and host Claude auth directory; run on synthetic/public tasks only",
+      },
+      holdoutSolutionsAccessible: true,
+    };
+  }
   return {
     worktreeMode: "ephemeral-git-repo",
     envSanitized: true,
@@ -274,7 +291,7 @@ export async function buildRunManifest(
     },
     sampling: options.sampling,
     budgets: options.budgets,
-    isolation: buildIsolationMetadata(options.networkSandbox),
+    isolation: buildIsolationMetadata(options.networkSandbox, options.strategy),
     execution: {
       concurrency: options.concurrency,
       nodeVersion: process.version,
@@ -294,5 +311,64 @@ export function assertNoSecretLeak(
     if (secret.length >= 6 && serializedText.includes(secret)) {
       throw new Error("secret-leak-detected-in-benchmark-artifact");
     }
+  }
+}
+
+function getNestedValue(
+  obj: Record<string, unknown>,
+  path: readonly [string, string],
+): unknown {
+  const section = obj[path[0]];
+  return isRecord(section) ? section[path[1]] : undefined;
+}
+
+const RESUME_REQUIRED_FIELDS: readonly (readonly [string, string])[] = [
+  ["strategy", "armId"],
+  ["strategy", "adapterId"],
+  ["strategy", "provider"],
+  ["model", "modelId"],
+  ["model", "endpoint"],
+  ["corpus", "corpusManifestSha256"],
+  ["corpus", "split"],
+  ["harness", "scoringSha256"],
+  ["sampling", "seed"],
+  ["sampling", "temperature"],
+  ["sampling", "topP"],
+  ["budgets", "maxAttempts"],
+  ["budgets", "maxTurns"],
+  ["budgets", "maxTotalTokens"],
+  ["budgets", "maxTokensPerTurn"],
+  ["budgets", "wallTimeoutMs"],
+  ["budgets", "testTimeoutMs"],
+  ["budgets", "maxBudgetUsd"],
+];
+
+export function assertResumeManifestCompatible(
+  existingRaw: unknown,
+  requested: RunManifestDocument,
+): void {
+  if (!isRecord(existingRaw)) {
+    throw new Error("resume-manifest-invalid:expected-object");
+  }
+  const requestedRec: Record<string, unknown> = {
+    strategy: requested.strategy,
+    model: requested.model,
+    corpus: requested.corpus,
+    harness: requested.harness,
+    sampling: requested.sampling,
+    budgets: requested.budgets,
+  };
+  const mismatches: string[] = [];
+  for (const fieldPath of RESUME_REQUIRED_FIELDS) {
+    const prev = getNestedValue(existingRaw, fieldPath);
+    const next = getNestedValue(requestedRec, fieldPath);
+    if (!Object.is(prev, next)) {
+      mismatches.push(
+        `${fieldPath[0]}.${fieldPath[1]}(${JSON.stringify(prev)}!=${JSON.stringify(next)})`,
+      );
+    }
+  }
+  if (mismatches.length > 0) {
+    throw new Error(`resume-manifest-mismatch:${mismatches.join(",")}`);
   }
 }

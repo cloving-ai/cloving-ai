@@ -16,6 +16,11 @@ Self-test suite: `benchmarks/agent-edit/test-harness.mjs`
 | `lib/compare.ts` | Machine-readable `comparison.json` + `comparison.md`: Wilson 95% CIs, exact two-sided paired McNemar binomial p-value + continuity-corrected chi-squared, token/cost/latency/turn/edit deltas, failure taxonomy delta, and per-task regressions/improvements |
 | `lib/worker-edit.ts` | Path confinement (`resolveWorkspacePath`), exact Cloving search-replace (`applyClovingEdit`), and tool execution with `invalidEdits` / `ambiguousEditErrors` accounting |
 
+## Isolation Model: Local Arms vs `frontier-claude`
+
+- **Local synthetic arms** (`cloving-search-replace`, `qwen-local-wholefile`, custom `--strategy-module` arms): All task test/syntax subprocesses run through `lib/sandbox.ts` with strict allowlist environment sanitization (non-allowlisted `extraEnv` keys such as `HOME` or `LD_PRELOAD` are rejected), an ephemeral isolated `HOME`/`TMPDIR`, direct argv execution (no shell), OS-level network denial (`macos-seatbelt-deny-network`), confined worker tools (`resolveWorkspacePath` rejects symlinks including dangling final symlinks and writes with `O_NOFOLLOW`), no host `Bash` tool, and path-independent holdout solution hash isolation (fail-closed if a holdout solution bundle is missing or unreadable).
+- **`frontier-claude` CLI comparator arm**: Launches the host `claude` CLI with a minimal sanitized environment allowlist (`PATH`, `HOME`, `USER`, `LOGNAME`, `TERM`, `LANG`, `LC_*`, `TZ`, `TMPDIR`, `XDG_*`, and `ANTHROPIC_API_KEY` if set), stripping unrelated host secrets (`AWS_*`, `GITHUB_*`, `GH_*`, `USEBEADS_*`, `OMLX_*`, `OPENAI_*`, `*_SECRET`, `*_TOKEN`, etc.). However, `frontier-claude` **does not** run inside `macos-seatbelt-deny-network` or an isolated `HOME` because the `claude` CLI requires outbound network access to the Anthropic API and its host OAuth/auth directory, and grants the `Bash` tool inside the task worktree. **Therefore `frontier-claude` MUST ONLY ever be run on 100% synthetic/public tasks** (never confidential repositories), and `run-manifest.json` explicitly records its reduced isolation (`isolatedHomeDir: false`, `networkSandbox.mode: "none-frontier-api"`, `holdoutSolutionsAccessible: true`).
+
 ## One-Command Baseline Reproduction & Comparison
 
 ```bash
