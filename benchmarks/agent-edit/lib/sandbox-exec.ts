@@ -187,6 +187,7 @@ async function verifySeatbeltBoundaries(
   cwd: string,
 ): Promise<{ readonly blocked: boolean; readonly reason: string | null }> {
   const holdoutDir = join(DEFAULT_BENCH_ROOT, "holdout-solutions");
+  const holdoutSample = join(holdoutDir, "holdout-te-01-ts-ring-buffer.json");
   const realRepo = await safeRealpath(resolve(DEFAULT_BENCH_ROOT, "..", ".."));
   const gitCommonDir = await resolveGitCommonDir(realRepo);
   const hostHome = resolve(homedir());
@@ -194,6 +195,10 @@ async function verifySeatbeltBoundaries(
     {
       label: "holdout-dir",
       script: `const fs=require("node:fs");try{fs.readdirSync(${JSON.stringify(holdoutDir)});process.stdout.write("OPEN")}catch(e){process.stdout.write(e&&(e.code==="EPERM"||e.code==="EACCES")?"BLOCKED":"ERR:"+e.code)}`,
+    },
+    {
+      label: "file-link",
+      script: `const fs=require("node:fs"),p=require("node:path");try{fs.linkSync(${JSON.stringify(holdoutSample)},p.join(process.cwd(),"probe-link.json"));process.stdout.write("OPEN")}catch(e){process.stdout.write(e&&(e.code==="EPERM"||e.code==="EACCES")?"BLOCKED":"ERR:"+e.code)}`,
     },
     {
       label: "host-home",

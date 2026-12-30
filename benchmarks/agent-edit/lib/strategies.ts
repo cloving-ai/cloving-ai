@@ -258,6 +258,43 @@ function applySuccessfulAttempt(
   });
 }
 
+async function safeWorktreeStep<T>(
+  fn: () => Promise<T>,
+  meta: { readonly stats: StrategyStats; readonly label: string },
+): Promise<{ readonly ok: true; readonly value: T } | { readonly ok: false }> {
+  try {
+    return { ok: true, value: await fn() };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    meta.stats.error = meta.stats.error ?? `${meta.label}:${msg}`;
+    return { ok: false };
+  }
+}
+
+async function shouldStopAfterAttempt(
+  options: RunStrategyWithBudgetsOptions,
+  context: {
+    readonly state: BudgetRunState;
+    readonly attempt: number;
+    readonly maxAttempts: number;
+  },
+): Promise<boolean> {
+  if (
+    context.state.aggregateStats.budgetExceeded ||
+    !options.evaluateAttempt ||
+    context.attempt >= context.maxAttempts
+  ) {
+    return true;
+  }
+  const evalCheck = await safeWorktreeStep(options.evaluateAttempt, {
+    stats: context.state.aggregateStats,
+    label: "evaluate-attempt-failed",
+  });
+  if (!evalCheck.ok || evalCheck.value.verifiedPass) return true;
+  context.state.aggregateStats.error = null;
+  return false;
+}
+
 export async function runStrategyWithBudgets(
   options: RunStrategyWithBudgetsOptions,
 ): Promise<StrategyRunOutput> {
@@ -276,7 +313,15 @@ export async function runStrategyWithBudgets(
       state.aggregateStats.error = "budget:wall-time-exceeded";
       break;
     }
-    if (attempt > 1) await options.worktree.resetToBase();
+    const resetOk =
+      attempt === 1 ||
+      (
+        await safeWorktreeStep(() => options.worktree.resetToBase(), {
+          stats: state.aggregateStats,
+          label: "reset-to-base-failed",
+        })
+      ).ok;
+    if (!resetOk) break;
     state.aggregateStats.attempts = attempt;
     const liveStats = createEmptyStats();
     const attemptResult = await runSingleAttemptWithTimeout(options, {
@@ -295,14 +340,10 @@ export async function runStrategyWithBudgets(
       maxAttempts,
     });
     if (
-      state.aggregateStats.budgetExceeded ||
-      !options.evaluateAttempt ||
-      attempt >= maxAttempts
+      await shouldStopAfterAttempt(options, { state, attempt, maxAttempts })
     ) {
       break;
     }
-    if ((await options.evaluateAttempt()).verifiedPass) break;
-    state.aggregateStats.error = null;
   }
   return {
     modelId: state.lastModelId,

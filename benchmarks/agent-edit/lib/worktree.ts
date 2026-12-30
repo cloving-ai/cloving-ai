@@ -15,6 +15,7 @@ import {
   captureDirectoryIdentity,
   hashWorkspace,
   materializeFiles,
+  restoreWorkspacePermissions,
 } from "./workspace-bundle.ts";
 
 export {
@@ -179,7 +180,10 @@ function buildWorktreeHandle(spec: WorktreeHandleSpec): WorktreeHandle {
     async cleanup(): Promise<void> {
       if (cleanedUp) return;
       cleanedUp = true;
-      await rm(spec.tempRoot, { recursive: true, force: true });
+      await restoreWorkspacePermissions(spec.tempRoot).catch(() => undefined);
+      await rm(spec.tempRoot, { recursive: true, force: true }).catch(
+        () => undefined,
+      );
     },
   };
 }

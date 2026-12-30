@@ -107,7 +107,7 @@ export async function restoreWorkspacePermissions(
       }
       return;
     }
-    if (linkInfo.isFile()) {
+    if (linkInfo.isFile() && linkInfo.nlink === 1) {
       await chmod(current, 0o600).catch(() => undefined);
     }
   }
@@ -139,7 +139,15 @@ export async function hashWorkspace(
   const files = await listWorkspaceFiles(rootDir);
   const hashes: Record<string, string> = {};
   for (const rel of files) {
-    hashes[rel] = sha256Buffer(await readFile(join(rootDir, rel)));
+    const full = join(rootDir, rel);
+    const info = await lstat(full);
+    if (info.isSymbolicLink() || !info.isFile()) {
+      throw new Error(`invalid-workspace-file:${rel}`);
+    }
+    if (info.nlink > 1) {
+      throw new Error(`hardlink-not-allowed:${rel}`);
+    }
+    hashes[rel] = sha256Buffer(await readFile(full));
   }
   return hashes;
 }

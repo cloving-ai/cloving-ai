@@ -1,4 +1,4 @@
-import { chmod, readFile, writeFile } from "node:fs/promises";
+import { chmod, link, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { evaluateWorkspace } from "./evaluator.ts";
 import { executeTaskRun } from "./harness-runner.ts";
@@ -6,11 +6,17 @@ import { BENCH_ROOT } from "./manifest.ts";
 import { resolveGitCommonDir } from "./sandbox-profile.ts";
 import { detectNetworkSandbox, runIsolatedCommand } from "./sandbox.ts";
 import { createEmptyStats } from "./strategies.ts";
-import { expectEqual, expectMatch, expectOk } from "./test-harness-assert.ts";
+import { createClaudeStreamAccumulator } from "./strategy-claude.ts";
+import {
+  expectEqual,
+  expectMatch,
+  expectOk,
+  expectRejects,
+} from "./test-harness-assert.ts";
 import { getTaskEntry, loadTaskAndSolution } from "./test-harness-core.ts";
 import type { CorpusManifest, SandboxState } from "./types.ts";
 import { executeToolCall } from "./worker-edit.ts";
-import { materializeFiles } from "./workspace-bundle.ts";
+import { hashWorkspace, materializeFiles } from "./workspace-bundle.ts";
 import { createTaskWorktree } from "./worktree.ts";
 
 async function testRunTestsToolAllLanguages(
@@ -198,6 +204,93 @@ async function testWorkspaceChmodResilience(
   expectOk(rec.taskId === entry.id, "must return failed record without throw");
 }
 
+async function assertSeatbeltDeniesHardlink(
+  workDir: string,
+  spec: { readonly isolatedHomeDir: string; readonly sandbox: SandboxState },
+): Promise<void> {
+  if (!spec.sandbox.enforced) return;
+  const holdoutFile = join(
+    BENCH_ROOT,
+    "holdout-solutions/holdout-te-01-ts-ring-buffer.json",
+  );
+  const linkProbe = await runIsolatedCommand({
+    file: process.execPath,
+    args: [
+      "-e",
+      `const fs=require("node:fs"),p=require("node:path");try{fs.linkSync(${JSON.stringify(holdoutFile)},p.join(process.cwd(),"leak.json"));process.stdout.write("LINKED")}catch(e){process.stdout.write("DENIED:"+e.code)}`,
+    ],
+    cwd: workDir,
+    isolatedHomeDir: spec.isolatedHomeDir,
+    networkSandbox: spec.sandbox,
+  });
+  expectEqual(linkProbe.ok, true);
+  expectMatch(linkProbe.stdout, /^DENIED:(EPERM|EACCES)/);
+}
+
+async function testHardlinkBlocked(
+  manifest: CorpusManifest,
+  sandbox: SandboxState,
+): Promise<void> {
+  const entry = getTaskEntry(manifest, "dev-te-01-ts-lru-ttl");
+  const { task } = await loadTaskAndSolution(entry);
+  const wt = await createTaskWorktree({
+    workspaceFiles: task.workspaceFiles,
+    taskId: entry.id,
+    armId: "hardlink-guard",
+  });
+  try {
+    await assertSeatbeltDeniesHardlink(wt.workDir, {
+      isolatedHomeDir: wt.isolatedHomeDir,
+      sandbox,
+    });
+    const outsideFile = join(wt.tempRoot, "host-secret.txt");
+    await writeFile(outsideFile, "do-not-touch", "utf8");
+    await link(outsideFile, join(wt.workDir, "linked.ts"));
+    const stats = createEmptyStats();
+    const baseCall = {
+      workspaceDir: wt.workDir,
+      testCommand: task.testCommand,
+      stats,
+    };
+    const readRes = await executeToolCall({
+      ...baseCall,
+      name: "read_file",
+      args: { path: "linked.ts" },
+    });
+    expectEqual(readRes.ok, false);
+    expectMatch(readRes.output, /hardlink-not-allowed/);
+    const writeRes = await executeToolCall({
+      ...baseCall,
+      name: "write_file",
+      args: { path: "linked.ts", content: "overwritten" },
+    });
+    expectEqual(writeRes.ok, false);
+    expectMatch(writeRes.output, /hardlink-not-allowed/);
+    expectEqual(await readFile(outsideFile, "utf8"), "do-not-touch");
+    await expectRejects(
+      () => hashWorkspace(wt.workDir),
+      /hardlink-not-allowed/,
+    );
+  } finally {
+    await wt.cleanup();
+  }
+}
+
+function testClaudeMaxUsagePerMessageId(): void {
+  const liveStats = createEmptyStats();
+  const acc = createClaudeStreamAccumulator({
+    stats: liveStats,
+    fallbackModel: "claude-sonnet-4-6",
+  });
+  acc.feedChunk(
+    `${JSON.stringify({ type: "assistant", message: { id: "msg_1", usage: { input_tokens: 100, output_tokens: 10 }, content: [] } })}\n` +
+      `${JSON.stringify({ type: "assistant", message: { id: "msg_1", usage: { input_tokens: 100, output_tokens: 45 }, content: [] } })}\n`,
+  );
+  expectEqual(liveStats.turns, 1);
+  expectEqual(liveStats.inputTokens, 100);
+  expectEqual(liveStats.outputTokens, 45);
+}
+
 export async function testV3HardeningSuite(
   manifest: CorpusManifest,
 ): Promise<void> {
@@ -206,4 +299,6 @@ export async function testV3HardeningSuite(
   await testTmpSiblingAndLaunchctlBlocked(manifest, sandbox);
   await testRubyStderrAndClosureNonces(manifest);
   await testWorkspaceChmodResilience(manifest);
+  await testHardlinkBlocked(manifest, sandbox);
+  testClaudeMaxUsagePerMessageId();
 }

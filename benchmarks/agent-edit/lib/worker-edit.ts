@@ -21,6 +21,7 @@ const INVALID_EDIT_ERRORS = new Set([
   "invalid-worker-path",
   "outside-worker-edit-scope",
   "forbidden-git-path",
+  "hardlink-not-allowed",
   "worker-edit-alias",
 ]);
 
@@ -59,26 +60,46 @@ const NOFOLLOW_READ_FLAGS =
 const NOFOLLOW_WRITE_FLAGS =
   constants.O_WRONLY |
   constants.O_CREAT |
-  constants.O_TRUNC |
-  constants.O_NOFOLLOW;
+  constants.O_NOFOLLOW |
+  constants.O_NONBLOCK;
 
 async function readFileNoFollow(absPath: string): Promise<string> {
   const handle = await open(absPath, NOFOLLOW_READ_FLAGS);
   try {
     const info = await handle.stat();
     if (!info.isFile()) throw new Error("worker-edit-alias");
+    if (info.nlink > 1) throw new Error("hardlink-not-allowed");
     return await handle.readFile("utf8");
   } finally {
     await handle.close();
   }
 }
 
+async function assertSafeBeforeWrite(absPath: string): Promise<void> {
+  let preInfo: Awaited<ReturnType<typeof lstat>>;
+  try {
+    preInfo = await lstat(absPath);
+  } catch (err: unknown) {
+    if (isEnoent(err)) return;
+    throw err;
+  }
+  if (preInfo.isSymbolicLink() || !preInfo.isFile()) {
+    throw new Error("worker-edit-alias");
+  }
+  if (preInfo.nlink > 1) throw new Error("hardlink-not-allowed");
+}
+
 async function writeFileNoFollow(
   absPath: string,
   content: string,
 ): Promise<void> {
+  await assertSafeBeforeWrite(absPath);
   const handle = await open(absPath, NOFOLLOW_WRITE_FLAGS, 0o644);
   try {
+    const info = await handle.stat();
+    if (!info.isFile()) throw new Error("worker-edit-alias");
+    if (info.nlink > 1) throw new Error("hardlink-not-allowed");
+    await handle.truncate(0);
     await handle.writeFile(content, "utf8");
   } finally {
     await handle.close();

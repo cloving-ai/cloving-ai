@@ -230,6 +230,8 @@ function buildWriteRulesBlock(roots: {
   ];
   return [
     "(deny file-write*)",
+    "(deny file-link)",
+    "(deny file-clone)",
     "(allow file-write*",
     buildPathRules("subpath", [roots.realCwd, roots.realHome]),
     buildPathRules("literal", [

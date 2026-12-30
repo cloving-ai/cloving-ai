@@ -110,34 +110,77 @@ function parseJsonLine(line: string): Record<string, unknown> | null {
   }
 }
 
+interface AssistantUsageSnapshot {
+  input: number;
+  cached: number;
+  cacheCreation: number;
+  output: number;
+}
+
+function applyUsageDelta(
+  stats: StrategyStats,
+  spec: {
+    readonly prev: AssistantUsageSnapshot;
+    readonly next: AssistantUsageSnapshot;
+  },
+): void {
+  const dInput = Math.max(0, spec.next.input - spec.prev.input);
+  const dCached = Math.max(0, spec.next.cached - spec.prev.cached);
+  const dCreate = Math.max(
+    0,
+    spec.next.cacheCreation - spec.prev.cacheCreation,
+  );
+  const dOutput = Math.max(0, spec.next.output - spec.prev.output);
+  stats.inputTokens += dInput;
+  stats.cachedInputTokens += dCached;
+  stats.cacheCreationTokens += dCreate;
+  stats.outputTokens += dOutput;
+  spec.prev.input += dInput;
+  spec.prev.cached += dCached;
+  spec.prev.cacheCreation += dCreate;
+  spec.prev.output += dOutput;
+}
+
 function applyPartialAssistantUsage(
   msg: Record<string, unknown>,
   context: {
     readonly stats: StrategyStats;
-    readonly seenAssistantIds: Set<string>;
+    readonly assistantUsageById: Map<string, AssistantUsageSnapshot>;
   },
 ): void {
   const msgId = typeof msg["id"] === "string" ? msg["id"] : null;
-  if (msgId && context.seenAssistantIds.has(msgId)) return;
-  if (msgId) context.seenAssistantIds.add(msgId);
-  context.stats.turns += 1;
   const usage = isRecord(msg["usage"]) ? msg["usage"] : null;
-  if (!usage) return;
-  context.stats.inputTokens += readNumber(usage["input_tokens"]);
-  context.stats.cachedInputTokens += readNumber(
-    usage["cache_read_input_tokens"],
-  );
-  context.stats.cacheCreationTokens += readNumber(
-    usage["cache_creation_input_tokens"],
-  );
-  context.stats.outputTokens += readNumber(usage["output_tokens"]);
+  const next: AssistantUsageSnapshot = {
+    input: usage ? readNumber(usage["input_tokens"]) : 0,
+    cached: usage ? readNumber(usage["cache_read_input_tokens"]) : 0,
+    cacheCreation: usage ? readNumber(usage["cache_creation_input_tokens"]) : 0,
+    output: usage ? readNumber(usage["output_tokens"]) : 0,
+  };
+  if (!msgId) {
+    context.stats.turns += 1;
+    const zero: AssistantUsageSnapshot = {
+      input: 0,
+      cached: 0,
+      cacheCreation: 0,
+      output: 0,
+    };
+    applyUsageDelta(context.stats, { prev: zero, next });
+    return;
+  }
+  let prev = context.assistantUsageById.get(msgId);
+  if (!prev) {
+    context.stats.turns += 1;
+    prev = { input: 0, cached: 0, cacheCreation: 0, output: 0 };
+    context.assistantUsageById.set(msgId, prev);
+  }
+  applyUsageDelta(context.stats, { prev, next });
 }
 
 function handleStreamEvent(
   event: Record<string, unknown>,
   context: {
     readonly toolUseById: Map<string, string>;
-    readonly seenAssistantIds: Set<string>;
+    readonly assistantUsageById: Map<string, AssistantUsageSnapshot>;
     readonly stats: StrategyStats;
   },
 ): Record<string, unknown> | null {
@@ -147,7 +190,7 @@ function handleStreamEvent(
   if (event["type"] === "assistant") {
     applyPartialAssistantUsage(msg, {
       stats: context.stats,
-      seenAssistantIds: context.seenAssistantIds,
+      assistantUsageById: context.assistantUsageById,
     });
   }
   const content = Array.isArray(msg["content"]) ? msg["content"] : null;
@@ -170,7 +213,7 @@ export function createClaudeStreamAccumulator(context: {
   readonly fallbackModel: string;
 }): ClaudeStreamAccumulator {
   const toolUseById = new Map<string, string>();
-  const seenAssistantIds = new Set<string>();
+  const assistantUsageById = new Map<string, AssistantUsageSnapshot>();
   let buffer = "";
   let finalResult: Record<string, unknown> | null = null;
   const consumeLine = (line: string): void => {
@@ -178,7 +221,7 @@ export function createClaudeStreamAccumulator(context: {
     if (!event) return;
     const result = handleStreamEvent(event, {
       toolUseById,
-      seenAssistantIds,
+      assistantUsageById,
       stats: context.stats,
     });
     if (!result) return;
