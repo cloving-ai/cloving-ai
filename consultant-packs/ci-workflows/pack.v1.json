@@ -1,0 +1,330 @@
+{
+  "schema_version": "1.0.0",
+  "pack_id": "ci-workflows-v1",
+  "domain": "ci-workflows",
+  "version": "1.0.0",
+  "title": "CI / GitHub Actions & GitLab CI Official Guidance Pack",
+  "scope": "Least-privilege GITHUB_TOKEN permissions, SHA-pinned actions and script-injection defense, concurrency cancellation and matrices, deterministic npm ci caching, upload-artifact v4 immutability, GitLab CI rules/workflow auto_cancel, cache:key:files policies, and needs DAG/OIDC security sourced strictly from official public docs.",
+  "retrieved_date": "2026-12-29",
+  "source_policy": "official-public-docs-only",
+  "pack_sha256": "c281bccdc052017b133ac7bfc1479cff81120eba952e0fae3b20473af1ba7f44",
+  "entries": [
+    {
+      "id": "ci-workflows/gha-permissions-least-privilege-token",
+      "topic": "GitHub Actions Least-Privilege GITHUB_TOKEN Permissions",
+      "version": "GitHub Actions (Current)",
+      "retrieved_date": "2026-12-29",
+      "source_url": "https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/controlling-permissions-for-github_token",
+      "stability": "stable",
+      "keywords": [
+        "github actions",
+        "github_token",
+        "permissions",
+        "least privilege",
+        "contents: read",
+        "id-token: write",
+        "pull-requests: write",
+        "workflow permissions"
+      ],
+      "guidance": [
+        "Declare explicit minimal top-level `permissions:` on every workflow (for example, `permissions: {}` or `permissions: { contents: read }`) and grant write scopes only on the specific job that requires them.",
+        "When ANY scope is explicitly listed under `permissions:`, GitHub Actions sets every unlisted scope to `none` automatically.",
+        "For cloud deployments or npm trusted publishing using OIDC, grant `id-token: write` strictly on the publish/deploy job rather than at the workflow root.",
+        "Configure the repository/organization default GITHUB_TOKEN workflow permission to read-only so workflows omitting `permissions:` fail closed."
+      ],
+      "code_snippets": [
+        {
+          "language": "yaml",
+          "label": "Workflow-level minimal permissions with job-level OIDC elevation",
+          "code": "permissions:\n  contents: read\n\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2\n  publish:\n    needs: test\n    runs-on: ubuntu-latest\n    permissions:\n      contents: read\n      id-token: write"
+        }
+      ],
+      "uncertainty_notes": [
+        "Fork pull_request workflows always receive a read-only GITHUB_TOKEN regardless of requested write permissions, unless using pull_request_target (which carries severe security hazards)."
+      ],
+      "do_not_assume": [
+        "Do not assume specifying `permissions: { id-token: write }` on a job preserves `contents: read`; all omitted scopes reset to `none`, so `contents: read` must also be listed on that job if it runs `actions/checkout`."
+      ],
+      "content_sha256": "3e6317bf525e9759c7233cd77cba78c315b27773e14dca4b52e1eee5833e544b"
+    },
+    {
+      "id": "ci-workflows/gha-pin-actions-sha-script-injection",
+      "topic": "GitHub Actions Supply-Chain Hardening: Pinning 40-Char Commit SHAs, Script Injection, and pull_request_target",
+      "version": "GitHub Actions (Current)",
+      "retrieved_date": "2026-12-29",
+      "source_url": "https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions",
+      "stability": "stable",
+      "keywords": [
+        "commit sha",
+        "pinned sha",
+        "pin actions",
+        "pull_request_target",
+        "script injection",
+        "untrusted input",
+        "actions/checkout",
+        "env:",
+        "supply chain"
+      ],
+      "guidance": [
+        "Pin third-party actions to a full immutable 40-character commit SHA (with the release tag in a trailing comment, e.g. `uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2`) rather than mutable version tags like `@v4` or `@main`.",
+        "Never interpolate untrusted GitHub context expressions directly into `run:` shell scripts (such as `${{ github.event.pull_request.title }}`, `issue.body`, `comment.body`, or `github.head_ref`); pass them through `env:` and reference them as quoted shell variables (`\"$PR_TITLE\"`) to prevent command injection.",
+        "Never combine `on: pull_request_target` with checking out and executing untrusted PR head code (`ref: ${{ github.event.pull_request.head.sha }}`), because `pull_request_target` runs in the base repository context with access to repository secrets and a read/write token."
+      ],
+      "code_snippets": [
+        {
+          "language": "yaml",
+          "label": "Safe handling of untrusted PR metadata via env",
+          "code": "- name: Inspect PR title safely\n  env:\n    PR_TITLE: ${{ github.event.pull_request.title }}\n  run: |\n    printf 'PR title: %s\\n' \"$PR_TITLE\""
+        }
+      ],
+      "uncertainty_notes": [
+        "The exact latest release SHA for any action changes over time; always verify the SHA from the upstream release tag rather than copying an unverified SHA from memory."
+      ],
+      "do_not_assume": [
+        "Do not assume single-quoting `${{ github.event.pull_request.title }}` inside `run:` prevents shell injection; GitHub Actions evaluates `${{ ... }}` by textual substitution BEFORE the shell parses quotes.",
+        "Do not assume `pull_request_target` is a safe drop-in replacement for `pull_request` when running build or test scripts from forks."
+      ],
+      "content_sha256": "a83eab9583dd3f68d66bf84987c89deb0897ec0850474ebc5a52fd1f286f155b"
+    },
+    {
+      "id": "ci-workflows/gha-concurrency-matrix-cancellation",
+      "topic": "GitHub Actions Concurrency Cancellation and Matrix Strategy Controls",
+      "version": "GitHub Actions (Current)",
+      "retrieved_date": "2026-12-29",
+      "source_url": "https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/control-the-concurrency-of-workflows-and-jobs",
+      "stability": "stable",
+      "keywords": [
+        "concurrency",
+        "cancel-in-progress",
+        "matrix",
+        "fail-fast",
+        "max-parallel",
+        "strategy",
+        "github.workflow",
+        "github.ref"
+      ],
+      "guidance": [
+        "Add a top-level `concurrency` block (`group: ${{ github.workflow }}-${{ github.ref }}`, `cancel-in-progress: true`) to PR and branch CI workflows so superseded pushes cancel stale runs automatically.",
+        "Do NOT set `cancel-in-progress: true` on deployment or release workflows where mid-flight cancellation can leave infrastructure or releases half-applied; use `cancel-in-progress: false` (queue at most one pending run) or restrict cancellation to non-default refs (`cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}`).",
+        "`strategy.matrix` defaults to `fail-fast: true`, which cancels all sibling matrix jobs as soon as one fails; set `fail-fast: false` when you need full cross-OS or cross-version test visibility, and use `max-parallel` to bound concurrency against shared rate limits."
+      ],
+      "code_snippets": [
+        {
+          "language": "yaml",
+          "label": "Safe concurrency cancellation and non-fail-fast matrix",
+          "code": "concurrency:\n  group: ${{ github.workflow }}-${{ github.ref }}\n  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}\n\njobs:\n  test:\n    strategy:\n      fail-fast: false\n      max-parallel: 4\n      matrix:\n        os: [ubuntu-latest, macos-latest]\n        node: [24]"
+        }
+      ],
+      "uncertainty_notes": [
+        "GitHub Actions allows at most one running and one pending job/run per concurrency group; a third queued run cancels the previous pending run even when cancel-in-progress is false."
+      ],
+      "do_not_assume": [
+        "Do not assume `strategy.matrix` runs all combinations to completion when one fails; `fail-fast` defaults to `true`.",
+        "Do not assume `cancel-in-progress: true` is safe for stateful deploy jobs."
+      ],
+      "content_sha256": "3ac94d693c8f5700bcb496651ecc025e407b8cf5cdd525f9d7097ce0651c27a6"
+    },
+    {
+      "id": "ci-workflows/gha-caching-deterministic-npm-ci",
+      "topic": "GitHub Actions Dependency Caching and Deterministic npm ci --ignore-scripts",
+      "version": "GitHub Actions (Current)",
+      "retrieved_date": "2026-12-29",
+      "source_url": "https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/caching-dependencies-to-speed-up-workflows",
+      "stability": "version_sensitive",
+      "keywords": [
+        "actions/cache",
+        "actions/setup-node",
+        "cache",
+        "caching",
+        "hashfiles",
+        "npm ci",
+        "npm ci --ignore-scripts",
+        "ignore-scripts",
+        "lockfile"
+      ],
+      "guidance": [
+        "Use `npm ci --ignore-scripts` in CI for deterministic lockfile installs without running arbitrary package `preinstall`/`postinstall` lifecycle scripts; run explicit build steps afterward only for trusted workspace packages.",
+        "Cache package manager download caches (such as `~/.npm` via `actions/setup-node` `cache: 'npm'` or `actions/cache` keyed on `${{ runner.os }}-npm-${{ hashFiles('**/package-lock.json') }}`) rather than caching `node_modules/` across OS/Node upgrades.",
+        "GitHub Actions scopes caches by branch: a workflow run can restore caches created on the current branch, the PR base branch, or the default branch, never from sibling PR branches.",
+        "Caches are automatically evicted after 7 days of non-access or when total repository cache storage exceeds the 10 GB limit (LRU eviction)."
+      ],
+      "code_snippets": [
+        {
+          "language": "yaml",
+          "label": "Setup Node with lockfile-keyed npm cache and script-disabled install",
+          "code": "- uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0\n  with:\n    node-version: \"24\"\n    cache: \"npm\"\n- run: npm ci --ignore-scripts"
+        }
+      ],
+      "uncertainty_notes": [
+        "Some native addons require explicit rebuild steps when installed with --ignore-scripts; verify whether the repo depends on native C++ bindings before enabling globally."
+      ],
+      "do_not_assume": [
+        "Do not assume `npm install` preserves package-lock.json in CI; use `npm ci` so lockfile drift fails loudly.",
+        "Do not assume PR branch A can read a cache written by sibling PR branch B."
+      ],
+      "content_sha256": "68cf467e519432c4a9ae74b6d8972e613cf6dbf63085d244c03d0acdc21a1af1"
+    },
+    {
+      "id": "ci-workflows/gha-artifacts-v4-immutability",
+      "topic": "GitHub Actions Artifact Passing: actions/upload-artifact v4 Immutability and 409 Conflicts",
+      "version": "actions/upload-artifact v4",
+      "retrieved_date": "2026-12-29",
+      "source_url": "https://docs.github.com/en/actions/writing-workflows/storing-and-sharing-data-from-a-workflow",
+      "stability": "version_sensitive",
+      "keywords": [
+        "actions/upload-artifact",
+        "actions/download-artifact",
+        "upload-artifact",
+        "download-artifact",
+        "409 conflict",
+        "immutable",
+        "overwrite",
+        "artifact",
+        "artifacts",
+        "retention-days"
+      ],
+      "guidance": [
+        "In `actions/upload-artifact@v4`, artifacts are immutable once uploaded: uploading a second time with the same `name` in the same workflow run fails with HTTP `409 Conflict` (unlike v3, which appended/mutated).",
+        "For sequential re-uploads within a single job, pass `overwrite: true` to delete and replace the prior artifact of the same name.",
+        "For parallel or matrix jobs, ALWAYS give each job a unique artifact name incorporating matrix keys (for example, `name: build-${{ matrix.os }}-${{ matrix.node }}`); using `overwrite: true` across concurrent jobs still risks `409 Conflict` races and data loss.",
+        "Always pair `actions/upload-artifact@v4` with `actions/download-artifact@v4` (v3 and v4 use incompatible storage backends; v1-v3 are deprecated)."
+      ],
+      "code_snippets": [
+        {
+          "language": "yaml",
+          "label": "Matrix-safe unique artifact names with upload/download-artifact v4",
+          "code": "- name: Upload matrix artifact\n  uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2\n  with:\n    name: dist-${{ matrix.os }}\n    path: dist/\n    retention-days: 7"
+        }
+      ],
+      "uncertainty_notes": [
+        "actions/download-artifact@v4 supports pattern matching (`pattern: dist-*`, `merge-multiple: true`) to collect uniquely named matrix artifacts in a downstream aggregation job."
+      ],
+      "do_not_assume": [
+        "Do not assume two matrix jobs can upload to the same artifact name in upload-artifact@v4 without failing with 409 Conflict.",
+        "Do not assume download-artifact@v3 can read artifacts created by upload-artifact@v4."
+      ],
+      "content_sha256": "15d20db1363c7e105d6b81aa29d8c5df3594924c80fc47ed3742377c7f39e3d9"
+    },
+    {
+      "id": "ci-workflows/gitlab-ci-rules-workflow-auto-cancel",
+      "topic": "GitLab CI rules, workflow:rules Duplicate-Pipeline Prevention, and auto_cancel Modes",
+      "version": "GitLab CI/CD (16.x-18.x)",
+      "retrieved_date": "2026-12-29",
+      "source_url": "https://docs.gitlab.com/ci/yaml/workflow/",
+      "stability": "version_sensitive",
+      "keywords": [
+        "gitlab ci",
+        "gitlab-ci",
+        ".gitlab-ci.yml",
+        "rules:",
+        "workflow:rules",
+        "only/except",
+        "auto_cancel",
+        "on_new_commit",
+        "conservative",
+        "interruptible",
+        "ci_pipeline_source"
+      ],
+      "guidance": [
+        "Use `rules:` and top-level `workflow:rules:` instead of deprecated `only`/`except`; rules are evaluated in order and stop on the first match.",
+        "Prevent duplicate branch + merge request pipelines by configuring `workflow:rules` to run on `$CI_PIPELINE_SOURCE == \"merge_request_event\"`, skip branch pipelines when `$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS`, and run on `$CI_COMMIT_BRANCH` otherwise.",
+        "Mark safe build/test/lint jobs `interruptible: true` (default is `false`) and keep deploy/migration jobs `interruptible: false`.",
+        "Control redundant pipeline cancellation via `workflow:auto_cancel:on_new_commit`: `conservative` (default) cancels an older pipeline ONLY if no `interruptible: false` job has started; `interruptible` cancels only jobs marked `interruptible: true` even if a non-interruptible job has started; `none` disables auto-cancellation."
+      ],
+      "code_snippets": [
+        {
+          "language": "yaml",
+          "label": "GitLab workflow rules and auto_cancel configuration",
+          "code": "workflow:\n  auto_cancel:\n    on_new_commit: interruptible\n  rules:\n    - if: $CI_PIPELINE_SOURCE == \"merge_request_event\"\n    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS\n      when: never\n    - if: $CI_COMMIT_BRANCH\n\ntest:\n  interruptible: true\n  script:\n    - npm test"
+        }
+      ],
+      "uncertainty_notes": [
+        "Project-level 'Auto-cancel redundant pipelines' setting must be enabled in GitLab CI/CD settings for auto_cancel behavior to take effect."
+      ],
+      "do_not_assume": [
+        "Do not assume GitLab CI jobs are interruptible by default; `interruptible` defaults to `false`.",
+        "Do not assume `on_new_commit: conservative` cancels interruptible jobs once any non-interruptible job has already started; use `on_new_commit: interruptible` for that behavior."
+      ],
+      "content_sha256": "e93295aac5f79ed50d94a4688f7478429a6a088850d83607f7c6d08b8b284eed"
+    },
+    {
+      "id": "ci-workflows/gitlab-ci-cache-key-files-policy",
+      "topic": "GitLab CI Dependency Caching with cache:key:files and Pull-Only Policies",
+      "version": "GitLab CI/CD (Current)",
+      "retrieved_date": "2026-12-29",
+      "source_url": "https://docs.gitlab.com/ci/caching/",
+      "stability": "stable",
+      "keywords": [
+        "gitlab ci",
+        "cache:key:files",
+        "cache",
+        "policy: pull",
+        "pull-push",
+        "fallback_keys",
+        "artifacts vs cache",
+        "lockfile"
+      ],
+      "guidance": [
+        "Use `cache:key:files:` referencing dependency lockfiles (such as `package-lock.json` or `Gemfile.lock`) so GitLab hashes the lockfile contents to derive a deterministic cache key that invalidates automatically on dependency updates.",
+        "Set `cache:policy: pull` on test, lint, and analysis jobs that only consume cached dependencies, and reserve `policy: pull-push` for the single install/prepare job to avoid wasted cache re-uploads.",
+        "Treat GitLab CI cache strictly as a best-effort performance optimization (runners may start with a cold cache); use `artifacts:`—never `cache:`—to pass compiled build outputs required by downstream jobs.",
+        "Optional `fallback_keys:` lets a job restore an older cache key when the exact lockfile hash misses."
+      ],
+      "code_snippets": [
+        {
+          "language": "yaml",
+          "label": "Lockfile-hashed cache with pull-push install and pull-only test",
+          "code": ".npm_cache:\n  cache:\n    key:\n      files:\n        - package-lock.json\n    paths:\n      - .npm/\n    policy: pull\n\ninstall:\n  extends: .npm_cache\n  cache:\n    policy: pull-push\n  script:\n    - npm ci --cache .npm --prefer-offline --ignore-scripts\n\ntest:\n  extends: .npm_cache\n  script:\n    - npm test"
+        }
+      ],
+      "uncertainty_notes": [
+        "Cache availability across jobs depends on whether runners use shared distributed cache storage (S3/GCS/Azure) or local Docker volume caches."
+      ],
+      "do_not_assume": [
+        "Do not assume `cache:` guarantees files will be present in downstream jobs; always use `artifacts:` for required build outputs.",
+        "Do not assume overriding a nested `cache:` map merges deeply with `extends:`; re-specify key/paths or use YAML anchors/`!reference` when overriding `policy`."
+      ],
+      "content_sha256": "07bf3ddcefe006935f0f582fc354cc6686222fcf90b25f306491c9f92d917d08"
+    },
+    {
+      "id": "ci-workflows/gitlab-ci-needs-dag-artifacts-security",
+      "topic": "GitLab CI needs: DAG Artifacts, parallel:matrix, OIDC id_tokens, and CI_JOB_TOKEN Scope",
+      "version": "GitLab CI/CD (16.x-18.x)",
+      "retrieved_date": "2026-12-29",
+      "source_url": "https://docs.gitlab.com/ci/yaml/#needs",
+      "stability": "uncertain",
+      "keywords": [
+        "needs:",
+        "dag",
+        "artifacts",
+        "parallel:matrix",
+        "id_tokens",
+        "oidc",
+        "ci_job_token",
+        "allowlist",
+        "gitlab ci"
+      ],
+      "guidance": [
+        "Use `needs:` to run jobs in a Directed Acyclic Graph (DAG) as soon as their explicit upstream jobs succeed, instead of waiting for entire stages.",
+        "When a job defines `needs:`, it ONLY downloads artifacts from the jobs listed in `needs:` (where `artifacts: true` is the default); set `artifacts: false` for pure execution-ordering dependencies to save bandwidth.",
+        "Use `parallel:matrix:` for multi-version or multi-target test matrices without duplicating YAML job stanzas.",
+        "Prefer short-lived OIDC JWTs via `id_tokens:` over long-lived static cloud credentials in CI/CD variables, and restrict `CI_JOB_TOKEN` access using the project allowlist."
+      ],
+      "code_snippets": [
+        {
+          "language": "yaml",
+          "label": "DAG needs with explicit artifact control and OIDC id_token",
+          "code": "deploy:\n  needs:\n    - job: build\n      artifacts: true\n    - job: lint\n      artifacts: false\n  id_tokens:\n    CLOUD_OIDC_TOKEN:\n      aud: https://sts.example.com\n  script:\n    - ./scripts/deploy.sh"
+        }
+      ],
+      "uncertainty_notes": [
+        "Marked uncertain because self-managed GitLab instances vary in runner executor permissions, CI_JOB_TOKEN allowlist enforcement defaults by GitLab version, and default artifact expiration limits."
+      ],
+      "do_not_assume": [
+        "Do not assume a job with `needs:` still downloads artifacts from all earlier stages; `needs:` restricts artifact downloads solely to listed jobs.",
+        "Do not assume static CI variables are necessary for AWS/GCP/Vault authentication when `id_tokens:` OIDC federation is available."
+      ],
+      "content_sha256": "638fbf74922cb1650865c863af8bbd0fb40818940e7c39d09836944f281c3757"
+    }
+  ]
+}

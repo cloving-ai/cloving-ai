@@ -1,13 +1,23 @@
 import { parseArgs } from "node:util";
 import { configInvocation, type ConfigInvocation } from "./config-arguments.ts";
+import {
+  consultInvocation,
+  type ConsultInvocation,
+} from "./consult-arguments.ts";
 import { repositoryArguments } from "./repository-arguments.ts";
 import { phoneInvocation, type PhoneInvocation } from "./phone-arguments.ts";
+import {
+  routingInvocation,
+  type RoutingInvocation,
+} from "./routing-arguments.ts";
 import { isRuntimeCommand, runtimeInvocation } from "./runtime-arguments.ts";
 import type { GivenOption, RuntimeInvocation } from "./runtime-invocation.ts";
 
 export type Invocation = { readonly repository?: string } & (
   | PhoneInvocation
   | ConfigInvocation
+  | ConsultInvocation
+  | RoutingInvocation
   | { readonly kind: "config-help" }
   | { readonly kind: "help" }
   | { readonly kind: "version" }
@@ -140,14 +150,23 @@ export function parseInvocation(given: readonly string[]): Invocation {
   return { ...invocation, repository: selected.repository };
 }
 
-function selectedInvocation(given: readonly string[]): Invocation {
-  if (given[0] === "config") {
-    const outcome = configInvocation(given.slice(1));
+function delegatedInvocation(given: readonly string[]): Invocation | undefined {
+  const [head, ...rest] = given;
+  if (head === "config") {
+    const outcome = configInvocation(rest);
     return typeof outcome === "string"
       ? { kind: "usage-error", code: outcome, json: given.includes("--json") }
       : outcome;
   }
-  if (given[0] === "phone") return phoneInvocation(given.slice(1));
+  if (head === "phone") return phoneInvocation(rest);
+  if (head === "consult") return consultInvocation(rest);
+  if (head === "routing") return routingInvocation(rest);
+  return undefined;
+}
+
+function selectedInvocation(given: readonly string[]): Invocation {
+  const delegated = delegatedInvocation(given);
+  if (delegated !== undefined) return delegated;
   const argumentsList = textValues(given);
   const json = given.includes("--json");
   const parsed = parsedArguments(argumentsList);

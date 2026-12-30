@@ -1,0 +1,336 @@
+{
+  "schema_version": "1.0.0",
+  "pack_id": "typescript-node-v1",
+  "domain": "typescript-node",
+  "version": "1.0.0",
+  "title": "TypeScript 5.x-6.0 & Node.js 24 LTS Official Guidance Pack",
+  "scope": "TypeScript 6.0 compiler defaults, ESM/NodeNext module resolution, erasableSyntaxOnly and Node 24 type stripping, strict narrowing/satisfies/overloads, node:test, AbortSignal composition, node:stream/promises, and package exports/imports sourced strictly from official public docs.",
+  "retrieved_date": "2026-12-29",
+  "source_policy": "official-public-docs-only",
+  "pack_sha256": "74d7d3869984ae840aaf65f54183684cd1333cf5cb55ddf6d85b7f0208b18826",
+  "entries": [
+    {
+      "id": "typescript-node/ts6-compiler-defaults-breaking",
+      "topic": "TypeScript 6.0 Compiler Defaults: strict=true, types=[], and Deprecated Legacy Options",
+      "version": "TypeScript 6.0",
+      "retrieved_date": "2026-12-29",
+      "source_url": "https://devblogs.microsoft.com/typescript/announcing-typescript-6-0/",
+      "stability": "version_sensitive",
+      "keywords": [
+        "typescript 6.0",
+        "ts 6.0",
+        "strict",
+        "types",
+        "@types/",
+        "node10",
+        "baseurl",
+        "es5",
+        "outfile",
+        "tsconfig",
+        "defaults"
+      ],
+      "guidance": [
+        "In TypeScript 6.0, compilerOptions.strict defaults to true (it defaulted to false throughout TypeScript 5.x), enabling strictNullChecks, noImplicitAny, strictFunctionTypes, and related checks automatically unless explicitly set to false.",
+        "In TypeScript 6.0, compilerOptions.types defaults to [] rather than automatically loading every package under node_modules/@types/*; Node.js projects must explicitly declare \"types\": [\"node\"] in tsconfig.json to access Node globals and built-in module declarations.",
+        "TypeScript 6.0 deprecates legacy options targeted for removal in TypeScript 7 (Go-native port), including moduleResolution: \"node10\" (alias \"node\"), baseUrl, target: \"es5\", and outFile.",
+        "Prefer modern explicit configurations: module: \"NodeNext\" + moduleResolution: \"NodeNext\" (or \"bundler\" for bundled apps) and explicit \"types\" arrays."
+      ],
+      "code_snippets": [
+        {
+          "language": "json",
+          "label": "TypeScript 6.0 Node.js tsconfig.json baseline",
+          "code": "{\n  \"compilerOptions\": {\n    \"target\": \"ES2024\",\n    \"module\": \"NodeNext\",\n    \"moduleResolution\": \"NodeNext\",\n    \"strict\": true,\n    \"types\": [\"node\"]\n  }\n}"
+        }
+      ],
+      "uncertainty_notes": [
+        "Projects pinned to TypeScript 5.x still inherit strict: false and automatic @types/* discovery unless configured explicitly; verify package.json typescript version before diagnosing missing global types."
+      ],
+      "do_not_assume": [
+        "Do not assume installing @types/node automatically exposes Node types in TypeScript 6.0 without \"types\": [\"node\"].",
+        "Do not assume omitting \"strict\" in TypeScript 6.0 leaves strict checking disabled."
+      ],
+      "content_sha256": "7a287507c4094ade892cef0a1e8875627273dcb000c319e4b1752570ec820571"
+    },
+    {
+      "id": "typescript-node/ts-esm-module-resolution-nodenext",
+      "topic": "ESM Module Resolution (NodeNext), rewriteRelativeImportExtensions, and verbatimModuleSyntax",
+      "version": "TypeScript 5.7-6.0",
+      "retrieved_date": "2026-12-29",
+      "source_url": "https://www.typescriptlang.org/docs/handbook/modules/reference.html",
+      "stability": "version_sensitive",
+      "keywords": [
+        "esm",
+        "moduleresolution",
+        "nodenext",
+        "rewriterelativeimportextensions",
+        "verbatimmodulesyntax",
+        "import type",
+        "export type",
+        "relative import",
+        "extensions"
+      ],
+      "guidance": [
+        "With module: \"NodeNext\" and moduleResolution: \"NodeNext\", TypeScript enforces Node.js ESM rules: relative imports require explicit file extensions and package.json \"type\": \"module\" determines whether .ts/.js files are ESM or CJS.",
+        "With TypeScript 5.7+ \"rewriteRelativeImportExtensions\": true, you can write relative imports with .ts/.mts/.cts extensions in source files (making them runnable directly by Node type stripping) and tsc rewrites them to .js/.mjs/.cjs in emitted output.",
+        "Without rewriteRelativeImportExtensions, NodeNext source files importing sibling TypeScript modules for tsc emit must use the emitted .js/.mjs/.cjs extension in import specifiers (for example, import { x } from \"./util.js\").",
+        "Enable \"verbatimModuleSyntax\": true so type-only imports MUST use explicit `import type { Foo }` / `export type { Foo }`; this guarantees deterministic import elision for both tsc and runtime type-strippers."
+      ],
+      "code_snippets": [
+        {
+          "language": "typescript",
+          "label": "Explicit type-only import with NodeNext ESM extension",
+          "code": "import type { UserRecord } from \"./types.ts\";\nimport { parseUser } from \"./parser.ts\";"
+        }
+      ],
+      "uncertainty_notes": [
+        "rewriteRelativeImportExtensions only rewrites relative specifiers starting with ./ or ../; it does not rewrite path aliases or package subpath imports.",
+        "Bundler-only frontend apps typically use moduleResolution: \"bundler\" rather than \"NodeNext\"."
+      ],
+      "do_not_assume": [
+        "Do not assume extensionless relative imports (import \"./foo\") work under NodeNext or native Node.js ESM.",
+        "Do not assume value imports of interfaces are safely erased under verbatimModuleSyntax; they are a compile error unless marked with import type."
+      ],
+      "content_sha256": "0f9b736609472ac5dd98a18efb1a20e4a3a76adb14ab8b15e4b74368ec7e6987"
+    },
+    {
+      "id": "typescript-node/ts-erasable-syntax-node24-strip-types",
+      "topic": "erasableSyntaxOnly (TS 5.8+) and Node.js 24 Native Type Stripping",
+      "version": "TypeScript 5.8-6.0 / Node.js 24 LTS",
+      "retrieved_date": "2026-12-29",
+      "source_url": "https://www.typescriptlang.org/tsconfig/#erasableSyntaxOnly",
+      "stability": "version_sensitive",
+      "keywords": [
+        "erasablesyntaxonly",
+        "strip-types",
+        "type stripping",
+        "node 24",
+        "enum",
+        "namespace",
+        "parameter properties",
+        "as const",
+        "native typescript"
+      ],
+      "guidance": [
+        "Node.js 24 LTS executes .ts files natively via unflagged type stripping by replacing type annotations with whitespace without performing AST transformations.",
+        "Enable TypeScript 5.8+ \"erasableSyntaxOnly\": true in tsconfig.json to catch non-erasable TypeScript constructs at compile time before Node.js rejects them at runtime.",
+        "Constructs disallowed under erasableSyntaxOnly and Node type stripping: TypeScript enum declarations, runtime namespace/module blocks, class constructor parameter properties (constructor(public id: string)), import = / export =, and legacy angle-bracket <Type>val assertions.",
+        "Replace TypeScript enum with a frozen `as const` object plus derived union type, and declare class fields explicitly instead of using constructor parameter properties."
+      ],
+      "code_snippets": [
+        {
+          "language": "typescript",
+          "label": "Erasable union replacement for TypeScript enum",
+          "code": "export const Status = {\n  Pending: \"pending\",\n  Ready: \"ready\",\n} as const;\n\nexport type Status = (typeof Status)[keyof typeof Status];"
+        }
+      ],
+      "uncertainty_notes": [
+        "Node.js offers --experimental-transform-types for non-erasable syntax like enums, but standard unflagged execution in Node 24 supports erasable type stripping only."
+      ],
+      "do_not_assume": [
+        "Do not assume Node.js 24 natively executes TypeScript enums or parameter properties without extra transform flags.",
+        "Do not assume Node type stripping reads tsconfig.json path aliases (paths) at runtime; Node follows standard ESM/package imports resolution."
+      ],
+      "content_sha256": "a78255ab6984d1c2ca8f2af6b91aa972ce46b2a50b6a2deba6fb5e1bb9130710"
+    },
+    {
+      "id": "typescript-node/ts-strict-narrowing-satisfies-overloads",
+      "topic": "Strict Type Narrowing, satisfies Operator, Strict Index/Optional Flags, and Overloads",
+      "version": "TypeScript 5.x-6.0",
+      "retrieved_date": "2026-12-29",
+      "source_url": "https://www.typescriptlang.org/docs/handbook/2/narrowing.html",
+      "stability": "stable",
+      "keywords": [
+        "narrowing",
+        "satisfies",
+        "nouncheckedindexedaccess",
+        "exactoptionalpropertytypes",
+        "overloads",
+        "overload",
+        "discriminated union",
+        "exhaustive",
+        "never"
+      ],
+      "guidance": [
+        "Use the `satisfies` operator when you want to verify an object or literal conforms to a target type WITHOUT widening away specific literal keys or narrower value types (unlike a `: Type` annotation).",
+        "Enable noUncheckedIndexedAccess so indexing arrays or Record<string, T> returns T | undefined, forcing explicit bounds/presence checks.",
+        "Enable exactOptionalPropertyTypes so an optional property `prop?: string` cannot be explicitly assigned `undefined` unless declared `prop?: string | undefined`.",
+        "For function overloads, list the most specific overload signatures first and the broadest last; callers never see the implementation signature, which must be general enough to satisfy all overload signatures.",
+        "Prefer discriminated unions with an exhaustiveness helper accepting `never` over type assertions (`as`) for safe control-flow narrowing."
+      ],
+      "code_snippets": [
+        {
+          "language": "typescript",
+          "label": "satisfies preserves literal inference while validating shape",
+          "code": "const routes = {\n  home: \"/\",\n  health: \"/healthz\",\n} as const satisfies Record<string, `/${string}`>;\n\n// routes.home has literal type \"/\", not string"
+        }
+      ],
+      "uncertainty_notes": [
+        "exactOptionalPropertyTypes can surface type mismatches in third-party libraries that pass explicit undefined for optional keys; verify library type definitions before enabling on legacy codebases."
+      ],
+      "do_not_assume": [
+        "Do not assume `strict: true` enables noUncheckedIndexedAccess or exactOptionalPropertyTypes; both must be opted into separately.",
+        "Do not assume callers can invoke the overload implementation signature directly."
+      ],
+      "content_sha256": "029764a7498012cfc31a0d1ddd82b1891bc08a1e4d5d449e658ab7a739f061cc"
+    },
+    {
+      "id": "typescript-node/node24-test-runner",
+      "topic": "Node.js 24 Built-in Test Runner (node:test), Automatic Subtests, Cleanup, and Mocking",
+      "version": "Node.js 24 LTS",
+      "retrieved_date": "2026-12-29",
+      "source_url": "https://nodejs.org/docs/latest-v24.x/api/test.html",
+      "stability": "version_sensitive",
+      "keywords": [
+        "node:test",
+        "node:assert",
+        "subtest",
+        "subtests",
+        "t.test",
+        "t.after",
+        "t.mock",
+        "mock.timers",
+        "node --test",
+        "test-concurrency"
+      ],
+      "guidance": [
+        "Use the built-in `node:test` and `node:assert/strict` modules executed via `node --test` for zero-dependency testing.",
+        "In Node.js 24, `node:test` automatically awaits nested `t.test(...)` subtests before completing the parent test, eliminating the classic Node 20/22 failure mode where unawaited async subtests caused premature parent completion errors.",
+        "Register per-test teardown hooks with `t.after(async () => ...)` rather than relying only on finally blocks so cleanup always runs even when assertions throw.",
+        "Use `t.mock.method(obj, 'fn', impl)` (automatically restored when the test context finishes) instead of mutating module globals manually."
+      ],
+      "code_snippets": [
+        {
+          "language": "typescript",
+          "label": "Node 24 node:test with automatic subtest awaiting and t.after",
+          "code": "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\n\ntest(\"parser suite\", (t) => {\n  t.after(() => {\n    // deterministic cleanup\n  });\n\n  t.test(\"handles async input\", async () => {\n    const result = await Promise.resolve(42);\n    assert.equal(result, 42);\n  });\n});"
+        }
+      ],
+      "uncertainty_notes": [
+        "Automatic awaiting of unawaited subtests is a Node.js 24 behavior; if code must also run on Node 20 or Node 22 LTS, explicitly `await t.test(...)` for backward compatibility."
+      ],
+      "do_not_assume": [
+        "Do not assume `node:assert` (non-strict) uses strict equality; prefer `node:assert/strict`.",
+        "Do not assume omitting `await` on `t.test(...)` is safe if your CI matrix still runs Node 20/22."
+      ],
+      "content_sha256": "afc2c243a6114946c8a91e45d0adf6ecf9a6db52b5ad3e3a2d025bcfed8dd6db"
+    },
+    {
+      "id": "typescript-node/node24-abort-signal-composition",
+      "topic": "Cooperative Cancellation with AbortController, AbortSignal.timeout, and AbortSignal.any",
+      "version": "Node.js 24 LTS",
+      "retrieved_date": "2026-12-29",
+      "source_url": "https://nodejs.org/docs/latest-v24.x/api/globals.html#class-abortsignal",
+      "stability": "stable",
+      "keywords": [
+        "abortsignal",
+        "abortsignal.any",
+        "abortsignal.timeout",
+        "abortcontroller",
+        "timeouterror",
+        "aborterror",
+        "cancellation",
+        "signal"
+      ],
+      "guidance": [
+        "Compose caller cancellation with per-request deadlines using `AbortSignal.any([callerSignal, AbortSignal.timeout(ms)])` rather than manually wiring abort event listeners across controllers.",
+        "The composite signal returned by `AbortSignal.any()` aborts as soon as the first input signal aborts and preserves that signal's `.reason`.",
+        "Distinguish timeout failures from manual cancellation: `AbortSignal.timeout(ms)` aborts with a `DOMException` whose `name === \"TimeoutError\"`, whereas `controller.abort()` defaults to `name === \"AbortError\"`.",
+        "Check `signal.throwIfAborted()` before starting expensive work inside async helpers that accept an `AbortSignal`."
+      ],
+      "code_snippets": [
+        {
+          "language": "typescript",
+          "label": "Combine caller AbortSignal with timeout deadline",
+          "code": "export async function fetchWithDeadline(url: string, callerSignal: AbortSignal, ms: number) {\n  const signal = AbortSignal.any([callerSignal, AbortSignal.timeout(ms)]);\n  const res = await fetch(url, { signal });\n  return res.json();\n}"
+        }
+      ],
+      "uncertainty_notes": [
+        "Older runtimes prior to Node 20.3 lacked AbortSignal.any(); Node 24 LTS includes AbortSignal.any() and AbortSignal.timeout() as standard globals."
+      ],
+      "do_not_assume": [
+        "Do not assume `AbortSignal.timeout(ms)` throws an error named `AbortError`; its DOMException name is `TimeoutError`.",
+        "Do not assume manually attaching `addEventListener('abort', ...)` to a long-lived parent signal cleans itself up without `{ once: true }` or `removeEventListener`; use `AbortSignal.any()` to avoid listener leaks."
+      ],
+      "content_sha256": "bfe3bfc8b672e471b6e964b9c2e3e50fe829cc639ef2d42a7d0d0fec8e8a8ef0"
+    },
+    {
+      "id": "typescript-node/node24-streams-promises-pipeline",
+      "topic": "Safe Async Streams with node:stream/promises pipeline and Backpressure",
+      "version": "Node.js 24 LTS",
+      "retrieved_date": "2026-12-29",
+      "source_url": "https://nodejs.org/docs/latest-v24.x/api/stream.html#streampromisespipeline",
+      "stability": "stable",
+      "keywords": [
+        "stream",
+        "streams",
+        "node:stream/promises",
+        "stream/promises",
+        "pipeline",
+        "finished",
+        "backpressure",
+        "pipe",
+        "async iterator"
+      ],
+      "guidance": [
+        "Prefer `pipeline` from `node:stream/promises` over chaining `.pipe()`: `.pipe()` does not forward errors or destroy upstream streams when a downstream stream fails, causing file descriptor and memory leaks.",
+        "`pipeline(...streams, { signal })` awaits completion, destroys all participating streams on error or abort, and rejects cleanly with the underlying error or abort reason.",
+        "Pass `{ end: false }` only when explicitly keeping a destination stream open after the pipeline completes.",
+        "When reading streams incrementally in async functions, use `for await (const chunk of readable)` to respect backpressure automatically."
+      ],
+      "code_snippets": [
+        {
+          "language": "typescript",
+          "label": "Abortable compression pipeline with node:stream/promises",
+          "code": "import { createReadStream, createWriteStream } from \"node:fs\";\nimport { createGzip } from \"node:zlib\";\nimport { pipeline } from \"node:stream/promises\";\n\nexport async function gzipFile(src: string, dst: string, signal: AbortSignal) {\n  await pipeline(createReadStream(src), createGzip(), createWriteStream(dst), { signal });\n}"
+        }
+      ],
+      "uncertainty_notes": [
+        "Web Streams (`ReadableStream`/`WritableStream`) and Node.js streams interoperate via `Readable.fromWeb` / `Readable.toWeb`, and `pipeline` also accepts async generator transform functions."
+      ],
+      "do_not_assume": [
+        "Do not assume `src.pipe(dst)` closes `src` if `dst` emits an error; use `pipeline` from `node:stream/promises`.",
+        "Do not assume `pipeline` accepts options anywhere other than as the final argument."
+      ],
+      "content_sha256": "3e4f0070cb7ef22731011de8702cf4c4b866e9ab6f5c33171e1303bab4262cbb"
+    },
+    {
+      "id": "typescript-node/node24-package-exports-imports",
+      "topic": "Package Entry Points: package.json exports, Conditional Exports Order, and # Subpath Imports",
+      "version": "Node.js 24 LTS / TypeScript 5.x-6.0",
+      "retrieved_date": "2026-12-29",
+      "source_url": "https://nodejs.org/docs/latest-v24.x/api/packages.html#package-entry-points",
+      "stability": "uncertain",
+      "keywords": [
+        "package.json exports",
+        "exports",
+        "imports",
+        "subpath imports",
+        "conditional exports",
+        "types condition",
+        "encapsulation",
+        "dual package"
+      ],
+      "guidance": [
+        "Defining `\"exports\"` in package.json strictly encapsulates the package: consumers can ONLY import subpaths explicitly listed in `exports`, blocking accidental deep imports into internal files.",
+        "In conditional exports objects, TypeScript requires the `\"types\"` condition to appear FIRST before `\"import\"`, `\"require\"`, or `\"default\"`, because Node and TypeScript match conditions in key order.",
+        "Use `\"imports\"` in package.json for internal package-private subpath mappings; every key in `\"imports\"` MUST begin with `#` (for example, `\"#package\": \"./package.json\"`).",
+        "Node.js 24 allows `require(esm)` for synchronous ES modules, reducing—but not eliminating—dual-package hazard risks when publishing both CJS and ESM entrypoints."
+      ],
+      "code_snippets": [
+        {
+          "language": "json",
+          "label": "Encapsulated exports with types first and # internal imports",
+          "code": "{\n  \"type\": \"module\",\n  \"imports\": {\n    \"#internal/config\": \"./dist/config.js\"\n  },\n  \"exports\": {\n    \".\": {\n      \"types\": \"./dist/index.d.ts\",\n      \"import\": \"./dist/index.js\"\n    }\n  }\n}"
+        }
+      ],
+      "uncertainty_notes": [
+        "Marked uncertain for dual CJS/ESM publishing and bundler custom conditions (such as \"browser\", \"workerd\", \"react-server\"), whose resolution rules differ across Vite, webpack, esbuild, and Node.js."
+      ],
+      "do_not_assume": [
+        "Do not assume `\"types\"` will be matched by TypeScript if placed after `\"import\"` or `\"default\"` in an exports condition object.",
+        "Do not assume consumers can import `./dist/internal.js` once `\"exports\"` is defined; unexported paths fail with ERR_PACKAGE_PATH_NOT_EXPORTED."
+      ],
+      "content_sha256": "f45b12d33c47f52e1af95133d91f79e148690733b3e0c7bddba4131cc28b82f8"
+    }
+  ]
+}

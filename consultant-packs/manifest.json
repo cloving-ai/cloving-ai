@@ -1,0 +1,51 @@
+{
+  "manifest_version": "1.0.0",
+  "generated_date": "2026-12-29",
+  "hash_algorithm": "sha256",
+  "canonicalization": "sorted-keys-compact-json-v1",
+  "cache_key_tuple": [
+    "model_id",
+    "tokenizer_rev",
+    "pack_id",
+    "pack_sha256"
+  ],
+  "source_policy": "official-public-docs-only",
+  "packs": [
+    {
+      "pack_id": "ruby-rails-v1",
+      "domain": "ruby-rails",
+      "version": "1.0.0",
+      "path": "ruby-rails/pack.v1.json",
+      "title": "Ruby 3.3 & Rails 7.2-8.0 Official Guidance Pack",
+      "entry_count": 8,
+      "retrieved_date": "2026-12-29",
+      "source_policy": "official-public-docs-only",
+      "pack_sha256": "d5a77b350f92c4dbdc6ea3133afda4124b2645a1097f96f0c2c3328489853a65",
+      "bytes": 22044
+    },
+    {
+      "pack_id": "typescript-node-v1",
+      "domain": "typescript-node",
+      "version": "1.0.0",
+      "path": "typescript-node/pack.v1.json",
+      "title": "TypeScript 5.x-6.0 & Node.js 24 LTS Official Guidance Pack",
+      "entry_count": 8,
+      "retrieved_date": "2026-12-29",
+      "source_policy": "official-public-docs-only",
+      "pack_sha256": "74d7d3869984ae840aaf65f54183684cd1333cf5cb55ddf6d85b7f0208b18826",
+      "bytes": 20501
+    },
+    {
+      "pack_id": "ci-workflows-v1",
+      "domain": "ci-workflows",
+      "version": "1.0.0",
+      "path": "ci-workflows/pack.v1.json",
+      "title": "CI / GitHub Actions & GitLab CI Official Guidance Pack",
+      "entry_count": 8,
+      "retrieved_date": "2026-12-29",
+      "source_policy": "official-public-docs-only",
+      "pack_sha256": "c281bccdc052017b133ac7bfc1479cff81120eba952e0fae3b20473af1ba7f44",
+      "bytes": 20728
+    }
+  ]
+}

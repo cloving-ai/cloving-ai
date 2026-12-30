@@ -76,6 +76,21 @@ export interface Configuration {
     readonly environment?: TurnVariables;
   };
   readonly demo?: { readonly tool?: string };
+  readonly routing?: {
+    readonly mode?:
+      "off" | "direct-local" | "direct-frontier" | "bounded-escalation";
+    readonly allowlistedPublicRepos?: readonly string[];
+    readonly maxEscalationsPerTask?: number;
+    readonly maxEscalationCostUsd?: number;
+  };
+  readonly consultant?: {
+    readonly mode?:
+      "off" | "snippets_only" | "targeted_excerpts" | "full_prefix_pack";
+    readonly baseUrl?: string;
+    readonly modelId?: string;
+    readonly maxConcurrentRequests?: number;
+    readonly timeoutMs?: number;
+  };
 }
 
 interface Schema {

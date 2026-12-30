@@ -1,0 +1,349 @@
+{
+  "schema_version": "1.0.0",
+  "pack_id": "ruby-rails-v1",
+  "domain": "ruby-rails",
+  "version": "1.0.0",
+  "title": "Ruby 3.3 & Rails 7.2-8.0 Official Guidance Pack",
+  "scope": "ActiveRecord querying, N+1 prevention, locking, safe migrations, Strong Parameters, Hotwire/Turbo, Zeitwerk autoloading, Minitest/RSpec idioms, and Ruby 3.3/RuboCop guidance sourced strictly from official public docs.",
+  "retrieved_date": "2026-12-29",
+  "source_policy": "official-public-docs-only",
+  "pack_sha256": "d5a77b350f92c4dbdc6ea3133afda4124b2645a1097f96f0c2c3328489853a65",
+  "entries": [
+    {
+      "id": "ruby-rails/ar-querying-n-plus-one-strict-loading",
+      "topic": "ActiveRecord Eager Loading, N+1 Prevention, strict_loading, and Batching",
+      "version": "Rails 7.2-8.0",
+      "retrieved_date": "2026-12-29",
+      "source_url": "https://guides.rubyonrails.org/active_record_querying.html",
+      "stability": "version_sensitive",
+      "keywords": [
+        "activerecord",
+        "n+1",
+        "includes",
+        "preload",
+        "eager_load",
+        "references",
+        "strict_loading",
+        "strict_loading_mode",
+        "strictloadingviolationerror",
+        "find_each",
+        "in_batches"
+      ],
+      "guidance": [
+        "Use preload to load associations via separate SQL queries (avoids large cartesian joins), eager_load to force a single LEFT OUTER JOIN, and includes to let ActiveRecord choose (using preload by default unless the association is referenced in a where/order clause).",
+        "When filtering an association with a SQL string condition alongside includes, chain references(:association) so ActiveRecord switches to a LEFT OUTER JOIN; otherwise the query raises an unknown column error.",
+        "Enable strict_loading on a relation (Post.strict_loading), record (post.strict_loading!), association (has_many :comments, strict_loading: true), or model (self.strict_loading_by_default = true) to raise ActiveRecord::StrictLoadingViolationError on lazy loading.",
+        "Set config.active_record.strict_loading_mode = :n_plus_one_only (Rails 7+) if you only want strict_loading to raise on lazy-loading associations that would trigger N+1 queries rather than single-record associations.",
+        "Iterate large tables with find_each or in_batches rather than all.each; batching orders by primary key ascending by default and ignores custom order clauses unless order: :desc is passed."
+      ],
+      "code_snippets": [
+        {
+          "language": "ruby",
+          "label": "Eager load with references and strict_loading",
+          "code": "posts = Post.includes(:comments)\n  .where(\"comments.published = ?\", true)\n  .references(:comments)\n  .strict_loading\n\nPost.where(archived: false).find_each(batch_size: 500) do |post|\n  process(post)\nend"
+        }
+      ],
+      "uncertainty_notes": [
+        "config.active_record.action_on_strict_loading_violation can be set to :log instead of :raise in production to roll out gradually.",
+        "Composite primary key batching support expanded across Rails 7.1-8.0; check the target Rails minor version if using composite keys."
+      ],
+      "do_not_assume": [
+        "Do not assume includes always emits a JOIN; without a condition on the associated table, includes executes separate SELECT ... IN queries.",
+        "Do not assume find_each preserves an existing .order(...) scope; ActiveRecord overrides ordering with primary key batch order."
+      ],
+      "content_sha256": "b6de4e2502fb40d7b5dc391ccf7aa2cd2cac74fa1a190c44940fb0abd6336bb4"
+    },
+    {
+      "id": "ruby-rails/ar-locking-optimistic-pessimistic",
+      "topic": "ActiveRecord Optimistic Locking (lock_version) and Pessimistic Locking (with_lock)",
+      "version": "Rails 7.2-8.0",
+      "retrieved_date": "2026-12-29",
+      "source_url": "https://guides.rubyonrails.org/active_record_querying.html#locking-records-for-update",
+      "stability": "stable",
+      "keywords": [
+        "optimistic locking",
+        "pessimistic locking",
+        "lock_version",
+        "staleobjecterror",
+        "with_lock",
+        "for update",
+        "lock!",
+        "transaction",
+        "race condition"
+      ],
+      "guidance": [
+        "Optimistic locking activates automatically when a table has an integer lock_version column (default: 0, null: false); updating a stale in-memory record raises ActiveRecord::StaleObjectError instead of silently overwriting concurrent changes.",
+        "Pessimistic locking uses database row locks (SELECT ... FOR UPDATE on PostgreSQL/MySQL). Prefer record.with_lock { ... }, which opens a transaction, reloads the record with a row lock, yields, and releases the lock on commit/rollback.",
+        "When locking multiple records inside a transaction, acquire locks in a deterministic order (for example, ascending id) to avoid database deadlocks.",
+        "For read-heavy contention where you want to skip already-locked rows (such as job queues), pass lock('FOR UPDATE SKIP LOCKED') inside a transaction on PostgreSQL/MySQL 8+."
+      ],
+      "code_snippets": [
+        {
+          "language": "ruby",
+          "label": "Atomic balance transfer with pessimistic locking",
+          "code": "Account.transaction do\n  from, to = Account.where(id: [from_id, to_id]).order(:id).lock.to_a\n  from.update!(balance_cents: from.balance_cents - amount)\n  to.update!(balance_cents: to.balance_cents + amount)\nend\n\naccount.with_lock do\n  account.update!(balance_cents: account.balance_cents - amount)\nend"
+        }
+      ],
+      "uncertainty_notes": [
+        "SQLite uses database-level locking rather than row-level SELECT FOR UPDATE semantics; verify the target database adapter before relying on SKIP LOCKED."
+      ],
+      "do_not_assume": [
+        "Do not assume update_all or increment_counter increments lock_version; optimistic locking only applies to standard ActiveRecord instance saves.",
+        "Do not assume Model.lock.find(id) holds a lock outside an explicit transaction; without a transaction, the row lock releases immediately after the SELECT statement."
+      ],
+      "content_sha256": "46150c1d41c60f72b3cc6044818681cb8cd7a74419bfb811231d6de9de78875f"
+    },
+    {
+      "id": "ruby-rails/ar-migrations-reversible-concurrent-index",
+      "topic": "ActiveRecord Migrations: Reversibility, change_column_default, and Concurrent PostgreSQL Indexes",
+      "version": "Rails 7.2-8.0",
+      "retrieved_date": "2026-12-29",
+      "source_url": "https://guides.rubyonrails.org/active_record_migrations.html",
+      "stability": "version_sensitive",
+      "keywords": [
+        "migration",
+        "migrations",
+        "reversible",
+        "change_column_default",
+        "disable_ddl_transaction",
+        "algorithm: :concurrently",
+        "add_index",
+        "concurrently",
+        "irreversiblemigration"
+      ],
+      "guidance": [
+        "Keep change migrations reversible: pass both from: and to: to change_column_default (for example, change_column_default :posts, :status, from: nil, to: 'draft'); omitting from: makes rollback raise ActiveRecord::IrreversibleMigration.",
+        "Wrap custom SQL or non-invertible schema operations in reversible { |dir| dir.up { ... }; dir.down { ... } } inside change, or implement explicit up and down methods.",
+        "In PostgreSQL, adding an index without blocking writes requires algorithm: :concurrently AND declaring disable_ddl_transaction! at the migration class level, because PostgreSQL rejects CREATE INDEX CONCURRENTLY inside a transaction block.",
+        "Avoid referencing application ActiveRecord models directly in migrations without defining a local stub class inside the migration or running reset_column_information, since future model changes can break historical migrations."
+      ],
+      "code_snippets": [
+        {
+          "language": "ruby",
+          "label": "Zero-downtime PostgreSQL concurrent index migration",
+          "code": "class AddIndexUsersEmail < ActiveRecord::Migration[8.0]\n  disable_ddl_transaction!\n\n  def change\n    add_index :users, :email, unique: true, algorithm: :concurrently\n  end\nend"
+        },
+        {
+          "language": "ruby",
+          "label": "Reversible default change",
+          "code": "class ChangePostsStatusDefault < ActiveRecord::Migration[8.0]\n  def change\n    change_column_default :posts, :status, from: nil, to: \"draft\"\n  end\nend"
+        }
+      ],
+      "uncertainty_notes": [
+        "algorithm: :concurrently is PostgreSQL-specific; MySQL uses algorithm: :inplace with lock: :none, and SQLite ignores PostgreSQL index algorithms.",
+        "When disable_ddl_transaction! is enabled, a failed migration will not automatically roll back earlier statements in the same file; keep concurrent index migrations isolated to one index change per migration."
+      ],
+      "do_not_assume": [
+        "Do not assume add_index(..., algorithm: :concurrently) works without disable_ddl_transaction!; PostgreSQL fails immediately with PG::ActiveSqlTransaction.",
+        "Do not assume strong_migrations helpers like safety_assured are part of core Rails; they come from a third-party gem."
+      ],
+      "content_sha256": "4e4ff5cb1f6b2daa231d2854bf328b8153ba1df31efca498e9fe372d87fed3b1"
+    },
+    {
+      "id": "ruby-rails/strong-parameters-params-expect",
+      "topic": "Rails 8.0 Strong Parameters with params.expect vs params.require.permit",
+      "version": "Rails 8.0",
+      "retrieved_date": "2026-12-29",
+      "source_url": "https://guides.rubyonrails.org/action_controller_overview.html#strong-parameters",
+      "stability": "version_sensitive",
+      "keywords": [
+        "strong parameters",
+        "params.expect",
+        "params.require",
+        "permit",
+        "parametermissing",
+        "double bracket",
+        "nested attributes",
+        "400 bad request",
+        "actioncontroller"
+      ],
+      "guidance": [
+        "Rails 8.0 introduced params.expect as the preferred replacement for params.require(:post).permit(:title, :body).",
+        "With params.require(:post).permit(...), sending a scalar value like ?post=hello causes require(:post) to return a String and raise NoMethodError (HTTP 500) on .permit; params.expect validates parameter shape first and raises ActionController::ParameterMissing (HTTP 400 Bad Request).",
+        "For an array of hashes (such as nested attributes or arrays of structured objects), params.expect requires double-bracket syntax: params.expect(post: [:title, comments: [[:id, :body, :_destroy]]]).",
+        "Use params.expect! only when you want strict error raising for missing/unpermitted nested keys where applicable, and stick to params.require(...).permit(...) on Rails 7.2 or earlier where params.expect does not exist."
+      ],
+      "code_snippets": [
+        {
+          "language": "ruby",
+          "label": "Rails 8.0 params.expect with scalar and nested array of hashes",
+          "code": "def post_params\n  params.expect(post: [:title, :body, comments_attributes: [[:id, :body, :_destroy]]])\nend"
+        }
+      ],
+      "uncertainty_notes": [
+        "params.expect was added in Rails 8.0; applications still running Rails 7.2 must continue using params.require(...).permit(...) or explicitly guard parameter types."
+      ],
+      "do_not_assume": [
+        "Do not assume params.expect is available on Rails 7.2; verify the Gemfile.lock Rails version first.",
+        "Do not assume single brackets [comments: [:id, :body]] permit an array of hashes in params.expect; single brackets expect a single hash, whereas double brackets [[:id, :body]] expect an array of hashes."
+      ],
+      "content_sha256": "69952f82009cad7767aeaca4c91843b28cfc09846dc6d688922c4dc5ddc6c20e"
+    },
+    {
+      "id": "ruby-rails/hotwire-turbo-forms-frames-streams",
+      "topic": "Hotwire Turbo Drive, Forms (422 :unprocessable_content), Frames, Streams, and Morphing",
+      "version": "Rails 7.2-8.0 / Turbo 8",
+      "retrieved_date": "2026-12-29",
+      "source_url": "https://turbo.hotwired.dev/handbook/drive",
+      "stability": "version_sensitive",
+      "keywords": [
+        "hotwire",
+        "turbo",
+        "turbo_frame",
+        "turbo_frame_tag",
+        "turbo_stream",
+        "unprocessable_content",
+        "unprocessable_entity",
+        "422",
+        "see_other",
+        "303",
+        "turbo_refreshes_with",
+        "morph"
+      ],
+      "guidance": [
+        "When a Turbo-handled form submission fails validation and re-renders the form, the controller MUST respond with a 422 status (status: :unprocessable_content in Rails 8.0 / Rack 3.1+, which replaces the deprecated :unprocessable_entity symbol); returning 200 OK breaks Turbo form error rendering.",
+        "When a non-GET form submission succeeds and redirects, respond with HTTP 303 See Other (Rails redirect_to emits 303 automatically for Turbo requests, or pass status: :see_other explicitly on DELETE/PATCH redirects).",
+        "Links and forms inside a <turbo-frame> (turbo_frame_tag) navigate only that frame by default; set data: { turbo_frame: '_top' } to break out to a full-page visit.",
+        "Use Turbo Streams (format.turbo_stream with turbo_stream.append / replace / update / remove) for targeted multi-element DOM updates without full page navigation.",
+        "In Turbo 8 (Rails 7.2-8.0), enable smooth page refreshes with DOM morphing via turbo_refreshes_with method: :morph, scroll: :preserve in the layout head."
+      ],
+      "code_snippets": [
+        {
+          "language": "ruby",
+          "label": "Turbo-compatible create action with Rack 3.1+ :unprocessable_content",
+          "code": "def create\n  @article = Article.new(article_params)\n  if @article.save\n    redirect_to @article, status: :see_other\n  else\n    render :new, status: :unprocessable_content\n  end\nend"
+        }
+      ],
+      "uncertainty_notes": [
+        "Rack 3.1 deprecated :unprocessable_entity in favor of :unprocessable_content; older Rack 2.x/3.0 apps do not recognize :unprocessable_content and still use :unprocessable_entity."
+      ],
+      "do_not_assume": [
+        "Do not assume render :new without an explicit status: works with Turbo forms; Rails defaults to 200 OK, which Turbo rejects for form submissions.",
+        "Do not assume :unprocessable_entity is warning-free on Rails 8.0 / Rack 3.1+; it emits a Rack deprecation warning."
+      ],
+      "content_sha256": "eeb689cfdc277f375e3cf4929e3de40c9d9ab178207f4f2afd234ef3c84ade9d"
+    },
+    {
+      "id": "ruby-rails/zeitwerk-autoloading-eager-loading",
+      "topic": "Zeitwerk Autoloading, autoload_lib, Initializer Reload Safety, and zeitwerk:check",
+      "version": "Rails 7.1-8.0",
+      "retrieved_date": "2026-12-29",
+      "source_url": "https://guides.rubyonrails.org/autoloading_and_reloading_constants.html",
+      "stability": "version_sensitive",
+      "keywords": [
+        "zeitwerk",
+        "autoloading",
+        "autoload_lib",
+        "eager_load",
+        "to_prepare",
+        "initializer",
+        "zeitwerk:check",
+        "reloading",
+        "inflector"
+      ],
+      "guidance": [
+        "Zeitwerk derives constant names deterministically from file paths relative to autoload root directories (for example, app/services/billing/invoice_builder.rb must define Billing::InvoiceBuilder).",
+        "In Rails 7.1-8.0, enable autoloading and eager loading for lib/ via config.autoload_lib(ignore: %w[assets tasks]) in config/application.rb, excluding subdirectories that do not follow Zeitwerk naming conventions.",
+        "Never reference autoloadable application constants directly at the top level of config/initializers/*.rb; wrap such setup inside Rails.application.config.to_prepare { ... } so constants are not cached across development reloads and deprecation/errors are avoided.",
+        "Run bin/rails zeitwerk:check in CI to verify every autoloadable file defines its expected constant and can be eager loaded cleanly."
+      ],
+      "code_snippets": [
+        {
+          "language": "ruby",
+          "label": "Reload-safe initializer and lib autoloading config",
+          "code": "# config/application.rb\nconfig.autoload_lib(ignore: %w[assets tasks])\n\n# config/initializers/event_handlers.rb\nRails.application.config.to_prepare do\n  EventBus.subscribe(Billing::InvoiceHandler)\nend"
+        }
+      ],
+      "uncertainty_notes": [
+        "Acronym inflections (for example, API, OAuth, HTML) depend on ActiveSupport::Inflector.inflections rules configured in config/initializers/inflections.rb."
+      ],
+      "do_not_assume": [
+        "Do not assume classic autoloading or require_dependency is supported; Rails 7+ uses Zeitwerk exclusively.",
+        "Do not assume lib/ is autoloaded unless config.autoload_lib or explicit autoload_paths/eager_load_paths is configured."
+      ],
+      "content_sha256": "74cfc774cf441f06c5f11e75bf96ab31cb801c144b8732e6eadd4b31b1bb282c"
+    },
+    {
+      "id": "ruby-rails/testing-minitest-rspec-idioms",
+      "topic": "Rails Testing Idioms: Minitest Integration Tests and RSpec Request Specs",
+      "version": "Rails 7.2-8.0 / RSpec Rails 6-7",
+      "retrieved_date": "2026-12-29",
+      "source_url": "https://guides.rubyonrails.org/testing.html",
+      "stability": "stable",
+      "keywords": [
+        "minitest",
+        "rspec",
+        "request spec",
+        "integration test",
+        "actiondispatch::integrationtest",
+        "let",
+        "let!",
+        "parallelize",
+        "fixtures",
+        "transactional"
+      ],
+      "guidance": [
+        "In Rails Minitest, test controller/HTTP behavior through ActionDispatch::IntegrationTest (full middleware and routing stack) and leverage transactional fixtures with parallelize(workers: :number_of_processors) in ActiveSupport::TestCase.",
+        "In RSpec Rails, prefer type: :request specs over legacy controller specs because request specs exercise routing, middleware, parameter parsing, and full response codes.",
+        "Understand let vs let! in RSpec: let is lazily evaluated on first call and memoized within a single example, whereas let! evaluates eagerly in a before hook for every example in scope (needed when database records must exist before issuing a GET request).",
+        "Keep tests isolated: avoid mutating class attributes, global configuration, or Time without restoring them (use travel_to in ActiveSupport::Testing::TimeHelpers)."
+      ],
+      "code_snippets": [
+        {
+          "language": "ruby",
+          "label": "RSpec request spec using let! for pre-existing database state",
+          "code": "RSpec.describe \"Articles\", type: :request do\n  let!(:article) { Article.create!(title: \"Hello\") }\n\n  it \"lists existing articles\" do\n    get articles_path\n    expect(response).to have_http_status(:ok)\n    expect(response.body).to include(article.title)\n  end\nend"
+        }
+      ],
+      "uncertainty_notes": [
+        "Whether a repository uses Minitest (Rails default) or RSpec + FactoryBot is project-specific; always inspect test/ vs spec/ and Gemfile before writing tests."
+      ],
+      "do_not_assume": [
+        "Do not assume let(:record) creates a database row before a request runs if the example never references record before calling get/post.",
+        "Do not assume FactoryBot or RSpec is installed in a default Rails 8 app without checking Gemfile."
+      ],
+      "content_sha256": "a08d3cd8e26f08f93b36f73bfb7349a4157ceab7f122ac319bf99a97247f0cfc"
+    },
+    {
+      "id": "ruby-rails/ruby33-rubocop-style-frozen-strings",
+      "topic": "Ruby 3.3 Idioms (Data.define, Anonymous Forwarding, YJIT) and RuboCop / Omakase Conventions",
+      "version": "Ruby 3.3",
+      "retrieved_date": "2026-12-29",
+      "source_url": "https://docs.ruby-lang.org/en/3.3/",
+      "stability": "uncertain",
+      "keywords": [
+        "ruby 3.3",
+        "yjit",
+        "data.define",
+        "rubocop",
+        "omakase",
+        "rubocop-rails-omakase",
+        "frozen_string_literal",
+        "anonymous forwarding",
+        "prism"
+      ],
+      "guidance": [
+        "Use Data.define(:field_a, :field_b) (introduced in Ruby 3.2, idiomatic in Ruby 3.3) for immutable value objects with built-in value equality, deconstruct_keys pattern matching, and with(...) copy updates.",
+        "Ruby 3.3 includes YJIT production optimizations (enabled via --yjit or RUBY_YJIT_ENABLE=1) and ships the Prism parser as a default gem.",
+        "Anonymous argument forwarding (def wrap(*, **, &) forwarding to target(*, **, &)) is supported in Ruby 3.2+, and Ruby 3.3 warns when using anonymous block/rest parameters inside nested blocks where scope is ambiguous.",
+        "Rails 8 generates new apps with rubocop-rails-omakase by default (double quotes, relaxed line length, no mandatory frozen_string_literal comment), which differs sharply from default RuboCop or StandardRB rules."
+      ],
+      "code_snippets": [
+        {
+          "language": "ruby",
+          "label": "Immutable value object with Data.define",
+          "code": "Money = Data.define(:cents, :currency)\nprice = Money.new(cents: 500, currency: \"USD\")\ndiscounted = price.with(cents: 400)"
+        }
+      ],
+      "uncertainty_notes": [
+        "Marked uncertain for style enforcement: teams vary significantly between rubocop-rails-omakase, StandardRB, and custom .rubocop.yml (especially around frozen_string_literal: true and string quotes).",
+        "Ruby 3.4+ introduces chilled string literal warnings ahead of future frozen-by-default semantics; check .ruby-version before adding or removing magic comments."
+      ],
+      "do_not_assume": [
+        "Do not assume every Ruby/Rails repo requires # frozen_string_literal: true or single-quoted strings; check .rubocop.yml first.",
+        "Do not assume Data.define instances are mutable like Struct; Data instances are frozen by design."
+      ],
+      "content_sha256": "2c393b929265488c9a7af9217549c73525ffab4b1213b55daaf42df37ccf52a3"
+    }
+  ]
+}
