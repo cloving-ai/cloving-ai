@@ -1,0 +1,7 @@
+{
+  "id": "holdout-te-03-rb-env-interpolator",
+  "split": "holdout",
+  "solutionFiles": {
+    "lib/env_template.rb": "module EnvTemplate\n  VAR_NAME = \"[A-Z_][A-Z0-9_]*\".freeze\n\n  def self.render(template, env)\n    pattern = /(\\\\?)\\$\\{(#{VAR_NAME})(?::-([^}]*))?\\}/\n    template.gsub(pattern) do\n      escaped = Regexp.last_match(1)\n      key = Regexp.last_match(2)\n      default_val = Regexp.last_match(3)\n      if escaped == \"\\\\\"\n        default_val.nil? ? \"${#{key}}\" : \"${#{key}:-#{default_val}}\"\n      else\n        val = env[key]\n        if val.nil? || val.empty?\n          default_val.nil? ? \"\" : default_val\n        else\n          val\n        end\n      end\n    end\n  end\nend\n"
+  }
+}

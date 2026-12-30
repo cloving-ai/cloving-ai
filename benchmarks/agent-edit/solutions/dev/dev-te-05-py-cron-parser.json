@@ -1,0 +1,7 @@
+{
+  "id": "dev-te-05-py-cron-parser",
+  "split": "dev",
+  "solutionFiles": {
+    "src/cron.py": "FIELD_LIMITS = {\n    \"minute\": (0, 59),\n    \"hour\": (0, 23),\n    \"day\": (1, 31),\n    \"month\": (1, 12),\n    \"weekday\": (0, 6),\n}\n\n\ndef expand_field(expr: str, minimum: int, maximum: int) -> list[int]:\n    values: set[int] = set()\n    for part in expr.split(\",\"):\n        part = part.strip()\n        step = 1\n        base = part\n        has_step = \"/\" in part\n        if has_step:\n            base, step_s = part.split(\"/\", 1)\n            step = int(step_s)\n            if step <= 0:\n                raise ValueError(f\"step must be positive: {part}\")\n        if base == \"*\":\n            start, end = minimum, maximum\n        elif \"-\" in base:\n            start_s, end_s = base.split(\"-\", 1)\n            start, end = int(start_s), int(end_s)\n            if start < minimum or end > maximum or start > end:\n                raise ValueError(f\"range out of bounds: {part}\")\n        else:\n            start = int(base)\n            if start < minimum or start > maximum:\n                raise ValueError(f\"value out of bounds: {part}\")\n            end = maximum if has_step else start\n        values.update(range(start, end + 1, step))\n    return sorted(values)\n"
+  }
+}

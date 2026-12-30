@@ -32,5 +32,9 @@
     }
   ],
   "requiredPatterns": [],
-  "forbiddenPatterns": []
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "lib/policies.rb": "# frozen_string_literal: true\n# Policy engine module — revision 9\n# Added audit header lines shifting class definitions down.\n# Do not alter SoftLimitPolicy or BurstPolicy behavior.\n# Legacy template:\n# def apply(usage, limit)\n#   return :allow if usage <= limit\n#   :throttle\n# end\n\nclass SoftLimitPolicy\n  def apply(usage, limit)\n    return :allow if usage <= limit\n    :throttle\n  end\nend\n\nclass HardLimitPolicy\n  def apply(usage, limit)\n    return :allow if usage <= limit\n    :throttle\n  end\nend\n\nclass BurstPolicy\n  def apply(usage, limit)\n    return :allow if usage <= limit\n    :throttle\n  end\nend\n",
+    "test/test_policies.rb": "# frozen_string_literal: true\nmodule MiniAssert\n  def self.assert_equal(expected, actual, msg = nil)\n    return if expected == actual\n    raise \"Assertion failed#{msg ? \": #{msg}\" : \"\"}\\n  expected: #{expected.inspect}\\n  actual:   #{actual.inspect}\"\n  end\n\n  def self.assert(cond, msg = \"expected truthy\")\n    return if cond\n    raise \"Assertion failed: #{msg}\"\n  end\n\n  def self.assert_raises(err_class, msg = nil)\n    yield\n    raise \"Expected #{err_class} to be raised#{msg ? \": #{msg}\" : \"\"}\"\n  rescue err_class\n    true\n  end\nend\n\nrequire_relative \"../lib/policies\"\n\nsoft = SoftLimitPolicy.new\nhard = HardLimitPolicy.new\nburst = BurstPolicy.new\n\nMiniAssert.assert_equal(:throttle, soft.apply(101, 100))\nMiniAssert.assert_equal(:allow, soft.apply(95, 100))\nMiniAssert.assert_equal(:throttle, burst.apply(101, 100))\n\nMiniAssert.assert_equal(:allow, hard.apply(89, 100))\nMiniAssert.assert_equal(:warn, hard.apply(90, 100))\nMiniAssert.assert_equal(:warn, hard.apply(100, 100))\nMiniAssert.assert_equal(:reject, hard.apply(101, 100))\nputs \"OK\"\n"
+  }
 }

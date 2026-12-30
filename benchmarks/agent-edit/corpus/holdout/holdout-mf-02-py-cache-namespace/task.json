@@ -24,5 +24,12 @@
     }
   ],
   "requiredPatterns": [],
-  "forbiddenPatterns": []
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "cache/__init__.py": "",
+    "cache/keying.py": "NAMESPACE_SEP = \":\"\n\n\ndef make_key(key: str) -> str:\n    return key\n",
+    "cache/service.py": "from cache.keying import make_key\nfrom cache.store import MemoryStore\n\n\nclass CacheService:\n    def __init__(self, store: MemoryStore) -> None:\n        self._store = store\n\n    def set(self, key: str, value: str) -> None:\n        self._store.put(make_key(key), value)\n\n    def get(self, key: str) -> str | None:\n        return self._store.get(make_key(key))\n",
+    "cache/store.py": "class MemoryStore:\n    def __init__(self) -> None:\n        self._data: dict[str, str] = {}\n\n    def put(self, key: str, value: str) -> None:\n        self._data[key] = value\n\n    def get(self, key: str) -> str | None:\n        return self._data.get(key)\n",
+    "tests/test_cache.py": "import unittest\nfrom cache.service import CacheService\nfrom cache.store import MemoryStore\n\n\nclass CacheNamespaceTests(unittest.TestCase):\n    def test_namespace_isolation_and_clear(self):\n        svc = CacheService(MemoryStore())\n        svc.set(\"users\", \"1\", \"alice\")\n        svc.set(\"teams\", \"1\", \"core\")\n        self.assertEqual(svc.get(\"users\", \"1\"), \"alice\")\n        self.assertEqual(svc.get(\"teams\", \"1\"), \"core\")\n\n        removed = svc.clear_namespace(\"users\")\n        self.assertEqual(removed, 1)\n        self.assertIsNone(svc.get(\"users\", \"1\"))\n        self.assertEqual(svc.get(\"teams\", \"1\"), \"core\")\n\n    def test_blank_namespace_raises(self):\n        svc = CacheService(MemoryStore())\n        with self.assertRaises(ValueError):\n            svc.set(\" \", \"1\", \"x\")\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+  }
 }

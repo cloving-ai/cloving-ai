@@ -22,5 +22,9 @@
     }
   ],
   "requiredPatterns": [],
-  "forbiddenPatterns": []
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/stages.ts": "export function createPipeline() {\n  const transform = (x: number): number => x + 1;\n  const runPrimary = (values: readonly number[]): number[] => values.map(transform);\n\n  function createFallbackStage() {\n    const transform = (x: number): number => x + 1;\n    return (values: readonly number[]): number[] => values.map(transform);\n  }\n\n  return {\n    runPrimary,\n    runFallback: createFallbackStage(),\n  };\n}\n",
+    "test/stages.test.ts": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { createPipeline } from \"../src/stages.ts\";\n\ntest(\"primary increments by 1 while nested fallback doubles\", () => {\n  const pipe = createPipeline();\n  assert.deepEqual(pipe.runPrimary([1, 2, 3]), [2, 3, 4]);\n  assert.deepEqual(pipe.runFallback([1, 2, 3]), [2, 4, 6]);\n});\n"
+  }
 }

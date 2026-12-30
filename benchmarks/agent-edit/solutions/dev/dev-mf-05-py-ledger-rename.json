@@ -1,0 +1,9 @@
+{
+  "id": "dev-mf-05-py-ledger-rename",
+  "split": "dev",
+  "solutionFiles": {
+    "ledger/models.py": "from dataclasses import dataclass\n\n\n@dataclass(frozen=True)\nclass LedgerEntry:\n    account: str\n    cents: int\n    direction: str\n\n    def __post_init__(self) -> None:\n        if self.direction not in (\"debit\", \"credit\"):\n            raise ValueError(f\"invalid direction: {self.direction}\")\n        if self.cents < 0:\n            raise ValueError(\"cents must be non-negative\")\n\n    @property\n    def signed_amount(self) -> int:\n        return self.cents if self.direction == \"debit\" else -self.cents\n",
+    "ledger/posting.py": "from ledger.models import LedgerEntry\n\n\ndef post_pair(debit_account: str, credit_account: str, cents: int) -> list[LedgerEntry]:\n    return [\n        LedgerEntry(account=debit_account, cents=cents, direction=\"debit\"),\n        LedgerEntry(account=credit_account, cents=cents, direction=\"credit\"),\n    ]\n",
+    "ledger/report.py": "from ledger.models import LedgerEntry\n\n\ndef trial_balance(entries: list[LedgerEntry]) -> dict[str, int]:\n    totals: dict[str, int] = {}\n    for entry in entries:\n        totals[entry.account] = totals.get(entry.account, 0) + entry.signed_amount\n    return totals\n"
+  }
+}

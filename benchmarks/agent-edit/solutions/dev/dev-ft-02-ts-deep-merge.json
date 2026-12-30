@@ -1,0 +1,7 @@
+{
+  "id": "dev-ft-02-ts-deep-merge",
+  "split": "dev",
+  "solutionFiles": {
+    "src/merge.ts": "const FORBIDDEN_KEYS = new Set([\"__proto__\", \"constructor\", \"prototype\"]);\n\nfunction isPlainObject(value: unknown): value is Record<string, unknown> {\n  return typeof value === \"object\" && value !== null && !Array.isArray(value);\n}\n\nfunction cloneValue(value: unknown): unknown {\n  if (Array.isArray(value)) return value.map((item) => cloneValue(item));\n  if (isPlainObject(value)) return deepMerge({}, value);\n  return value;\n}\n\nexport function deepMerge(\n  target: Record<string, unknown>,\n  source: Record<string, unknown>,\n): Record<string, unknown> {\n  const out: Record<string, unknown> = {};\n  for (const key of Object.keys(target)) {\n    if (FORBIDDEN_KEYS.has(key)) continue;\n    out[key] = cloneValue(target[key]);\n  }\n  for (const key of Object.keys(source)) {\n    if (FORBIDDEN_KEYS.has(key)) continue;\n    const srcVal = source[key];\n    const tgtVal = out[key];\n    if (isPlainObject(srcVal) && isPlainObject(tgtVal)) {\n      out[key] = deepMerge(tgtVal, srcVal);\n    } else {\n      out[key] = cloneValue(srcVal);\n    }\n  }\n  return out;\n}\n"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "id": "holdout-ft-01-ts-diff-hunks",
+  "split": "holdout",
+  "solutionFiles": {
+    "src/hunks.ts": "export interface HunkWindow {\n  readonly start: number;\n  readonly end: number;\n}\n\nexport function groupHunks(\n  changedLines: readonly number[],\n  totalLines: number,\n  context: number,\n): HunkWindow[] {\n  if (changedLines.length === 0) return [];\n  const sorted = [...changedLines].sort((a, b) => a - b);\n  const merged: Array<{ start: number; end: number }> = [];\n  for (const line of sorted) {\n    const start = Math.max(1, line - context);\n    const end = Math.min(totalLines, line + context);\n    const last = merged[merged.length - 1];\n    if (last && start <= last.end + 1) {\n      last.end = Math.max(last.end, end);\n    } else {\n      merged.push({ start, end });\n    }\n  }\n  return merged;\n}\n"
+  }
+}

@@ -22,5 +22,9 @@
     }
   ],
   "requiredPatterns": [],
-  "forbiddenPatterns": []
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/limiter.ts": "export class TokenBucket {\n  private readonly capacity: number;\n  private readonly refillPerSecond: number;\n  private tokens: number;\n  private lastRefillMs: number;\n\n  constructor(capacity: number, refillPerSecond: number, initialMs = 0) {\n    if (capacity <= 0 || refillPerSecond <= 0) {\n      throw new RangeError(\"capacity and refillPerSecond must be positive\");\n    }\n    this.capacity = capacity;\n    this.refillPerSecond = refillPerSecond;\n    this.tokens = capacity;\n    this.lastRefillMs = initialMs;\n  }\n\n  private refill(nowMs: number): void {\n    const elapsedSec = (nowMs - this.lastRefillMs) / 1000;\n    this.tokens += elapsedSec * this.refillPerSecond;\n    this.lastRefillMs = nowMs;\n  }\n\n  consume(nowMs: number, cost = 1): boolean {\n    this.refill(nowMs);\n    if (this.tokens < cost) return false;\n    this.tokens -= cost;\n    return true;\n  }\n\n  available(nowMs: number): number {\n    this.refill(nowMs);\n    return this.tokens;\n  }\n}\n",
+    "test/limiter.test.ts": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { TokenBucket } from \"../src/limiter.ts\";\n\ntest(\"clamps refilled tokens to capacity\", () => {\n  const b = new TokenBucket(10, 5, 1000);\n  assert.equal(b.consume(1000, 6), true);\n  assert.equal(b.available(1000), 4);\n  // 10 seconds later would add 50 tokens, must clamp to 10\n  assert.equal(b.available(11000), 10);\n});\n\ntest(\"ignores backwards clock jump without losing tokens\", () => {\n  const b = new TokenBucket(10, 2, 5000);\n  assert.equal(b.consume(5000, 4), true);\n  // Clock jumps backwards by 2 seconds\n  assert.equal(b.available(3000), 6);\n  // 1 second after original 5000 -> +2 tokens = 8\n  assert.equal(b.available(6000), 8);\n});\n\ntest(\"rejects non-positive cost\", () => {\n  const b = new TokenBucket(5, 1, 0);\n  assert.throws(() => b.consume(0, 0), RangeError);\n  assert.throws(() => b.consume(0, -2), RangeError);\n});\n"
+  }
 }

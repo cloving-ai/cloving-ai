@@ -22,5 +22,9 @@
     }
   ],
   "requiredPatterns": [],
-  "forbiddenPatterns": []
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/csv.ts": "export function formatCsvLine(fields: readonly string[]): string {\n  return fields\n    .map((f) => (/[\",\\r\\n]/.test(f) ? `\"${f.replaceAll('\"', '\"\"')}\"` : f))\n    .join(\",\");\n}\n\nexport function parseCsvLine(line: string): string[] {\n  const result: string[] = [];\n  let current = \"\";\n  let inQuotes = false;\n\n  for (let i = 0; i < line.length; i++) {\n    const ch = line[i];\n    if (ch === '\"') {\n      inQuotes = !inQuotes;\n    } else if (ch === \",\" && !inQuotes) {\n      result.push(current);\n      current = \"\";\n    } else {\n      current += ch;\n    }\n  }\n  result.push(current);\n  return result;\n}\n",
+    "test/csv.test.ts": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { parseCsvLine, formatCsvLine } from \"../src/csv.ts\";\n\ntest(\"handles escaped quotes inside quoted fields\", () => {\n  assert.deepEqual(\n    parseCsvLine('alpha,\"he said \"\"hi\"\", friend\",omega'),\n    [\"alpha\", 'he said \"hi\", friend', \"omega\"],\n  );\n  assert.deepEqual(parseCsvLine('\"\"\"\"'), ['\"']);\n  assert.deepEqual(parseCsvLine('a,\"\",c'), [\"a\", \"\", \"c\"]);\n});\n\ntest(\"round-trips formatted CSV lines\", () => {\n  const row = [\"plain\", 'a, \"quoted\" value', \"last\"];\n  assert.deepEqual(parseCsvLine(formatCsvLine(row)), row);\n});\n\ntest(\"throws on unclosed quote\", () => {\n  assert.throws(() => parseCsvLine('a,\"unclosed,b'));\n});\n"
+  }
 }

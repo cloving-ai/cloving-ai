@@ -22,5 +22,9 @@
     }
   ],
   "requiredPatterns": [],
-  "forbiddenPatterns": []
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/cron.py": "FIELD_LIMITS = {\n    \"minute\": (0, 59),\n    \"hour\": (0, 23),\n    \"day\": (1, 31),\n    \"month\": (1, 12),\n    \"weekday\": (0, 6),\n}\n\n\ndef expand_field(expr: str, minimum: int, maximum: int) -> list[int]:\n    values: set[int] = set()\n    for part in expr.split(\",\"):\n        part = part.strip()\n        if part == \"*\":\n            values.update(range(minimum, maximum + 1))\n        elif \"-\" in part:\n            start_s, end_s = part.split(\"-\", 1)\n            start, end = int(start_s), int(end_s)\n            if start < minimum or end > maximum or start > end:\n                raise ValueError(f\"range out of bounds: {part}\")\n            values.update(range(start, end + 1))\n        else:\n            val = int(part)\n            if val < minimum or val > maximum:\n                raise ValueError(f\"value out of bounds: {part}\")\n            values.add(val)\n    return sorted(values)\n",
+    "tests/test_cron.py": "import unittest\nfrom src.cron import expand_field\n\n\nclass CronExpandTests(unittest.TestCase):\n    def test_wildcard_step(self):\n        self.assertEqual(expand_field(\"*/15\", 0, 59), [0, 15, 30, 45])\n\n    def test_range_step(self):\n        self.assertEqual(expand_field(\"10-20/3\", 0, 59), [10, 13, 16, 19])\n\n    def test_single_start_step(self):\n        self.assertEqual(expand_field(\"50/4\", 0, 59), [50, 54, 58])\n\n    def test_combined_list(self):\n        self.assertEqual(expand_field(\"0,10-14/2,55\", 0, 59), [0, 10, 12, 14, 55])\n\n    def test_invalid_step_rejected(self):\n        with self.assertRaises(ValueError):\n            expand_field(\"*/0\", 0, 59)\n        with self.assertRaises(ValueError):\n            expand_field(\"1-10/-2\", 0, 59)\n        with self.assertRaises(ValueError):\n            expand_field(\"1-70/5\", 0, 59)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+  }
 }

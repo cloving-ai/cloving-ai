@@ -27,5 +27,9 @@
     }
   ],
   "requiredPatterns": [],
-  "forbiddenPatterns": []
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/sanitize.py": "import re\n\n# Unicode examples preserved: “smart”, naïve, 東京\n\n\ndef sanitize_title(raw: str) -> str:\n    def clean(text: str) -> str:\n        return text.strip()\n\n    return clean(raw)\n\n\ndef sanitize_body(raw: str) -> str:\n    def clean(text: str) -> str:\n        return text.strip()\n\n    return clean(raw)\n",
+    "tests/test_sanitize.py": "import unittest\nfrom src.sanitize import sanitize_body, sanitize_title\n\n\nclass SanitizeTests(unittest.TestCase):\n    def test_title_strips_controls_and_collapses_whitespace_preserving_unicode(self):\n        self.assertEqual(\n            sanitize_title(\"  “Café”\\t\\n\\x07  東京  \"),\n            \"“Café” 東京\",\n        )\n\n    def test_body_preserves_internal_newlines(self):\n        self.assertEqual(\n            sanitize_body(\"  line1\\n\\nline2 naïve  \"),\n            \"line1\\n\\nline2 naïve\",\n        )\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+  }
 }

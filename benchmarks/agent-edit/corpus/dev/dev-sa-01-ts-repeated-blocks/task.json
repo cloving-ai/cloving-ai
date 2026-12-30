@@ -27,5 +27,9 @@
     }
   ],
   "requiredPatterns": [],
-  "forbiddenPatterns": []
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/pricing.ts": "export class StandardPricing {\n  private readonly unitRate = 100;\n\n  calculateFee(units: number): number {\n    if (units <= 0) return 0;\n    const subtotal = units * this.unitRate;\n    return subtotal;\n  }\n}\n\nexport class EnterprisePricing {\n  private readonly unitRate = 100;\n\n  calculateFee(units: number): number {\n    if (units <= 0) return 0;\n    const subtotal = units * this.unitRate;\n    return subtotal;\n  }\n}\n\nexport class TrialPricing {\n  private readonly unitRate = 50;\n\n  calculateFee(units: number): number {\n    if (units <= 0) return 0;\n    const subtotal = units * this.unitRate;\n    return subtotal;\n  }\n}\n",
+    "test/pricing.test.ts": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { EnterprisePricing, StandardPricing, TrialPricing } from \"../src/pricing.ts\";\n\ntest(\"only EnterprisePricing applies 15% volume discount above 100 units\", () => {\n  const std = new StandardPricing();\n  const ent = new EnterprisePricing();\n  const trial = new TrialPricing();\n\n  assert.equal(std.calculateFee(200), 20000);\n  assert.equal(trial.calculateFee(200), 10000);\n  assert.equal(ent.calculateFee(100), 10000);\n  assert.equal(ent.calculateFee(200), 17000);\n  assert.equal(ent.calculateFee(101), 8585);\n});\n"
+  }
 }

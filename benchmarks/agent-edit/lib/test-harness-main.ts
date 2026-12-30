@@ -1,0 +1,83 @@
+import { BENCH_ROOT } from "./manifest.ts";
+import {
+  testBudgetEnforcement,
+  testCredentialAndNetworkIsolation,
+} from "./test-harness-budgets.ts";
+import {
+  testNegativeControls,
+  testReproducibility,
+  testWorktreeLifecycle,
+} from "./test-harness-core.ts";
+import {
+  testHoldoutIsolation,
+  testPluginProvenanceAndCompare,
+} from "./test-harness-isolation.ts";
+import { loadCorpusManifest } from "./workspace-bundle.ts";
+
+interface TestResultEntry {
+  readonly name: string;
+  readonly ok: boolean;
+  readonly ms: number;
+}
+
+async function runSuite(
+  name: string,
+  fn: () => Promise<void>,
+): Promise<TestResultEntry> {
+  const started = performance.now();
+  try {
+    await fn();
+    const ms = Math.round(performance.now() - started);
+    console.log(`PASS  ${name} (${String(ms)}ms)`);
+    return { name, ok: true, ms };
+  } catch (err: unknown) {
+    const ms = Math.round(performance.now() - started);
+    const detail =
+      err instanceof Error ? (err.stack ?? err.message) : String(err);
+    console.error(`FAIL  ${name} (${String(ms)}ms): ${detail}`);
+    return { name, ok: false, ms };
+  }
+}
+
+export async function runTestHarness(): Promise<void> {
+  const manifest = await loadCorpusManifest(BENCH_ROOT);
+  const suites: readonly (readonly [string, () => Promise<void>])[] = [
+    [
+      "worktree: deterministic base commit, exact git diff, rollback, zero-dirt cleanup",
+      () => testWorktreeLifecycle(manifest),
+    ],
+    [
+      "reproducibility: byte-identical deterministicScore across repeated runs (TS, Python, Ruby)",
+      () => testReproducibility(manifest),
+    ],
+    [
+      "negative-controls: syntax error, wrong-scope, weakened test, suppression, out-of-scope, max-files, diff-limit, no-op",
+      () => testNegativeControls(manifest),
+    ],
+    [
+      "budgets: maxTurns, maxTotalTokens, wallTimeoutMs, maxAttempts, invalid/ambiguous edit tracking",
+      () => testBudgetEnforcement(manifest),
+    ],
+    [
+      "isolation: host credentials stripped, HOME isolated, outbound network blocked",
+      () => testCredentialAndNetworkIsolation(manifest),
+    ],
+    [
+      "holdout-isolation: all 12 holdout workspaces contain zero holdout-solution paths/hashes and block escapes",
+      () => testHoldoutIsolation(manifest),
+    ],
+    [
+      "pluggable-arm + provenance manifest + secret redaction guard + McNemar/Wilson compare",
+      () => testPluginProvenanceAndCompare(),
+    ],
+  ];
+  const results: TestResultEntry[] = [];
+  for (const [name, fn] of suites) {
+    results.push(await runSuite(name, fn));
+  }
+  const passed = results.filter((item) => item.ok).length;
+  console.log(
+    `\nHarness self-test summary: ${String(passed)}/${String(results.length)} passed.`,
+  );
+  if (passed !== results.length) process.exit(1);
+}

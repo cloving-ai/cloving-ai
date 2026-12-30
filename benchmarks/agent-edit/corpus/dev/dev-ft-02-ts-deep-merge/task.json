@@ -22,5 +22,9 @@
     }
   ],
   "requiredPatterns": [],
-  "forbiddenPatterns": []
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/merge.ts": "function isPlainObject(value: unknown): value is Record<string, unknown> {\n  return typeof value === \"object\" && value !== null && !Array.isArray(value);\n}\n\nexport function deepMerge(\n  target: Record<string, unknown>,\n  source: Record<string, unknown>,\n): Record<string, unknown> {\n  for (const key of Object.keys(source)) {\n    const srcVal = source[key];\n    const tgtVal = target[key];\n    if (isPlainObject(srcVal) && isPlainObject(tgtVal)) {\n      target[key] = deepMerge(tgtVal, srcVal);\n    } else {\n      target[key] = srcVal;\n    }\n  }\n  return target;\n}\n",
+    "test/merge.test.ts": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { deepMerge } from \"../src/merge.ts\";\n\ntest(\"does not mutate target or source and clones arrays\", () => {\n  const base = { nested: { a: 1 }, tags: [\"x\"] };\n  const patch = { nested: { b: 2 }, tags: [\"y\", \"z\"] };\n  const merged = deepMerge(base, patch);\n\n  assert.deepEqual(merged, { nested: { a: 1, b: 2 }, tags: [\"y\", \"z\"] });\n  assert.deepEqual(base, { nested: { a: 1 }, tags: [\"x\"] });\n  (merged[\"tags\"] as string[]).push(\"mutated\");\n  assert.deepEqual(patch.tags, [\"y\", \"z\"]);\n});\n\ntest(\"blocks prototype pollution keys\", () => {\n  const malicious = JSON.parse('{\"__proto__\":{\"polluted\":true},\"safe\":1}') as Record<string, unknown>;\n  const merged = deepMerge({}, malicious);\n  assert.equal(({} as Record<string, unknown>)[\"polluted\"], undefined);\n  assert.equal(Object.hasOwn(merged, \"__proto__\"), false);\n  assert.equal(merged[\"safe\"], 1);\n});\n"
+  }
 }

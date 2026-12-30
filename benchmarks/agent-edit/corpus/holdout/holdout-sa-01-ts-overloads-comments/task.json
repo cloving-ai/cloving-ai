@@ -27,5 +27,9 @@
     }
   ],
   "requiredPatterns": [],
-  "forbiddenPatterns": []
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/codec.ts": "// CODEC HEADER REV 7 — shifted line numbers below\n// Wire format: lowercase hexadecimal by default.\n// UTF-8 encoding is mandatory for string inputs.\n// Keep encodeLegacy stable for backward compatibility.\n// Legacy reference (do not remove):\n// export function encode(input: string): string {\n//   return Buffer.from(input, \"utf8\").toString(\"hex\");\n// }\n\nexport function encodeLegacy(input: string): string {\n  return Buffer.from(input, \"utf8\").toString(\"hex\");\n}\n\nexport function encode(input: string): string;\nexport function encode(input: number[]): string;\nexport function encode(input: string | number[]): string {\n  if (typeof input === \"string\") {\n    return Buffer.from(input, \"utf8\").toString(\"hex\");\n  }\n  return Buffer.from(input).toString(\"hex\");\n}\n",
+    "test/codec.test.ts": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { encode, encodeLegacy } from \"../src/codec.ts\";\n\ntest(\"encode supports uppercase option on string overload only\", () => {\n  assert.equal(encode(\"hi\"), \"6869\");\n  assert.equal(encode(\"hi\", true), \"6869\");\n  assert.equal(encode(\"café\", true), \"636166C3A9\");\n  assert.equal(encode(\"café\", false), \"636166c3a9\");\n  assert.equal(encode([0xde, 0xad]), \"dead\");\n  assert.equal(encodeLegacy(\"café\"), \"636166c3a9\");\n});\n"
+  }
 }

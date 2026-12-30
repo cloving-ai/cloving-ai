@@ -22,5 +22,9 @@
     }
   ],
   "requiredPatterns": [],
-  "forbiddenPatterns": []
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/backoff.py": "from dataclasses import dataclass\nfrom typing import Callable\n\n\n@dataclass(frozen=True)\nclass RetryPolicy:\n    base_delay: float\n    factor: float = 2.0\n    max_delay: float = 30.0\n    jitter_ratio: float = 0.0\n\n\ndef compute_delay(\n    policy: RetryPolicy,\n    attempt: int,\n    rand_fn: Callable[[], float] = lambda: 0.5,\n) -> float:\n    return policy.base_delay * (policy.factor ** (attempt - 1))\n",
+    "tests/test_backoff.py": "import unittest\nfrom src.backoff import RetryPolicy, compute_delay\n\n\nclass BackoffTests(unittest.TestCase):\n    def test_exponential_capped(self):\n        p = RetryPolicy(base_delay=1.0, factor=2.0, max_delay=5.0)\n        self.assertAlmostEqual(compute_delay(p, 1), 1.0)\n        self.assertAlmostEqual(compute_delay(p, 2), 2.0)\n        self.assertAlmostEqual(compute_delay(p, 3), 4.0)\n        self.assertAlmostEqual(compute_delay(p, 4), 5.0)\n\n    def test_jitter_bounds_and_cap(self):\n        p = RetryPolicy(base_delay=2.0, factor=2.0, max_delay=5.0, jitter_ratio=0.25)\n        # attempt 2 uncapped = 4.0; rand=0 -> 3.0, rand=1 -> 5.0\n        self.assertAlmostEqual(compute_delay(p, 2, lambda: 0.0), 3.0)\n        self.assertAlmostEqual(compute_delay(p, 2, lambda: 1.0), 5.0)\n        # attempt 3 capped to 5.0 before jitter; rand=1 -> clamped to 5.0\n        self.assertAlmostEqual(compute_delay(p, 3, lambda: 1.0), 5.0)\n        self.assertAlmostEqual(compute_delay(p, 3, lambda: 0.0), 3.75)\n\n    def test_validation(self):\n        with self.assertRaises(ValueError):\n            compute_delay(RetryPolicy(base_delay=1.0), 0)\n        with self.assertRaises(ValueError):\n            compute_delay(RetryPolicy(base_delay=1.0, jitter_ratio=-0.1), 1)\n        with self.assertRaises(ValueError):\n            compute_delay(RetryPolicy(base_delay=1.0, jitter_ratio=1.2), 1)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+  }
 }

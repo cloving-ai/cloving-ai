@@ -1,0 +1,7 @@
+{
+  "id": "dev-te-06-py-retry-backoff",
+  "split": "dev",
+  "solutionFiles": {
+    "src/backoff.py": "from dataclasses import dataclass\nfrom typing import Callable\n\n\n@dataclass(frozen=True)\nclass RetryPolicy:\n    base_delay: float\n    factor: float = 2.0\n    max_delay: float = 30.0\n    jitter_ratio: float = 0.0\n\n\ndef compute_delay(\n    policy: RetryPolicy,\n    attempt: int,\n    rand_fn: Callable[[], float] = lambda: 0.5,\n) -> float:\n    if attempt < 1:\n        raise ValueError(\"attempt must be >= 1\")\n    if policy.jitter_ratio < 0.0 or policy.jitter_ratio > 1.0:\n        raise ValueError(\"jitter_ratio must be in [0.0, 1.0]\")\n    raw = min(policy.max_delay, policy.base_delay * (policy.factor ** (attempt - 1)))\n    if policy.jitter_ratio == 0.0:\n        return max(0.0, raw)\n    multiplier = 1.0 - policy.jitter_ratio + (2.0 * policy.jitter_ratio * rand_fn())\n    return max(0.0, min(policy.max_delay, raw * multiplier))\n"
+  }
+}

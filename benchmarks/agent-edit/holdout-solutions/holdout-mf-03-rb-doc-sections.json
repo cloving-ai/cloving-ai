@@ -1,0 +1,9 @@
+{
+  "id": "holdout-mf-03-rb-doc-sections",
+  "split": "holdout",
+  "solutionFiles": {
+    "lib/document.rb": "require_relative \"heading\"\n\nclass Document\n  attr_reader :headings\n\n  def initialize\n    @headings = []\n    @slug_counts = Hash.new(0)\n  end\n\n  def add_heading(level, title)\n    base = Heading.slugify(title)\n    @slug_counts[base] += 1\n    slug = @slug_counts[base] == 1 ? base : \"#{base}-#{@slug_counts[base]}\"\n    @headings << Heading.new(level: level, title: title, slug: slug)\n  end\nend\n",
+    "lib/heading.rb": "class Heading\n  attr_reader :level, :title\n  attr_reader :slug\n\n  def initialize(level:, title:, slug: nil)\n    @level = level\n    @title = title\n    @slug = slug || self.class.slugify(title)\n  end\n\n  def self.slugify(text)\n    text.to_s.downcase.gsub(/[^a-z0-9]+/, \"-\").gsub(/\\A-+|-+\\z/, \"\")\n  end\nend\n",
+    "lib/renderer.rb": "require_relative \"document\"\n\nmodule Renderer\n  def self.toc(doc)\n    doc.headings.map do |h|\n      indent = \"  \" * [h.level - 1, 0].max\n      \"#{indent}- [#{h.title}](##{h.slug})\"\n    end.join(\"\\n\")\n  end\nend\n"
+  }
+}

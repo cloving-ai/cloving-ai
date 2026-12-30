@@ -117,5 +117,5 @@
       }
     }
   },
-  "baselineRef": "results/baseline-cloving-search-replace-holdout.jsonl"
+  "baselineRef": "results/baseline-cloving-search-replace-holdout.json"
 }

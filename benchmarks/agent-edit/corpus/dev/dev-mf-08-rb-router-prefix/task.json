@@ -24,5 +24,11 @@
     }
   ],
   "requiredPatterns": [],
-  "forbiddenPatterns": []
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "lib/app.rb": "require_relative \"router\"\n\nclass App\n  def initialize(router)\n    @router = router\n  end\n\n  def call(req)\n    route = @router.resolve(req[:method], req[:path])\n    return { status: 404, body: \"not found\" } unless route\n    route.handler.call(req)\n  end\nend\n",
+    "lib/route.rb": "Route = Struct.new(:method, :path, :handler, keyword_init: true) do\n  def matches?(req_method, req_path)\n    method == req_method && path == req_path\n  end\nend\n",
+    "lib/router.rb": "require_relative \"route\"\n\nclass Router\n  def initialize\n    @routes = []\n  end\n\n  def add(method, path, &handler)\n    @routes << Route.new(method: method, path: path, handler: handler)\n  end\n\n  def resolve(method, path)\n    @routes.find { |r| r.matches?(method, path) }\n  end\nend\n",
+    "test/test_app.rb": "module MiniAssert\n  def self.assert_equal(expected, actual, msg = nil)\n    return if expected == actual\n    raise \"Assertion failed#{msg ? \": #{msg}\" : \"\"}\\n  expected: #{expected.inspect}\\n  actual:   #{actual.inspect}\"\n  end\n\n  def self.assert(cond, msg = \"expected truthy\")\n    return if cond\n    raise \"Assertion failed: #{msg}\"\n  end\n\n  def self.assert_raises(err_class, msg = nil)\n    yield\n    raise \"Expected #{err_class} to be raised#{msg ? \": #{msg}\" : \"\"}\"\n  rescue err_class\n    true\n  end\nend\n\nrequire_relative \"../lib/app\"\n\nrouter = Router.new(prefix: \"/api/\")\nrouter.add(\"GET\", \"/users\") { |req| { status: 200, body: \"users:#{req[:trace].join(',')}\" } }\n\napp = App.new(router)\napp.use(->(req, nxt) { req[:trace] << \"mw1\"; nxt.call(req) })\napp.use(->(req, nxt) { req[:trace] << \"mw2\"; nxt.call(req) })\n\nres = app.call({ method: \"GET\", path: \"/api/users\", trace: [] })\nMiniAssert.assert_equal({ status: 200, body: \"users:mw1,mw2\" }, res)\n\nmiss = app.call({ method: \"GET\", path: \"/users\", trace: [] })\nMiniAssert.assert_equal({ status: 404, body: \"not found\" }, miss)\nputs \"OK\"\n"
+  }
 }

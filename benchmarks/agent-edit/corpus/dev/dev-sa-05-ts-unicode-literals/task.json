@@ -27,5 +27,9 @@
     }
   ],
   "requiredPatterns": [],
-  "forbiddenPatterns": []
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/i18n.ts": "export type Locale = \"en\" | \"de\" | \"fr\" | \"ja\";\n\nexport function formatStatusBanner(locale: Locale, count: number, label: string): string {\n  if (locale === \"en\") {\n    return `🚀 ${count} task${count === 1 ? \"\" : \"s\"} completed — “${label}”`;\n  }\n  if (locale === \"de\") {\n    return `⚠️ ${count} Aufgabe${count === 1 ? \"\" : \"n\"} abgeschlossen — „${label}“`;\n  }\n  if (locale === \"fr\") {\n    return `🚀 ${count} tâches réussies — « ${label} »`;\n  }\n  return `🚀 ${count} tasks — 「${label}」`;\n}\n",
+    "test/i18n.test.ts": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { formatStatusBanner } from \"../src/i18n.ts\";\n\ntest(\"formats fr and ja Unicode banners while keeping en and de intact\", () => {\n  assert.equal(formatStatusBanner(\"en\", 1, \"café\"), \"🚀 1 task completed — “café”\");\n  assert.equal(formatStatusBanner(\"de\", 2, \"naïve\"), \"⚠️ 2 Aufgaben abgeschlossen — „naïve“\");\n  assert.equal(formatStatusBanner(\"fr\", 1, \"café\"), \"🚀 1 tâche réussie — « café »\");\n  assert.equal(formatStatusBanner(\"fr\", 3, \"café\"), \"🚀 3 tâches réussies — « café »\");\n  assert.equal(formatStatusBanner(\"ja\", 5, \"日本語\"), \"🚀 5件のタスクが完了しました — 「日本語」\");\n});\n"
+  }
 }

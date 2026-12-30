@@ -1,0 +1,7 @@
+{
+  "id": "dev-sa-06-py-commented-code",
+  "split": "dev",
+  "solutionFiles": {
+    "src/scorer.py": "\"\"\"Scoring utilities.\n\nExample:\n    score = base * weight\n    return score\n\"\"\"\n\n# Old formula kept for audit comparison:\n# score = base * weight\n# return score\n\n\ndef legacy_score(base: float, weight: float) -> float:\n    score = base * weight\n    return score\n\n\ndef active_score(base: float, weight: float, bonus: float = 0.0) -> float:\n    score = base * weight + bonus\n    return max(0.0, min(100.0, score))\n"
+  }
+}

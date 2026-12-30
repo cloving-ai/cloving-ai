@@ -22,5 +22,9 @@
     }
   ],
   "requiredPatterns": [],
-  "forbiddenPatterns": []
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/glob.ts": "export function globToRegExp(pattern: string): RegExp {\n  const regexStr = pattern.replaceAll(\"*\", \".*\").replaceAll(\"?\", \".\");\n  return new RegExp(`^${regexStr}$`);\n}\n\nexport function matchGlob(pattern: string, path: string): boolean {\n  return globToRegExp(pattern).test(path);\n}\n",
+    "test/glob.test.ts": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { matchGlob } from \"../src/glob.ts\";\n\ntest(\"single star does not cross slash and dots are literal\", () => {\n  assert.equal(matchGlob(\"src/*.ts\", \"src/app.ts\"), true);\n  assert.equal(matchGlob(\"src/*.ts\", \"src/sub/app.ts\"), false);\n  assert.equal(matchGlob(\"src/app.ts\", \"src/appXts\"), false);\n});\n\ntest(\"double star matches zero or more nested segments\", () => {\n  assert.equal(matchGlob(\"src/**/*.test.ts\", \"src/app.test.ts\"), true);\n  assert.equal(matchGlob(\"src/**/*.test.ts\", \"src/a/b/app.test.ts\"), true);\n  assert.equal(matchGlob(\"docs/**\", \"docs/a/b/c.md\"), true);\n  assert.equal(matchGlob(\"a/?/c\", \"a/b/c\"), true);\n  assert.equal(matchGlob(\"a/?/c\", \"a///c\"), false);\n});\n"
+  }
 }

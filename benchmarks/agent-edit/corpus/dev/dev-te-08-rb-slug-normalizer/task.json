@@ -22,5 +22,9 @@
     }
   ],
   "requiredPatterns": [],
-  "forbiddenPatterns": []
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "lib/slug.rb": "module Slug\n  DEFAULT_SEP = \"-\".freeze\n\n  def self.normalize(text, max_length: nil)\n    slug = text.to_s.downcase.gsub(/[^a-z0-9]/, DEFAULT_SEP)\n    max_length ? slug[0, max_length] : slug\n  end\nend\n",
+    "test/test_slug.rb": "module MiniAssert\n  def self.assert_equal(expected, actual, msg = nil)\n    return if expected == actual\n    raise \"Assertion failed#{msg ? \": #{msg}\" : \"\"}\\n  expected: #{expected.inspect}\\n  actual:   #{actual.inspect}\"\n  end\n\n  def self.assert(cond, msg = \"expected truthy\")\n    return if cond\n    raise \"Assertion failed: #{msg}\"\n  end\n\n  def self.assert_raises(err_class, msg = nil)\n    yield\n    raise \"Expected #{err_class} to be raised#{msg ? \": #{msg}\" : \"\"}\"\n  rescue err_class\n    true\n  end\nend\n\nrequire_relative \"../lib/slug\"\n\nMiniAssert.assert_equal(\"hello-world\", Slug.normalize(\"  Hello,   World!! \"))\nMiniAssert.assert_equal(\"v2-0-release\", Slug.normalize(\"v2.0__Release\"))\nMiniAssert.assert_equal(\"alpha-beta\", Slug.normalize(\"alpha-beta-gamma\", max_length: 11))\nMiniAssert.assert_equal(\"alpha\", Slug.normalize(\"alpha-beta\", max_length: 6))\nMiniAssert.assert_equal(\"\", Slug.normalize(\"!!!\"))\nputs \"OK\"\n"
+  }
 }

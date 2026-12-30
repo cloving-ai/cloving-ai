@@ -24,5 +24,11 @@
     }
   ],
   "requiredPatterns": [],
-  "forbiddenPatterns": []
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/defaults.ts": "export interface AppConfig {\n  readonly timeoutMs: number;\n  readonly logLevel: \"debug\" | \"info\" | \"warn\" | \"error\";\n  readonly retries: number;\n}\n\nexport const DEFAULT_CONFIG: AppConfig = {\n  timeoutMs: 5000,\n  logLevel: \"info\",\n  retries: 2,\n};\n",
+    "src/loader.ts": "import type { AppConfig } from \"./defaults.ts\";\n\nexport function loadProjectConfig(raw: Partial<AppConfig>): Partial<AppConfig> {\n  return { ...raw };\n}\n",
+    "src/resolver.ts": "import { DEFAULT_CONFIG, type AppConfig } from \"./defaults.ts\";\nimport { loadProjectConfig } from \"./loader.ts\";\n\nexport function resolveConfig(projectRaw: Partial<AppConfig>): AppConfig {\n  return {\n    ...DEFAULT_CONFIG,\n    ...loadProjectConfig(projectRaw),\n  };\n}\n",
+    "test/config.test.ts": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { resolveConfig } from \"../src/resolver.ts\";\n\ntest(\"precedence env > project > defaults while ignoring undefined\", () => {\n  const cfg = resolveConfig(\n    { timeoutMs: 8000, logLevel: \"warn\", retries: undefined },\n    { APP_TIMEOUT_MS: \"12000\", APP_LOG_LEVEL: \"debug\" },\n  );\n  assert.deepEqual(cfg, { timeoutMs: 12000, logLevel: \"debug\", retries: 2 });\n});\n\ntest(\"falls back to project and defaults when env absent\", () => {\n  const cfg = resolveConfig({ retries: 4 }, {});\n  assert.deepEqual(cfg, { timeoutMs: 5000, logLevel: \"info\", retries: 4 });\n});\n\ntest(\"ignores invalid numeric env timeout\", () => {\n  const cfg = resolveConfig({ timeoutMs: 9000 }, { APP_TIMEOUT_MS: \"not-a-number\" });\n  assert.equal(cfg.timeoutMs, 9000);\n});\n"
+  }
 }

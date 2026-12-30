@@ -22,5 +22,9 @@
     }
   ],
   "requiredPatterns": [],
-  "forbiddenPatterns": []
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "lib/env_template.rb": "module EnvTemplate\n  VAR_NAME = \"[A-Z_][A-Z0-9_]*\".freeze\n\n  def self.render(template, env)\n    template.gsub(/\\$\\{(#{VAR_NAME})\\}/) do\n      key = Regexp.last_match(1)\n      env.fetch(key, \"\")\n    end\n  end\nend\n",
+    "test/test_env_template.rb": "module MiniAssert\n  def self.assert_equal(expected, actual, msg = nil)\n    return if expected == actual\n    raise \"Assertion failed#{msg ? \": #{msg}\" : \"\"}\\n  expected: #{expected.inspect}\\n  actual:   #{actual.inspect}\"\n  end\n\n  def self.assert(cond, msg = \"expected truthy\")\n    return if cond\n    raise \"Assertion failed: #{msg}\"\n  end\n\n  def self.assert_raises(err_class, msg = nil)\n    yield\n    raise \"Expected #{err_class} to be raised#{msg ? \": #{msg}\" : \"\"}\"\n  rescue err_class\n    true\n  end\nend\n\nrequire_relative \"../lib/env_template\"\n\nenv = { \"HOST\" => \"api.local\", \"PORT\" => \"\" }\nMiniAssert.assert_equal(\"api.local:8080\", EnvTemplate.render('${HOST}:${PORT:-8080}', env))\nMiniAssert.assert_equal(\"dev\", EnvTemplate.render('${ENV_MODE:-dev}', env))\nMiniAssert.assert_equal('${HOST} is api.local', EnvTemplate.render('\\${HOST} is ${HOST}', env))\nMiniAssert.assert_equal('${A:-b}', EnvTemplate.render('\\${A:-b}', env))\nputs \"OK\"\n"
+  }
 }

@@ -22,5 +22,9 @@
     }
   ],
   "requiredPatterns": [],
-  "forbiddenPatterns": []
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/query.ts": "export type QueryValue = string | string[];\n\nexport function parseQuery(raw: string): Record<string, QueryValue> {\n  const out: Record<string, QueryValue> = {};\n  if (!raw) return out;\n  for (const part of raw.split(\"&\")) {\n    const [k, v] = part.split(\"=\");\n    if (!k) continue;\n    out[decodeURIComponent(k)] = decodeURIComponent(v ?? \"\");\n  }\n  return out;\n}\n",
+    "test/query.test.ts": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { parseQuery } from \"../src/query.ts\";\n\ntest(\"parses leading question mark, plus spaces, empty flags, and repeated keys\", () => {\n  assert.deepEqual(\n    parseQuery(\"?q=hello+world&tag=ts&tag=node&flag&&eq=a=b\"),\n    {\n      q: \"hello world\",\n      tag: [\"ts\", \"node\"],\n      flag: \"\",\n      eq: \"a=b\",\n    },\n  );\n  assert.deepEqual(parseQuery(\"?\"), {});\n  assert.deepEqual(parseQuery(\"a=1&a=2&a=3\"), { a: [\"1\", \"2\", \"3\"] });\n});\n"
+  }
 }

@@ -22,5 +22,9 @@
     }
   ],
   "requiredPatterns": [],
-  "forbiddenPatterns": []
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "lib/catalog_format.rb": "# frozen_string_literal: true\n\nmodule Catalog\n  module Display\n    class Formatter\n      def format(label, amount)\n        \"• #{label} — €#{amount}\"\n      end\n    end\n  end\n\n  module Export\n    class Formatter\n      def format(label, amount)\n        \"• #{label} — €#{amount}\"\n      end\n    end\n  end\nend\n",
+    "test/test_catalog_format.rb": "# frozen_string_literal: true\nmodule MiniAssert\n  def self.assert_equal(expected, actual, msg = nil)\n    return if expected == actual\n    raise \"Assertion failed#{msg ? \": #{msg}\" : \"\"}\\n  expected: #{expected.inspect}\\n  actual:   #{actual.inspect}\"\n  end\n\n  def self.assert(cond, msg = \"expected truthy\")\n    return if cond\n    raise \"Assertion failed: #{msg}\"\n  end\n\n  def self.assert_raises(err_class, msg = nil)\n    yield\n    raise \"Expected #{err_class} to be raised#{msg ? \": #{msg}\" : \"\"}\"\n  rescue err_class\n    true\n  end\nend\n\nrequire_relative \"../lib/catalog_format\"\n\ndisp = Catalog::Display::Formatter.new\nexp = Catalog::Export::Formatter.new\n\nMiniAssert.assert_equal(\"• Café — €12\", disp.format(\"Café\", 12))\nMiniAssert.assert_equal(\"• Café — €12 [EUR]\", exp.format(\"Café\", 12))\nMiniAssert.assert_equal(\"• 東京 — €99 [JPY]\", exp.format(\"東京\", 99, code: \"JPY\"))\nputs \"OK\"\n"
+  }
 }

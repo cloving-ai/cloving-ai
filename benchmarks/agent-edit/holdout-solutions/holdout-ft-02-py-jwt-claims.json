@@ -1,0 +1,7 @@
+{
+  "id": "holdout-ft-02-py-jwt-claims",
+  "split": "holdout",
+  "solutionFiles": {
+    "src/claims.py": "class ClaimValidationError(ValueError):\n    pass\n\n\ndef validate_claims(\n    claims: dict[str, object],\n    *,\n    now: int,\n    expected_aud: str,\n    leeway_sec: int = 0,\n) -> None:\n    exp = claims.get(\"exp\")\n    if isinstance(exp, int) and now > exp + leeway_sec:\n        raise ClaimValidationError(\"token expired\")\n    nbf = claims.get(\"nbf\")\n    if isinstance(nbf, int) and now + leeway_sec < nbf:\n        raise ClaimValidationError(\"token not yet valid\")\n    aud = claims.get(\"aud\")\n    if isinstance(aud, list):\n        valid_aud = expected_aud in aud\n    else:\n        valid_aud = aud == expected_aud\n    if not valid_aud:\n        raise ClaimValidationError(\"audience mismatch\")\n"
+  }
+}

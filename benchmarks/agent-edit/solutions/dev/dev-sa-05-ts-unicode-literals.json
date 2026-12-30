@@ -1,0 +1,7 @@
+{
+  "id": "dev-sa-05-ts-unicode-literals",
+  "split": "dev",
+  "solutionFiles": {
+    "src/i18n.ts": "export type Locale = \"en\" | \"de\" | \"fr\" | \"ja\";\n\nexport function formatStatusBanner(locale: Locale, count: number, label: string): string {\n  if (locale === \"en\") {\n    return `🚀 ${count} task${count === 1 ? \"\" : \"s\"} completed — “${label}”`;\n  }\n  if (locale === \"de\") {\n    return `⚠️ ${count} Aufgabe${count === 1 ? \"\" : \"n\"} abgeschlossen — „${label}“`;\n  }\n  if (locale === \"fr\") {\n    const noun = count === 1 ? \"tâche réussie\" : \"tâches réussies\";\n    return `🚀 ${count} ${noun} — « ${label} »`;\n  }\n  return `🚀 ${count}件のタスクが完了しました — 「${label}」`;\n}\n"
+  }
+}

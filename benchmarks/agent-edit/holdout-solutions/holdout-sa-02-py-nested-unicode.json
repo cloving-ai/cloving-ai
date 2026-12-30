@@ -1,0 +1,7 @@
+{
+  "id": "holdout-sa-02-py-nested-unicode",
+  "split": "holdout",
+  "solutionFiles": {
+    "src/sanitize.py": "import re\n\n# Unicode examples preserved: “smart”, naïve, 東京\n\n\ndef sanitize_title(raw: str) -> str:\n    def clean(text: str) -> str:\n        no_ctrl = \"\".join(\" \" if ch in \"\\t\\n\\r\" else ch for ch in text if ord(ch) >= 32 or ch in \"\\t\\n\\r\")\n        return re.sub(r\"\\s+\", \" \", no_ctrl).strip()\n\n    return clean(raw)\n\n\ndef sanitize_body(raw: str) -> str:\n    def clean(text: str) -> str:\n        return text.strip()\n\n    return clean(raw)\n"
+  }
+}

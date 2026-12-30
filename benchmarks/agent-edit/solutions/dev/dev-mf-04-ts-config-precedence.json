@@ -1,0 +1,9 @@
+{
+  "id": "dev-mf-04-ts-config-precedence",
+  "split": "dev",
+  "solutionFiles": {
+    "src/defaults.ts": "export type LogLevel = \"debug\" | \"info\" | \"warn\" | \"error\";\n\nexport interface AppConfig {\n  readonly timeoutMs: number;\n  readonly logLevel: LogLevel;\n  readonly retries: number;\n}\n\nexport const DEFAULT_CONFIG: AppConfig = {\n  timeoutMs: 5000,\n  logLevel: \"info\",\n  retries: 2,\n};\n",
+    "src/loader.ts": "import type { AppConfig, LogLevel } from \"./defaults.ts\";\n\nconst VALID_LEVELS = new Set<LogLevel>([\"debug\", \"info\", \"warn\", \"error\"]);\n\nexport function loadProjectConfig(raw: Partial<AppConfig>): Partial<AppConfig> {\n  const out: Partial<AppConfig> = {};\n  if (raw.timeoutMs !== undefined) out.timeoutMs = raw.timeoutMs;\n  if (raw.logLevel !== undefined) out.logLevel = raw.logLevel;\n  if (raw.retries !== undefined) out.retries = raw.retries;\n  return out;\n}\n\nexport function loadEnvOverrides(\n  env: Readonly<Record<string, string | undefined>>,\n): Partial<AppConfig> {\n  const out: Partial<AppConfig> = {};\n  const rawTimeout = env[\"APP_TIMEOUT_MS\"];\n  if (rawTimeout !== undefined && /^\\d+$/.test(rawTimeout.trim())) {\n    out.timeoutMs = Number(rawTimeout.trim());\n  }\n  const rawLevel = env[\"APP_LOG_LEVEL\"];\n  if (rawLevel !== undefined && VALID_LEVELS.has(rawLevel as LogLevel)) {\n    out.logLevel = rawLevel as LogLevel;\n  }\n  return out;\n}\n",
+    "src/resolver.ts": "import { DEFAULT_CONFIG, type AppConfig } from \"./defaults.ts\";\nimport { loadEnvOverrides, loadProjectConfig } from \"./loader.ts\";\n\nexport function resolveConfig(\n  projectRaw: Partial<AppConfig>,\n  env: Readonly<Record<string, string | undefined>> = {},\n): AppConfig {\n  return {\n    ...DEFAULT_CONFIG,\n    ...loadProjectConfig(projectRaw),\n    ...loadEnvOverrides(env),\n  };\n}\n"
+  }
+}

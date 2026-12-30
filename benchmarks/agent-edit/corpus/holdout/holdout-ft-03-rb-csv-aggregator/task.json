@@ -22,5 +22,9 @@
     }
   ],
   "requiredPatterns": [],
-  "forbiddenPatterns": []
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "lib/aggregator.rb": "module CsvAggregator\n  def self.sum_by_region_and_tier(csv_text)\n    totals = Hash.new(0)\n    csv_text.lines[1..].each do |line|\n      region, tier, amount = line.split(\",\")\n      totals[region] += amount.to_i\n    end\n    totals\n  end\nend\n",
+    "test/test_aggregator.rb": "module MiniAssert\n  def self.assert_equal(expected, actual, msg = nil)\n    return if expected == actual\n    raise \"Assertion failed#{msg ? \": #{msg}\" : \"\"}\\n  expected: #{expected.inspect}\\n  actual:   #{actual.inspect}\"\n  end\n\n  def self.assert(cond, msg = \"expected truthy\")\n    return if cond\n    raise \"Assertion failed: #{msg}\"\n  end\n\n  def self.assert_raises(err_class, msg = nil)\n    yield\n    raise \"Expected #{err_class} to be raised#{msg ? \": #{msg}\" : \"\"}\"\n  rescue err_class\n    true\n  end\nend\n\nrequire_relative \"../lib/aggregator\"\n\ncsv = <<~CSV\n  region,tier,amount_cents\n  us-east, pro , 1250\n\n  us-east,pro,750\n  eu-west, starter , 500\n  us-east,starter,300\nCSV\n\nexpected = {\n  [\"us-east\", \"pro\"] => 2000,\n  [\"eu-west\", \"starter\"] => 500,\n  [\"us-east\", \"starter\"] => 300,\n}\nMiniAssert.assert_equal(expected, CsvAggregator.sum_by_region_and_tier(csv))\nputs \"OK\"\n"
+  }
 }

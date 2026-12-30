@@ -22,5 +22,9 @@
     }
   ],
   "requiredPatterns": [],
-  "forbiddenPatterns": []
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "lib/money.rb": "class Money\n  attr_reader :cents, :currency\n\n  def initialize(cents, currency = \"USD\")\n    @cents = Integer(cents)\n    @currency = currency\n  end\n\n  def self.round_half_even(value)\n    value.round\n  end\n\n  def allocate(weights)\n    raise ArgumentError, \"weights cannot be empty\" if weights.empty?\n    total_weight = weights.sum\n    raise ArgumentError, \"weights sum must be positive\" if total_weight <= 0\n    weights.map { |w| Money.new((@cents * w) / total_weight, @currency) }\n  end\n\n  def format\n    sign = @cents < 0 ? \"-\" : \"\"\n    abs = @cents.abs\n    \"#{sign}#{@currency} #{abs / 100}.#{Kernel.format('%02d', abs % 100)}\"\n  end\nend\n",
+    "test/test_money.rb": "module MiniAssert\n  def self.assert_equal(expected, actual, msg = nil)\n    return if expected == actual\n    raise \"Assertion failed#{msg ? \": #{msg}\" : \"\"}\\n  expected: #{expected.inspect}\\n  actual:   #{actual.inspect}\"\n  end\n\n  def self.assert(cond, msg = \"expected truthy\")\n    return if cond\n    raise \"Assertion failed: #{msg}\"\n  end\n\n  def self.assert_raises(err_class, msg = nil)\n    yield\n    raise \"Expected #{err_class} to be raised#{msg ? \": #{msg}\" : \"\"}\"\n  rescue err_class\n    true\n  end\nend\n\nrequire_relative \"../lib/money\"\n\nMiniAssert.assert_equal(2, Money.round_half_even(2.5), \"2.5 -> 2\")\nMiniAssert.assert_equal(4, Money.round_half_even(3.5), \"3.5 -> 4\")\nMiniAssert.assert_equal(-2, Money.round_half_even(-2.5), \"-2.5 -> -2\")\nMiniAssert.assert_equal(-4, Money.round_half_even(-3.5), \"-3.5 -> -4\")\nMiniAssert.assert_equal(3, Money.round_half_even(2.6), \"2.6 -> 3\")\n\nparts = Money.new(100, \"USD\").allocate([1, 1, 1])\nMiniAssert.assert_equal([34, 33, 33], parts.map(&:cents), \"100 split 3 ways\")\n\nweighted = Money.new(10, \"EUR\").allocate([1, 2, 1])\nMiniAssert.assert_equal([3, 5, 2], weighted.map(&:cents), \"10 split 1:2:1\")\nMiniAssert.assert_equal(\"USD 1.00\", Money.new(100, \"USD\").format, \"format preserved\")\nputs \"OK\"\n"
+  }
 }

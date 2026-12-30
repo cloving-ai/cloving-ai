@@ -22,5 +22,9 @@
     }
   ],
   "requiredPatterns": [],
-  "forbiddenPatterns": []
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/shortest_path.py": "import heapq\n\n\ndef shortest_path(\n    graph: dict[str, list[tuple[str, int]]],\n    start: str,\n    goal: str,\n) -> tuple[int, list[str]] | None:\n    dist: dict[str, int] = {start: 0}\n    prev: dict[str, str] = {}\n    heap: list[tuple[int, str]] = [(0, start)]\n    while heap:\n        cost, node = heapq.heappop(heap)\n        if node == goal:\n            break\n        for nxt, weight in graph.get(node, []):\n            new_cost = cost + weight\n            if new_cost < dist.get(nxt, 10**18):\n                dist[nxt] = new_cost\n                prev[nxt] = node\n                heapq.heappush(heap, (new_cost, nxt))\n    path = [goal]\n    cur = goal\n    while cur in prev:\n        cur = prev[cur]\n        path.append(cur)\n    path.reverse()\n    return (dist[goal], path)\n",
+    "tests/test_shortest_path.py": "import unittest\nfrom src.shortest_path import shortest_path\n\n\nclass DijkstraTests(unittest.TestCase):\n    def test_finds_optimal_path_over_longer_direct_edge(self):\n        graph = {\n            \"A\": [(\"B\", 10), (\"C\", 2)],\n            \"C\": [(\"B\", 3)],\n            \"B\": [(\"D\", 1)],\n            \"D\": [],\n        }\n        self.assertEqual(shortest_path(graph, \"A\", \"D\"), (6, [\"A\", \"C\", \"B\", \"D\"]))\n\n    def test_unreachable_returns_none(self):\n        graph = {\"A\": [(\"B\", 1)], \"B\": [], \"Z\": []}\n        self.assertIsNone(shortest_path(graph, \"A\", \"Z\"))\n\n    def test_negative_weight_raises(self):\n        graph = {\"A\": [(\"B\", -2)], \"B\": []}\n        with self.assertRaises(ValueError):\n            shortest_path(graph, \"A\", \"B\")\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+  }
 }

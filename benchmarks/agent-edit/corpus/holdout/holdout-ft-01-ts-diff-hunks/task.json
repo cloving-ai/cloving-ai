@@ -22,5 +22,9 @@
     }
   ],
   "requiredPatterns": [],
-  "forbiddenPatterns": []
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/hunks.ts": "export interface HunkWindow {\n  readonly start: number;\n  readonly end: number;\n}\n\nexport function groupHunks(\n  changedLines: readonly number[],\n  totalLines: number,\n  context: number,\n): HunkWindow[] {\n  if (changedLines.length === 0) return [];\n  const windows: HunkWindow[] = [];\n  for (const line of changedLines) {\n    windows.push({ start: line - context, end: line + context });\n  }\n  return windows;\n}\n",
+    "test/hunks.test.ts": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { groupHunks } from \"../src/hunks.ts\";\n\ntest(\"clamps bounds and merges overlapping or touching context windows\", () => {\n  // line 2 ctx 2 -> [1, 4]; line 7 ctx 2 -> [5, 9] (adjacent to 4, must merge -> [1, 9])\n  // line 20 ctx 2 -> [18, 22] clamped to 21 -> [18, 21]\n  assert.deepEqual(groupHunks([2, 7, 20], 21, 2), [\n    { start: 1, end: 9 },\n    { start: 18, end: 21 },\n  ]);\n});\n\ntest(\"handles unsorted duplicates and empty input\", () => {\n  assert.deepEqual(groupHunks([], 10, 1), []);\n  assert.deepEqual(groupHunks([5, 5, 2], 10, 1), [\n    { start: 1, end: 6 },\n  ]);\n});\n"
+  }
 }

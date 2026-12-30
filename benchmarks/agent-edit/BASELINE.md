@@ -92,9 +92,9 @@
 
 ## 5. Raw Artifacts
 
-- `results/baseline-cloving-search-replace-dev.jsonl`
-- `results/baseline-cloving-search-replace-holdout.jsonl`
-- `results/baseline-qwen-local-wholefile-dev.jsonl`
-- `results/baseline-qwen-local-wholefile-holdout.jsonl`
-- `results/baseline-frontier-claude-dev.jsonl`
-- `results/baseline-frontier-claude-holdout.jsonl`
+- `results/baseline-cloving-search-replace-dev.json`
+- `results/baseline-cloving-search-replace-holdout.json`
+- `results/baseline-qwen-local-wholefile-dev.json`
+- `results/baseline-qwen-local-wholefile-holdout.json`
+- `results/baseline-frontier-claude-dev.json`
+- `results/baseline-frontier-claude-holdout.json`

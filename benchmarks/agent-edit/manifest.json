@@ -149,7 +149,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 80,
-      "taskJsonSha256": "3faa7fb83cda1722c2ae2e70c20aa46abb09a64afaa46cfc637a7ea241ff99cd",
+      "taskJsonSha256": "79124c0857502ceee50fe5ed5230cc0accdb764bf700f7e0be6d521fd8663a96",
       "fixtureSha256": {
         "src/cache.ts": "5aa8812f46797e40d9791f83da18d5a338de5a5412b8fa6de7ad16ebef71b75b",
         "test/cache.test.ts": "ab2f85410728fe23f4f06fc8c16757dde3ef27f4fabdb9a9abdaeb47239bb268"
@@ -170,7 +170,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 50,
-      "taskJsonSha256": "ef74066af602f6630211a0ae29175a76a460ac7f098e0ce367d23028b435f218",
+      "taskJsonSha256": "65df82b182bc401770fde1832ec35cf1ab3d07d9c02d03a2fe9787b61a50b333",
       "fixtureSha256": {
         "src/semver.ts": "68aaafb0afe230ad0ed7ac3d2b7b7f3bfae6a51c886441fa27338468be009423",
         "test/semver.test.ts": "038857a9a2d8d7fe635089f9731762bbdce6138b1c13dcf1a2f69a889e8a408b"
@@ -191,7 +191,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 55,
-      "taskJsonSha256": "3c4622351a0630ca67adfa6f3ed71090b3aab3aff6d91ea673f623846e1eda77",
+      "taskJsonSha256": "9b31d6b90a95a23c369753caeb2df9d562c2da93d5c90b76f5b9719d6e4ef038",
       "fixtureSha256": {
         "src/limiter.ts": "e6aeec0ab57aa22f9c5390677e46c66eb9301c035e29890c2e8eee8d3d1511ec",
         "test/limiter.test.ts": "a57608a1f2a5c74f07d8ba35f989903b7fe87aeb41d106e9b6b68cac41fb1119"
@@ -212,7 +212,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 60,
-      "taskJsonSha256": "c9333369a4cd4e5961d2e20bafe4d9a5d5f598244015891bc8659291fcc9c65c",
+      "taskJsonSha256": "1218ae2e2b24ad8fdb69dcc342918f33ceb6ad4fada49564d1734c352b839533",
       "fixtureSha256": {
         "src/csv.ts": "6ce9e522698f0beafd0873151bbb7f268b1a63866ad380426870813da0048e83",
         "test/csv.test.ts": "7baf0742a6cdeb332fd777b04bfd929faa3f5b9985788b0b7ba918d26f8d3fe4"
@@ -233,7 +233,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 65,
-      "taskJsonSha256": "480252be8e6d053a8608a2b418ad7b7710169239c5a59b1655cd6d064600538a",
+      "taskJsonSha256": "7b6ef079f618511e43ad3db65c432fa11ddda6129b9c7914f896be007cf9ce3c",
       "fixtureSha256": {
         "src/cron.py": "3179c08d9ea2eb3c99f90281f924488cb79483d806bcfa5b7217e9ebeedfbc9b",
         "tests/test_cron.py": "02b039dab3029d0f7331328d3afe14eb1989f36fbe9ffa2fe46393842409fbd0"
@@ -254,7 +254,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 55,
-      "taskJsonSha256": "ed6a0908cfb802ff57efa9c2df903a8d826e0ada31bee4c5a1bc997cba955719",
+      "taskJsonSha256": "0ef98558fb179023f9008c45adf71030e6c16eb76366627b623717d095b9a883",
       "fixtureSha256": {
         "src/backoff.py": "3c3f98227749556059587fa87979e19f04aab9c559bd754b8803441189582b46",
         "tests/test_backoff.py": "7c95786458c1dbd3e6e693aef9bae9c6ef1546591fdc7dbac17f532de0dfdafa"
@@ -275,7 +275,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 65,
-      "taskJsonSha256": "75077d6ad362ae1b820a7a775405a69c2f571ad92ee121ec24ad2b9a3136f27b",
+      "taskJsonSha256": "3de973104aec264a45128ad402a8d0088cc86e8fec655ffb893c858308191989",
       "fixtureSha256": {
         "lib/money.rb": "c299f93676a9992e2268898cad006e7563590a66dba8417a48717746be44287b",
         "test/test_money.rb": "e25919a7a5941c215d592bf1f991b263e3c2deaf85c60230979275180f01bcc5"
@@ -296,7 +296,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 40,
-      "taskJsonSha256": "badd1d23972a266e70ab64a521d202edd99506186ad5b91dd44f9e747251ee47",
+      "taskJsonSha256": "23332faa7d932864af84351aa770ecb26cd11c91ca3c8f81bc88f1ad363d9389",
       "fixtureSha256": {
         "lib/slug.rb": "a26d1f147bd24abaa0c83f178ef24c65f15ab9c94525ef3f02041e5ad7cb167d",
         "test/test_slug.rb": "0d7a8d826165f7aada7b6a3639e79b71794f56083a23e3bf7baaceaf69214cc4"
@@ -317,7 +317,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 55,
-      "taskJsonSha256": "9342189dde86b60db2a6d510ab56eb456257b8d6e9d639654cbf4af8ac73274c",
+      "taskJsonSha256": "80506a1653e372d25554722cbf94c380214e03c403901f43c2f0543fbd6e1bed",
       "fixtureSha256": {
         "src/ring.ts": "75fac4b75bf34596be85501d7322e99a9869d15412f04e9662d5d3ac808be0e6",
         "test/ring.test.ts": "8e3c777db32666ca06fcf58660ba3e7c0e4dd4badd21fa5b6b48bcd7fec45f5b"
@@ -338,7 +338,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 55,
-      "taskJsonSha256": "00b74d16de956dfe82e91f1a4665e37d54e948b498fb839ab3f64540598c2833",
+      "taskJsonSha256": "dfb7f19228579d2d22984c1068f332742b82a4cde3b74673d96b93d3dca50c5c",
       "fixtureSha256": {
         "src/intervals.py": "fabe1f6d5e5ac68f42162dbb0533921819c3ea008dba86af3e4d4705ab51f24d",
         "tests/test_intervals.py": "240f0d940ee681e014f6dd258c1f96b671feec6f4417c589ae074829ac337197"
@@ -359,7 +359,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 55,
-      "taskJsonSha256": "f037fa19d3ae8f32a1ba238814d6ab9c3f579aaecc4e1a2a7611ec867b2252b1",
+      "taskJsonSha256": "bf3b5032c86a598c0fb8e7e6f6286cfc42b1b3a4f8239ab7fe7e572a7bd095db",
       "fixtureSha256": {
         "lib/env_template.rb": "03596ab6568f8e1efcd3747b998c3c2403819887cf10194611566a6808232072",
         "test/test_env_template.rb": "8efd7269e003992def780545bd3e15b190af4a7214a89b058a5ebb1d4883cc98"
@@ -382,7 +382,7 @@
       ],
       "maxFilesTouched": 3,
       "maxDiffLines": 70,
-      "taskJsonSha256": "d0dc22cc3d9f32174d2bbf1449d5d5f653723127dea10130b8bcc8710144ea51",
+      "taskJsonSha256": "d8113893376722a867e9ac9bceceecbebbd67e477e112e9c4e23eb328d26d358",
       "fixtureSha256": {
         "src/currency.ts": "b560efe88065a8feb6783c02c629f88a52849235e4f1ff4a47667b4fdfe9daf9",
         "src/invoice.ts": "87e85dfc7953ba68e2a7e43a12ee165a4a50cf7820ef0cbde568c3106b818a66",
@@ -407,7 +407,7 @@
       ],
       "maxFilesTouched": 3,
       "maxDiffLines": 75,
-      "taskJsonSha256": "7a9f339dc6fd14ce4d730eab2446b1f5a9f817a2ac9936decbb77e11b9a5c7a1",
+      "taskJsonSha256": "10803da662a182a54a9ef7be688cf52fab8cb2a5209310b2ea7bc6efa423670c",
       "fixtureSha256": {
         "src/audit.ts": "7adbe8cd4a24b5db3b9cf26a4744e71fb95a7b293d2e139ead858bc78fb4222a",
         "src/dispatcher.ts": "30a2566208c3753b6b2816e72a0ea26c1937ccd185f5709c9086ad9fec935c94",
@@ -432,7 +432,7 @@
       ],
       "maxFilesTouched": 3,
       "maxDiffLines": 80,
-      "taskJsonSha256": "9a372d89a2937a6c872c958049a6994ab3ba36b9fed917e4da4c38ea9d39ceee",
+      "taskJsonSha256": "196f252c857f92484aa6d3c7bc77385bc71b3e973c3e8998c111c61f70f78fc2",
       "fixtureSha256": {
         "src/errors.ts": "c43b4289be573d1aa7d04f19ee5eb17c3e612a3bc005df87f04aa0079413b12e",
         "src/pipeline.ts": "36114b97e29f6bf311013ab878d0a6095c549be5d67ccb637fe554bf44822146",
@@ -457,7 +457,7 @@
       ],
       "maxFilesTouched": 3,
       "maxDiffLines": 80,
-      "taskJsonSha256": "148a8d715e3cda7820a16d88e5694d40731da5b5d94ff101a26e23d5879591ec",
+      "taskJsonSha256": "b5c84e9bd9ec715b1c7f74cd303507672f4c8b73887651c7c368b0dc0845d71a",
       "fixtureSha256": {
         "src/defaults.ts": "8c360a1f9a818f295e80763bf749e05ecccbfcd86ed730ebadf15e2e649411a8",
         "src/loader.ts": "27d11ec7ba56f67ca49b0be6c71456cbbf8e95072c0d633c106c7a9f51b462ef",
@@ -482,7 +482,7 @@
       ],
       "maxFilesTouched": 3,
       "maxDiffLines": 70,
-      "taskJsonSha256": "a9f83c15aa105882affe2211b8b4fd183c4ac08ae4c0355ba0be48ba5883be26",
+      "taskJsonSha256": "6075777fcca090ff1cb388e8f2e47d20817114b9830199f36f57b3df9785c165",
       "fixtureSha256": {
         "ledger/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "ledger/models.py": "3d6cb4b137b6149e2c61b6ce0da8e429240bd715a278fe91b1f1a34114ab45fb",
@@ -508,7 +508,7 @@
       ],
       "maxFilesTouched": 3,
       "maxDiffLines": 80,
-      "taskJsonSha256": "eb2d7a6f51a88970eb286bf371f0bdd436fb5873adcbeceab63438fba2294cee",
+      "taskJsonSha256": "7c9ba132597f766d4a36846a2add635dc600c95aa5b5f865b70a472d75c136de",
       "fixtureSha256": {
         "metrics/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "metrics/counter.py": "5c46621bb404529d9ebf525dff572f2f7dae1db4bfaa0391c0e3a24ad1c018b6",
@@ -534,7 +534,7 @@
       ],
       "maxFilesTouched": 3,
       "maxDiffLines": 75,
-      "taskJsonSha256": "800dc191f752ad7020339cc6aef9401080e9e9f040972b02dd068b255d8d73c6",
+      "taskJsonSha256": "034beb1b8e9fd83ab874a3deaf909ac55306e8989d73288ce3a9522c2740d5f9",
       "fixtureSha256": {
         "lib/discount_rule.rb": "69cd68e3382b95b33e0e1238796e6bfc44eda65bb3880081ee1cccd6c643d92f",
         "lib/line_item.rb": "6d8fe72748db00e251793f84c782bc28679047521e96b6889480dd0d426d2034",
@@ -559,7 +559,7 @@
       ],
       "maxFilesTouched": 3,
       "maxDiffLines": 80,
-      "taskJsonSha256": "658d3e3ba3581507d90e74bda66029cb41189a2933fd629c91dff90edbdfd774",
+      "taskJsonSha256": "73e85d4c2814949a9556ca82767a6668a3aebddca639579b22987f20216e9401",
       "fixtureSha256": {
         "lib/app.rb": "6295c24f43f7637cb5017759212235a91bd4103eb422288db0ddac501e65309a",
         "lib/route.rb": "109b4f005b7b08991e2b3b90cefbb683f992939658ce7cdd3e6609e8cf788dc9",
@@ -584,7 +584,7 @@
       ],
       "maxFilesTouched": 3,
       "maxDiffLines": 75,
-      "taskJsonSha256": "aadb5531a3e54be22bcc2341aa14bb255a4fcd99e47be387b6220341ba78a8db",
+      "taskJsonSha256": "b6c260c1d4de33d9404d9aa44ec30e546bedebb5f3db5b76af46053f65df917a",
       "fixtureSha256": {
         "src/queue.ts": "b789c682d60fab16dc4dba65f79e4645c9bb8ec3d1a1079c02d516b49f1d2311",
         "src/scheduler.ts": "dc97da58b62b6ac41d85261cec91f10fc4582bb11ce2ace6095ae4be6e4c6791",
@@ -609,7 +609,7 @@
       ],
       "maxFilesTouched": 3,
       "maxDiffLines": 75,
-      "taskJsonSha256": "091392d771f9a682a411a65e7079ba205f03eef2357afcde670719439296632b",
+      "taskJsonSha256": "0667c8469069b453fd8a2f737d74cff74900d2b3013ec827e63927a35f6b0af1",
       "fixtureSha256": {
         "cache/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "cache/keying.py": "2c7b7a6a26b87d0ed25d7284ecda4c27922f6fc2afae82d130db81b8ec052b5a",
@@ -635,7 +635,7 @@
       ],
       "maxFilesTouched": 3,
       "maxDiffLines": 80,
-      "taskJsonSha256": "32b1e0b3dda3f52198faf29221066cb693543201df133f2f6a8a36d4cd95119f",
+      "taskJsonSha256": "4e30e224fbb158c7cb6281197a3f7aa670b7a150d66bb904c98c1c192148f078",
       "fixtureSha256": {
         "lib/document.rb": "87aa4e3af02a27fe7c72311d0418d7b6d624e11955a947785983bf7d2dd16c0d",
         "lib/heading.rb": "26a81a1b6bc5adde74e00766ee7a68978715eeaf23541afb6cc2e1f901d2e9c6",
@@ -658,7 +658,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 65,
-      "taskJsonSha256": "3fb7792fbe4085a31f13ed2c0b0e6691bac83bfc3ef87c6b8a398c5c7609d629",
+      "taskJsonSha256": "17449f9327ad59167ae49ed74262bee4df6a33450874adfb27fe87fc7b6c4320",
       "fixtureSha256": {
         "src/topo.ts": "b6e1d3f6bfdfb2b2d63e47e352fe9edc3d4a69e31289dbccfa212c9c66a9dd54",
         "test/topo.test.ts": "c554496180956406c5a8cd1ba98f21a4301457efd6d904502a694cfcfd1c730f"
@@ -679,7 +679,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 60,
-      "taskJsonSha256": "f46ed22447ba234390d5c5f32a02f7823ee3419b6841fd30f4beb69fd74b3282",
+      "taskJsonSha256": "c3674400b066425d33b1ac1eba74da1898d31bc5e0374eb28e1ad8b67d71a39d",
       "fixtureSha256": {
         "src/merge.ts": "3ef8afa55facfe428144d37fb574c41a106f43fd741bbf5c8e58f831827ce4d0",
         "test/merge.test.ts": "2d598877daf8c47a173b1e57a276a69ac10f7d3f9a984a09ff9bac76c7bc2117"
@@ -700,7 +700,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 55,
-      "taskJsonSha256": "978d877bd98630d86ed3b6c45ca29d12b9107b0dcfc85b4dc1ce940830f0866f",
+      "taskJsonSha256": "b8fb6927d1f07bb9ac20ba2d7492b69d3b1b5afda8f931bed17e448ba842315d",
       "fixtureSha256": {
         "src/query.ts": "2849763543cc64cf04b061247c0a62411febc4f7d7b9e317effe57a724c996cb",
         "test/query.test.ts": "0c97a583c3f7ea7180edb5d91ec61f04778cbfc684d0c474ddb040edce40b3bd"
@@ -721,7 +721,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 60,
-      "taskJsonSha256": "0c01b1fba6df84d8abe678e24b8cdcbe2e1aeec77cb5075c7e5c359d794a5ce7",
+      "taskJsonSha256": "176b3a24bc6d49d99ee4fafdc4a0951a4402bce19d1033930909993735f07a76",
       "fixtureSha256": {
         "src/glob.ts": "e4cee0c5ba8b168e11d43fc0704faaefd3319945ab3b08f27359710ddf39aa21",
         "test/glob.test.ts": "fd084e9388b1de304d15b841f9f43e3777336c4a386be01786551dbe59c4e285"
@@ -742,7 +742,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 55,
-      "taskJsonSha256": "339994d979170d890db0c6f353f75bcb43173391c00353489257ac81955dc942",
+      "taskJsonSha256": "16e2dbcca6f69a685263622aacac4d1cbbab69374394b06a2f2e7f28e1d45fc4",
       "fixtureSha256": {
         "src/duration.py": "01cc3d7e73b1f2f8e3857e792af3e6de0b3ecb30ccb17e4ddd1ac96a694f3723",
         "tests/test_duration.py": "118fe59e54f391b8162873c674721b054b1440f474737d623de342e731d29c49"
@@ -763,7 +763,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 60,
-      "taskJsonSha256": "d501d96ca0ff6516e81c6c18f78a4ceed24d7e9f373316efa28716f9c6cecd38",
+      "taskJsonSha256": "9e30fa6aebb80d7f9841d0e83760dbffffbad9b5b6d2699b24dee45c1d0b43bd",
       "fixtureSha256": {
         "src/md_table.py": "82b209baacaf28514ed7260a1a7f105d46df1752958fdad29e93900d133b9ccf",
         "tests/test_md_table.py": "a5972dcc1ded9cd412cc64de1b98c01790ca9d005b6eeb02d06185cacd3aa54e"
@@ -784,7 +784,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 60,
-      "taskJsonSha256": "7584f2e9c49a7f7be5075c1e430cd37d1bc8e7271c41d331261010e8e458a481",
+      "taskJsonSha256": "d893c605a2b3bb442d5c0f7dcb6ea4f8fbb619d7f61f6e989efdd5b3385b338e",
       "fixtureSha256": {
         "src/shortest_path.py": "a06df82b48ca8f3133a37f88037267831bd4e00c22c383d64d2b20fb1a2b213f",
         "tests/test_shortest_path.py": "13f6f380f5b0a7c956fd892a25964d6e70c0309161e736b3bf7938325af50e6b"
@@ -805,7 +805,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 60,
-      "taskJsonSha256": "e7fce629ab1b0a82abcc4f1a0e090252339184e555e34145a4484f14700519dc",
+      "taskJsonSha256": "a2bd88ba4662246fcc532ebb401c1bf72e9c622362ac576013cb97842e68af63",
       "fixtureSha256": {
         "lib/semver.rb": "2f13c5b1065e01a659aae3413c93692f70b253c6d58fa63e9a182c18f0db42f7",
         "test/test_semver.rb": "042917a23d5b759c21426015a935aaa1ad895d01c858bd16e3aa8d0c9fa7ce04"
@@ -826,7 +826,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 45,
-      "taskJsonSha256": "c0fd489e22b695a26bc74819a16b31f156247f72bb4082e8a3dce4a82c4342de",
+      "taskJsonSha256": "7b76deb0419a8ca63ea0b216551269acaa7151c60db735d2c2e5712795323867",
       "fixtureSha256": {
         "src/hunks.ts": "f7b8b5e49dfdf66b653b1bf19b6727a7cbf3a8274e9edc3d515be0a350dce6da",
         "test/hunks.test.ts": "943c0da75ab9d769677bcef6f631e7949e80ff104fe3b9e59ad9ab621a0133c1"
@@ -847,7 +847,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 55,
-      "taskJsonSha256": "f5157bfe5f7d46c804616e94b24d17ac92d4f428e8a6fdb8778836db172ff82a",
+      "taskJsonSha256": "3ebf777a697cd184b2f78700db6e07aa7c4b21588e781abe4d3af0814f7aeb78",
       "fixtureSha256": {
         "src/claims.py": "d89260a816695c6d88a3c3b26beab9bf8aac595a7156657c322a96c4086adcc8",
         "tests/test_claims.py": "964460542902d38c8e08616e9f31b29f66252bedfc62ed3ca1ca80400c8ddc12"
@@ -868,7 +868,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 55,
-      "taskJsonSha256": "36b7193baa0a49798de2b5a42b7298587bcd435ef9b0eb05e55df85a0b57a755",
+      "taskJsonSha256": "f551c403db3b7a86b86792fccfe57634275dafff96f88c8a8351a9b21599e11c",
       "fixtureSha256": {
         "lib/aggregator.rb": "687af4bbe6bef2fb768fe998173111ea477f63d8e65248cb37e186b19e835fcd",
         "test/test_aggregator.rb": "0c5ac2680e5e3f5516879f3764333233d784bea761c95217e238e5e72812bbfa"
@@ -889,7 +889,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 30,
-      "taskJsonSha256": "25ea31d6bec4b609a980609e3329ad491b36126b0674caf3b14a540c20677a6b",
+      "taskJsonSha256": "1bfbe2e9285119303b5938d597f9bfdee89eedd97b4f3525e55e999ae92086de",
       "fixtureSha256": {
         "src/pricing.ts": "e863566b01fc28a4366b17cbdb6440290c05c9d7fabbac5d4e32a9763196013e",
         "test/pricing.test.ts": "0cd5a3fd8ec5d5203cc34df637703f3cf5a1019bcabd9419c2b2ad1f57fb2330"
@@ -910,7 +910,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 25,
-      "taskJsonSha256": "263d2ddfacd3855f832284d2a244e03848c38b5aa15fb4195e5d6e4140e1d6dc",
+      "taskJsonSha256": "37b223c1dc21708b65644b492a7c473d2df3d2c0c0df93a04ebcb7ecf1106ed7",
       "fixtureSha256": {
         "src/stages.ts": "ee553b6f7bfdaf9078d40c21cebe2fccfab031631e1fcecd9a4ef79905fb47e5",
         "test/stages.test.ts": "64a7493e74d2f488232193164b6dc197689f9796762f1a30eccebf297185ce5a"
@@ -931,7 +931,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 45,
-      "taskJsonSha256": "00e697cb814698a319c84c2e7d27cb3a21c5c8a0c25cb62eb18b81765585276f",
+      "taskJsonSha256": "574c3d23cf3081fc3abe25039fd3e5e951e5836767827437ea84ce532d745f42",
       "fixtureSha256": {
         "src/record.ts": "ef23e9aad8361c4c878a0bc1728992a53949fc1af8070934581e3726795fc983",
         "test/record.test.ts": "5273614b2252d371c9342715097da1a98a53ea00df7a7b8efed48f7b87f3e527"
@@ -952,7 +952,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 30,
-      "taskJsonSha256": "5acd7d153d1d2816dd5da3450e0f58ffa9d3b7a50befc63181f08a8a53429e94",
+      "taskJsonSha256": "487467a27b0835e3bd98cf43b54429d8b8281b3766cdc370a8c901574b2fa897",
       "fixtureSha256": {
         "src/tax.ts": "32eca085881a995629b40aa466c323e9d06ae94052698d982144ae91abd9060b",
         "test/tax.test.ts": "4fe93ccdd64ec4a956af6107b1b25fcbd6385d8b17f61189c36c0bf2c48f57c0"
@@ -973,7 +973,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 30,
-      "taskJsonSha256": "db1a7d7b2ffa4488951b044e0973a0a892a3111ae6f7c68333b90419fb571d9c",
+      "taskJsonSha256": "8c9740ad640ec25933d31396da15b6c4b7766266792ab7aa2902a18f2a05c326",
       "fixtureSha256": {
         "src/i18n.ts": "a8e4b15ebb1be8e1ad8d3eec9c3b54a1539c7e56ada770f9b8396bcd7b9047fc",
         "test/i18n.test.ts": "95ab91a95052329a8c64ab1b8529b697665022ba9d3a91f725ad002bc9a9cc39"
@@ -994,7 +994,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 25,
-      "taskJsonSha256": "0d22b543b541850cf8617af3335aa5e183d874aed2500a9216b73257f1d57539",
+      "taskJsonSha256": "60b02e2fddebc3f43a43745e3df9cebaa7b4f59efa5bbec43d8143ffdcd908a3",
       "fixtureSha256": {
         "src/scorer.py": "9ca8f0717830ddff5e13b64e22e7b7f178ee00ed89e029cc6a29e19e3ed09fa3",
         "tests/test_scorer.py": "4428f1469c081ceeb2ab782395318afc1cba5574f9a43a32ac4bbfa3e6f2c7d7"
@@ -1015,7 +1015,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 30,
-      "taskJsonSha256": "1c08b52b1265a9e6dcc0377bf4aafd030e684f612d802157afd44493e73b2aac",
+      "taskJsonSha256": "549c57fb73a9c32afb257a99df8ce111175d98ae204cf77e2555f5abe89a4253",
       "fixtureSha256": {
         "src/clients.py": "45c5c88467f62445f70805ba7f9840cd0cbc45a0d9e59b015c022a31e7d8851b",
         "tests/test_clients.py": "db68eaa0abc1db1f4168e174575083f84bda5b93cb18047857ee2b22cd7328ac"
@@ -1036,7 +1036,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 25,
-      "taskJsonSha256": "94e3a8e6deaabfbdc4c199ccaa48ef26caa1ecc3d788346daa1e2dc7d5ad3441",
+      "taskJsonSha256": "bba9d6c4be63cf1ad959b8201af51cacc19dc835cd92c7b9de852540535140c7",
       "fixtureSha256": {
         "lib/catalog_format.rb": "eb362f59affb5d8274a9db033b5dbf8a17eae8b830de7fae9140de96e167ccf8",
         "test/test_catalog_format.rb": "6b995df3d8be08a508db5f353302755980efef42b9c2b6d8e6696d3ef0b7f408"
@@ -1057,7 +1057,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 35,
-      "taskJsonSha256": "88e453496be39dec18006aa1066a0651d3964cadc66f4a44ff9f0c522b181edb",
+      "taskJsonSha256": "84814ca3bc709e1c26f152d339c88ba29fc1b2979875d40de03a6ac31b323e47",
       "fixtureSha256": {
         "src/codec.ts": "c3de3abc1e9c1b0b50b6e249973168d6d027220c295c447e2de327afb6bafa05",
         "test/codec.test.ts": "2c27607e633b39d77d54ec872c3f1befbc7a4b3c6c315f06cb6769ae85345094"
@@ -1078,7 +1078,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 30,
-      "taskJsonSha256": "d72ef11242747885a91ea3b3d6540d5e0c90fbfcd6fbc8d99c12b59e9964de84",
+      "taskJsonSha256": "4ee7a767bc2cec511d2006eea45c1c3078fed77cf97a8d72540c9daeca9c821f",
       "fixtureSha256": {
         "src/sanitize.py": "3a27ff519c88c0146d6d78ace97bf65047c525e7aceed20fcee42b73a7610b8c",
         "tests/test_sanitize.py": "742f6a44727919d63995b9f438834923edd0afbf01be0b32254cbf80b535cdf1"
@@ -1099,7 +1099,7 @@
       ],
       "maxFilesTouched": 1,
       "maxDiffLines": 30,
-      "taskJsonSha256": "7ed67b303e12b50d843a68c03dc8317ce8fca94cd6694d669a273bf4e62f8e7e",
+      "taskJsonSha256": "301e22616410287a62cef007efd30de1b4f40be4ddd91517520a39a839c90261",
       "fixtureSha256": {
         "lib/policies.rb": "48d78559db8c66a6d3687308cddc129c2f62ef11acbe11036a88a4a925eaa508",
         "test/test_policies.rb": "9f13cc53e95f676827051ec8c3edb3ed75ebb98d9192fc36b100880decc46885"

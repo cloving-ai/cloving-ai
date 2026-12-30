@@ -1,0 +1,9 @@
+{
+  "id": "dev-mf-03-ts-result-error-code",
+  "split": "dev",
+  "solutionFiles": {
+    "src/errors.ts": "export type ErrorCode = \"EMPTY_INPUT\" | \"INVALID_EMAIL\" | \"UNDERAGE\";\n\nexport type Result<T> =\n  | { readonly ok: true; readonly value: T }\n  | { readonly ok: false; readonly code: ErrorCode; readonly message: string };\n\nexport function ok<T>(value: T): Result<T> {\n  return { ok: true, value };\n}\n\nexport function fail(code: ErrorCode, message: string): Result<never> {\n  return { ok: false, code, message };\n}\n",
+    "src/pipeline.ts": "import { fail, ok, type Result } from \"./errors.ts\";\nimport { validateSignup, type SignupInput } from \"./validator.ts\";\n\nexport interface Account {\n  readonly email: string;\n  readonly tier: \"standard\";\n}\n\nexport function runSignupPipeline(input: SignupInput): Result<Account> {\n  const checked = validateSignup(input);\n  if (!checked.ok) return fail(checked.code, checked.message);\n  return ok({ email: checked.value.email, tier: \"standard\" });\n}\n",
+    "src/validator.ts": "import { fail, ok, type Result } from \"./errors.ts\";\n\nexport interface SignupInput {\n  readonly email: string;\n  readonly age: number;\n}\n\nexport function validateSignup(input: SignupInput): Result<SignupInput> {\n  if (!input.email.trim()) return fail(\"EMPTY_INPUT\", \"email is empty\");\n  if (!input.email.includes(\"@\")) return fail(\"INVALID_EMAIL\", \"email is invalid\");\n  if (input.age < 18) return fail(\"UNDERAGE\", \"must be 18 or older\");\n  return ok({ email: input.email.trim().toLowerCase(), age: input.age });\n}\n"
+  }
+}
