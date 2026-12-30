@@ -51,7 +51,9 @@ can proceed. Its first unresolved blocker gives `waits for #<number>`.
 An open or missing blocker gives `waits for #<number>`. The service checks active
 tickets before admission and gives `in work`. Each pick has the README ticket
 text form, with the repository from the issue URL. The feed returns up to 20
-picks and 50 skipped items per pass. It skips text above 65,536 UTF-8 bytes
+picks and 50 skipped items per pass. It skips an issue whose URL is not an HTTPS
+`/<owner>/<repository>/issues/<number>` URL matching its number with
+`invalid issue url`. It skips text above 65,536 UTF-8 bytes
 with `ticket too large`. It defers picks with `feed result too large` to keep
 the complete JSON result within 256 KiB.
 
@@ -101,7 +103,10 @@ id and rely on the configured tracker for write-back. `useBeadsFeed` merges read
 beads with the GitHub `cloving: ready` picks, keeps the shared limits of 20
 picks and 50 skips, and skips a bead whose `external_ref` names a ready issue of
 this repository. Each bead pick carries the `UseBeads bead: <tracker>/<id>`
-line. `developWithBeads` claims the bead before the work starts, renews its lease
+line and, when present as a string, its acceptance criteria under
+`## Acceptance criteria`; a null or absent field means none, and any other
+value makes the feed result invalid. `developWithBeads` claims the bead before
+the work starts, renews its lease
 before opening the pull request and again after review, immediately before
 merging and before each merge retry, and comments the pull request URL. After a
 merge it closes the bead with the URL as

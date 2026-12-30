@@ -50,6 +50,7 @@ const readyBeads = [
     id: "b-4",
     title: "Fresh bead",
     description: "Keep this bead too.",
+    acceptance_criteria: "Run the checks.",
     created_at: "2026-11-07T00:00:00Z",
   },
   {
@@ -115,6 +116,13 @@ await test("UB-4 useBeadsFeed merges GitHub and UseBeads picks and dedupes exter
   assert.match(
     beadPick.text,
     /^# Other repository\n\nUseBeads bead: demo\/b-3\n\n/,
+  );
+  assert.deepEqual(
+    selection.picks.find((pick) => pick.id === "bead:b-4"),
+    {
+      id: "bead:b-4",
+      text: "# Fresh bead\n\nUseBeads bead: demo/b-4\n\nKeep this bead too.\n\n## Acceptance criteria\n\nRun the checks.",
+    },
   );
   const calls = effectRequests(bridge.requests);
   assert.deepEqual(

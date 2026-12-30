@@ -142,6 +142,8 @@ export function readyBeadsOf(
       throw new Error("invalid-feed-result");
     const createdAt = timestampOf(bead["created_at"] ?? bead["createdAt"]);
     const description = bead["description"];
+    const acceptanceCriteria =
+      bead["acceptance_criteria"] ?? bead["acceptanceCriteria"];
     return {
       tracker,
       id,
@@ -150,6 +152,10 @@ export function readyBeadsOf(
         description === undefined || description === null
           ? ""
           : textOf(description),
+      acceptanceCriteria:
+        acceptanceCriteria === undefined || acceptanceCriteria === null
+          ? ""
+          : textOf(acceptanceCriteria),
       createdAt,
       externalRef: externalRefOf(bead["external_ref"] ?? bead["externalRef"]),
       blocked: beadBlockedOf(bead),

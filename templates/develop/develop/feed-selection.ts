@@ -32,6 +32,7 @@ export interface ReadyBead {
   readonly id: string;
   readonly title: string;
   readonly description: string;
+  readonly acceptanceCriteria: string;
   readonly createdAt: string;
   readonly externalRef: string | null;
   readonly blocked: boolean;
@@ -50,11 +51,65 @@ function markerSafe(text: string): string {
   return text.replace(/^GitHub issue:/gm, "GitHub issue\\:");
 }
 
-function ticketText(issue: ReadyIssue): string {
-  const repository = new URL(issue.url).pathname
-    .split("/")
-    .slice(1, 3)
-    .join("/");
+function validOwner(owner: string): boolean {
+  return /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(owner);
+}
+
+function validRepository(repository: string): boolean {
+  return (
+    /^[a-zA-Z0-9_.-]+$/.test(repository) &&
+    repository !== "." &&
+    repository !== ".."
+  );
+}
+
+function matchingIssueNumber(number: string, expected: number): boolean {
+  return (
+    /^[1-9]\d*$/.test(number) &&
+    Number.isSafeInteger(expected) &&
+    Number(number) === expected
+  );
+}
+
+function httpsUrlOf(value: string): URL | null {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+function issuePathOf(url: URL): readonly [string, string, string] | null {
+  const parts = url.pathname.slice(1).split("/");
+  if (parts.some((part) => part === "")) return null;
+  if (parts.length !== 4 || parts[2] !== "issues") return null;
+  return [parts[0] ?? "", parts[1] ?? "", parts[3] ?? ""];
+}
+
+function issueRepositoryOf(
+  issue: ReadyIssue,
+): { readonly owner: string; readonly repository: string } | null {
+  const url = httpsUrlOf(issue.url);
+  if (url === null) return null;
+  const parts = issuePathOf(url);
+  if (parts === null) return null;
+  const [owner, repository, number] = parts;
+  if (!validOwner(owner) || !validRepository(repository)) return null;
+  if (!matchingIssueNumber(number, issue.number)) return null;
+  return { owner, repository };
+}
+
+function ticketRepository(issue: ReadyIssue): string | null {
+  const repository = issueRepositoryOf(issue);
+  return repository === null
+    ? null
+    : `${repository.owner}/${repository.repository}`;
+}
+
+function ticketText(issue: ReadyIssue): string | null {
+  const repository = ticketRepository(issue);
+  if (repository === null) return null;
   return `# ${singleLine(issue.title)}\n\nGitHub issue: ${repository}#${String(issue.number)}\n\n${markerSafe(issue.body)}`;
 }
 
@@ -80,6 +135,10 @@ function addPick(result: Selection, issue: ReadyIssue): void {
     return;
   }
   const text = ticketText(issue);
+  if (text === null) {
+    skip(result, { id, reason: "invalid issue url" });
+    return;
+  }
   if (new TextEncoder().encode(text).length > 65536) {
     skip(result, { id, reason: "ticket too large" });
     return;
@@ -164,13 +223,9 @@ type MixedCandidate =
   | { readonly kind: "bead"; readonly bead: ReadyBead };
 
 function issueKeyOf(issue: ReadyIssue): string | null {
-  try {
-    const parts = new URL(issue.url).pathname.split("/").filter(Boolean);
-    if (parts.length !== 4 || parts[2] !== "issues") return null;
-    return `${(parts[0] ?? "").toLowerCase()}/${(parts[1] ?? "").toLowerCase()}#${String(issue.number)}`;
-  } catch {
-    return null;
-  }
+  const repository = issueRepositoryOf(issue);
+  if (repository === null) return null;
+  return `${repository.owner.toLowerCase()}/${repository.repository.toLowerCase()}#${String(issue.number)}`;
 }
 
 function githubIssueUrlKey(url: URL): string | null {
@@ -207,10 +262,13 @@ function mixedCandidates(
   return candidates.sort((left, right) => {
     const leftItem = left.kind === "issue" ? left.issue : left.bead;
     const rightItem = right.kind === "issue" ? right.issue : right.bead;
-    return (
-      leftItem.createdAt.localeCompare(rightItem.createdAt) ||
-      mixedId(left).localeCompare(mixedId(right))
-    );
+    const time = leftItem.createdAt.localeCompare(rightItem.createdAt);
+    if (time !== 0) return time;
+    if (left.kind === "issue" && right.kind === "issue")
+      return left.issue.number - right.issue.number;
+    if (left.kind === "issue") return -1;
+    if (right.kind === "issue") return 1;
+    return mixedId(left).localeCompare(mixedId(right));
   });
 }
 
@@ -246,11 +304,11 @@ function mixedIssueReason(
     !context.active.includes(id)
   )
     return "invalid blocker number";
+  if (context.active.includes(id)) return "in work";
   const blocker = blockers.find(
     (number) => context.known.get(number) !== "closed",
   );
   if (blocker !== undefined) return `waits for #${String(blocker)}`;
-  if (context.active.includes(id)) return "in work";
   if (issue.bodyOmitted !== undefined)
     return issue.bodyOmitted === "body-limit"
       ? "ticket too large"
@@ -284,16 +342,25 @@ function addMixedPick(
 }
 
 function addMixedIssue(selection: Selection, issue: ReadyIssue): void {
-  addMixedPick(selection, {
-    id: String(issue.number),
-    text: ticketText(issue),
-  });
+  const text = ticketText(issue);
+  if (text === null) {
+    skip(selection, { id: String(issue.number), reason: "invalid issue url" });
+    return;
+  }
+  addMixedPick(selection, { id: String(issue.number), text });
 }
 
 function addMixedBead(selection: Selection, bead: ReadyBead): void {
+  const description = markerSafe(bead.description.trim());
+  const criteria = markerSafe(bead.acceptanceCriteria.trim());
+  const body = description === "" ? "\n\n" : `\n\n${description}`;
+  const criteriaSection =
+    criteria === ""
+      ? ""
+      : `${description === "" ? "" : "\n\n"}## Acceptance criteria\n\n${criteria}`;
   addMixedPick(selection, {
     id: beadPickId(bead.id),
-    text: `# ${singleLine(bead.title)}\n\nUseBeads bead: ${bead.tracker}/${bead.id}\n\n${markerSafe(bead.description)}`,
+    text: `# ${singleLine(bead.title)}\n\nUseBeads bead: ${bead.tracker}/${bead.id}${body}${criteriaSection}`,
   });
 }
 

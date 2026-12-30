@@ -34,6 +34,7 @@ function bead(id: string, options: BeadOptions = {}): ReadyBead {
     id,
     title: `Bead ${id}`,
     description: "",
+    acceptanceCriteria: "",
     createdAt: "2026-11-01T00:00:00Z",
     externalRef: null,
     blocked: false,
@@ -337,9 +338,10 @@ await test("UB-4 mixed selection dedupes normalized references and tolerates unk
   });
   assert.deepEqual(
     result.picks.map((pick) => pick.id),
-    ["740", "741", "bead:b-2", "bead:b-3"],
+    ["740", "bead:b-2", "bead:b-3"],
   );
   assert.deepEqual(result.skipped, [
+    { id: "741", reason: "invalid issue url" },
     { id: "742", reason: "in work" },
     { id: "bead:742", reason: "in work" },
     { id: "bead:b-1", reason: "already on GitHub" },
