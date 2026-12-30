@@ -16,13 +16,13 @@ export const SHARED_PRIVACY_PATTERNS: readonly SecretPatternRule[] =
       code: "secret_token_match",
       consultantCode: "secret_token_literal",
       regex:
-        /\b(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|glpat-[A-Za-z0-9_-]{16,}|sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]+|xox[baprs]-[A-Za-z0-9-]+|npm_[A-Za-z0-9]+|AKIA[0-9A-Z]{16}|usb_(?:ak1|pat1|oat1)_\S+)\b/,
+        /(?:(?<![A-Za-z0-9])(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})\b|\b(?:glpat-[A-Za-z0-9_-]{16,}|sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]+|xox[baprs]-[A-Za-z0-9-]+|npm_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|usb_(?:ak1|pat1|oat1)_\S+)\b)/,
     },
     {
       code: "home_path_match",
       consultantCode: "host_secret_path",
       regex:
-        /(?:~\/\.ssh|~\/\.aws|\/(?:Users|home)\/[A-Za-z0-9._-]+(?:\/|$|[\s"'`),;:])|(?<![\w.])\/root(?:\/|$|[\s"'`),;:])|[A-Za-z]:\\Users\\[A-Za-z0-9._-]+(?:\\|$|[\s"'`),;:])|(?<![\w.])\.env(?:\.[\w-]+)?\b|\bid_rsa\b|\bid_ed25519\b)/i,
+        /(?:~\/(?:\.ssh|\.aws|\.npmrc|\.netrc|\.kube\/config)|\/(?:Users|home)\/[^\s/\\"'`),;:?\]}>]+|(?<![\w.])\/root(?:\/|$|[^\w-])|[A-Za-z]:\\{1,2}Users\\{1,2}[^\s/\\"'`),;:?\]}>]+|(?<![\w.?])\.(?:env(?:rc|\.[\w-]+)?|npmrc|netrc|kube\/config)\b|\bid_rsa\b|\bid_ed25519\b)/i,
     },
   ]);
 

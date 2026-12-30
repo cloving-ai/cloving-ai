@@ -48,14 +48,31 @@ const knownMetricSections: ReadonlySet<string> = new Set([
 
 export function checkedMetricNumber(
   value: unknown,
-  spec: { readonly label: string; readonly sign: "non-negative" | "signed" },
+  spec: {
+    readonly label: string;
+    readonly kind: "non-negative" | "signed" | "rate";
+  },
 ): number | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== "number" || !Number.isFinite(value))
     throw new Error(`invalid-tripwire-metrics: ${spec.label}`);
-  if (spec.sign === "non-negative" && value < 0)
+  if (spec.kind !== "signed" && value < 0)
     throw new Error(`invalid-tripwire-metrics: negative value ${spec.label}`);
+  if (spec.kind === "rate" && value > 1)
+    throw new Error(`invalid-tripwire-metrics: rate above 1 ${spec.label}`);
   return value;
+}
+
+function metricKind(
+  key: string,
+  sets: {
+    readonly signed: ReadonlySet<string>;
+    readonly rates: ReadonlySet<string>;
+  },
+): "non-negative" | "signed" | "rate" {
+  if (sets.signed.has(key)) return "signed";
+  if (sets.rates.has(key)) return "rate";
+  return "non-negative";
 }
 
 function pickSection<K extends string>(
@@ -64,6 +81,7 @@ function pickSection<K extends string>(
     readonly section: string;
     readonly keys: readonly K[];
     readonly signedKeys?: readonly K[];
+    readonly rateKeys?: readonly K[];
   },
 ): Partial<Record<K, number>> | undefined {
   const rawSection = root[spec.section];
@@ -79,11 +97,12 @@ function pickSection<K extends string>(
       );
   }
   const signed = new Set<string>(spec.signedKeys ?? []);
+  const rates = new Set<string>(spec.rateKeys ?? []);
   const picked: Partial<Record<K, number>> = {};
   for (const key of spec.keys) {
     const value = checkedMetricNumber(section[key], {
       label: `${spec.section}.${key}`,
-      sign: signed.has(key) ? "signed" : "non-negative",
+      kind: metricKind(key, { signed, rates }),
     });
     if (value !== undefined) picked[key] = value;
   }
@@ -105,6 +124,7 @@ export function parseTripwireMetrics(raw: unknown): TripwireMetrics {
   const escalationRate = pickSection(root, {
     section: "escalationRate",
     keys: ["rolling50Rate", "rolling20Rate"],
+    rateKeys: ["rolling50Rate", "rolling20Rate"],
   });
   const regression = pickSection(root, {
     section: "regression",
@@ -119,10 +139,12 @@ export function parseTripwireMetrics(raw: unknown): TripwireMetrics {
   const citationAccuracy = pickSection(root, {
     section: "citationAccuracy",
     keys: ["verbatimUrlRate", "wrongUrlRate"],
+    rateKeys: ["verbatimUrlRate", "wrongUrlRate"],
   });
   const latency = pickSection(root, {
     section: "latency",
     keys: ["warmMedianTtftMs", "warmP95TtftMs", "timeoutFailOpenRate"],
+    rateKeys: ["timeoutFailOpenRate"],
   });
   const omlxStability = pickSection(root, {
     section: "omlxStability",

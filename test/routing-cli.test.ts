@@ -105,6 +105,23 @@ await test("resolveEffectiveRoutingConfig defaults to off and refuses malformed 
       }),
     /invalid-allowlist/,
   );
+  for (const badCost of ["0,10", "", "   ", "-1", "0", "abc", "Infinity"]) {
+    assert.throws(
+      () =>
+        resolveEffectiveRoutingConfig({
+          environment: {
+            CLOVING_ROUTING_MAX_ESCALATION_COST_USD: badCost,
+          },
+        }),
+      /invalid-routing-cost-limit/,
+    );
+  }
+  assert.equal(
+    resolveEffectiveRoutingConfig({
+      environment: { CLOVING_ROUTING_MAX_ESCALATION_COST_USD: "0.25" },
+    }).routing.maxEscalationCostUsd,
+    0.25,
+  );
 });
 
 await test("CLI routing status and check evaluate bounded-escalation policy", async () => {
@@ -208,7 +225,11 @@ await test("CLI routing argument validation and built-in help work cleanly", asy
     ["routing", "check", "--input", "file.json"],
     ["routing", "check", "--visibility", "secret"],
     ["routing", "check", "--escalations-used", "-1"],
+    ["routing", "check", "--escalations-used", ""],
+    ["routing", "check", "--escalations-used", "   "],
     ["routing", "check", "--cost-usd", "nope"],
+    ["routing", "check", "--cost-usd", ""],
+    ["routing", "check", "--cost-usd", "   "],
     ["routing", "check", "--cost-usd", "-0.01"],
     ["routing", "check", "--cost-usd", "Infinity"],
     ["routing", "check", "--tripwires", ""],

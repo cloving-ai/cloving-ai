@@ -210,10 +210,13 @@ export function loadConsultantManifest(
   const packs = fields["packs"];
   if (!Array.isArray(packs))
     throw new Error("invalid-consultant-manifest: packs");
+  const hashAlgorithm = requiredString(fields, "hash_algorithm");
+  if (hashAlgorithm !== "sha256")
+    throw new Error("invalid-consultant-manifest: hash_algorithm");
   return {
     manifest_version: requiredString(fields, "manifest_version"),
     generated_date: requiredString(fields, "generated_date"),
-    hash_algorithm: requiredString(fields, "hash_algorithm"),
+    hash_algorithm: hashAlgorithm,
     canonicalization: requiredString(fields, "canonicalization"),
     cache_key_tuple: stringList(fields["cache_key_tuple"], "cache_key_tuple"),
     source_policy: requiredString(fields, "source_policy"),
@@ -225,16 +228,20 @@ function verifyManifestMatch(
   item: ConsultantManifestEntry,
   pack: ConsultantPack,
 ): void {
-  if (pack.pack_sha256 !== item.pack_sha256)
-    throw new Error(`consultant-manifest-digest-mismatch: ${pack.pack_id}`);
-  if (pack.pack_id !== item.pack_id)
-    throw new Error(`consultant-manifest-pack-id-mismatch: ${item.pack_id}`);
-  if (pack.domain !== item.domain)
-    throw new Error(`consultant-manifest-domain-mismatch: ${item.pack_id}`);
-  if (pack.entries.length !== item.entry_count)
-    throw new Error(
-      `consultant-manifest-entry-count-mismatch: ${item.pack_id}`,
-    );
+  const checks: readonly [string, string | number, string | number][] = [
+    ["digest", pack.pack_sha256, item.pack_sha256],
+    ["pack-id", pack.pack_id, item.pack_id],
+    ["domain", pack.domain, item.domain],
+    ["entry-count", pack.entries.length, item.entry_count],
+    ["version", pack.version, item.version],
+    ["title", pack.title, item.title],
+    ["retrieved-date", pack.retrieved_date, item.retrieved_date],
+    ["source-policy", pack.source_policy, item.source_policy],
+  ];
+  for (const [label, actual, expected] of checks) {
+    if (actual !== expected)
+      throw new Error(`consultant-manifest-${label}-mismatch: ${item.pack_id}`);
+  }
 }
 
 export function loadConsultantPacks(

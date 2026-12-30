@@ -43,12 +43,25 @@ await test("healthy metrics pass all 7 tripwires at exact threshold boundaries",
   assert.equal(report.recommendedLocalConcurrency, 2);
 });
 
-await test("absent metric sections report status unknown instead of ok", () => {
+await test("absent or partially filled metric sections report status unknown instead of ok", () => {
   const report = evaluateTripwires({});
   assert.equal(report.status, "unknown");
   assert.equal(report.unknownIds.length, 7);
   assert.deepEqual(report.trippedIds, []);
   assert.ok(report.checks.every((check) => check.status === "unknown"));
+
+  const partial = evaluateTripwires({
+    escalationRate: { rolling20Rate: 0.1 },
+    regression: { scopeViolations: 0 },
+    citationAccuracy: { verbatimUrlRate: 1 },
+    latency: { warmMedianTtftMs: 500 },
+    omlxStability: { memoryGuardErrors10m: 0 },
+    cost: { alwaysFrontierBaselineUsd: 100 },
+    privacy: { privacyBypassCount: 0 },
+  });
+  assert.equal(partial.status, "unknown");
+  assert.equal(partial.unknownIds.length, 7);
+  assert.deepEqual(partial.trippedIds, []);
 });
 
 await test("tripwire 1 triggers on escalation rate >20% (50-task) or >30% (20-task)", () => {
@@ -166,6 +179,11 @@ await test("tripwire metrics reject unknown keys, non-numeric values, non-finite
     { omlxStability: { batchingErrors10m: -5 } },
     { cost: { rollingFrontierSpendUsd: -1 } },
     { escalationRate: { rolling50Rate: Number.NaN } },
+    { escalationRate: { rolling50Rate: 1.1 } },
+    { escalationRate: { rolling20Rate: 1.5 } },
+    { citationAccuracy: { verbatimUrlRate: 50 } },
+    { citationAccuracy: { wrongUrlRate: 1.01 } },
+    { latency: { timeoutFailOpenRate: 2 } },
     { latency: { warmMedianTtftMs: Number.POSITIVE_INFINITY } },
   ]) {
     assert.throws(() => parseTripwireMetrics(bad), /invalid-tripwire-metrics/);
@@ -176,6 +194,14 @@ await test("tripwire metrics reject unknown keys, non-numeric values, non-finite
   );
   assert.throws(
     () => evaluateTripwires({ omlxStability: { batchingErrors10m: -5 } }),
+    /invalid-tripwire-metrics/,
+  );
+  assert.throws(
+    () => evaluateTripwires({ citationAccuracy: { verbatimUrlRate: 50 } }),
+    /invalid-tripwire-metrics/,
+  );
+  assert.throws(
+    () => evaluateTripwires({ escalationRate: { rolling20Rate: 1.5 } }),
     /invalid-tripwire-metrics/,
   );
 });

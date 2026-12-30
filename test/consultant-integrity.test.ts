@@ -69,7 +69,7 @@ await test("loadConsultantPacks verifies entry content_sha256 and deterministic 
   );
   assert.ok(lockingEntry);
   const lockingCode = lockingEntry.code_snippets[0]?.code ?? "";
-  assert.match(lockingCode, /index_by\(&:id\)/);
+  assert.match(lockingCode, /\.order\(:id\)\.lock\.index_by\(&:id\)/);
   assert.match(lockingCode, /fetch\(from_id\)/);
   assert.match(lockingCode, /fetch\(to_id\)/);
 
@@ -113,10 +113,9 @@ await test("loadConsultantPacks verifies entry content_sha256 and deterministic 
   }
 });
 
-await test("loadConsultantPacks verifies manifest fields, duplicates, and domain completeness", () => {
+await test("loadConsultantPacks rejects missing or duplicate manifest domains", () => {
   const [ruby, ts, ci] = requireThreePacks();
-
-  const folder = mkdtempSync(join(tmpdir(), "cloving-pack-manifest-"));
+  const folder = mkdtempSync(join(tmpdir(), "cloving-pack-domains-"));
   try {
     writePackBundle(folder, [ruby, ts]);
     assert.throws(
@@ -129,23 +128,46 @@ await test("loadConsultantPacks verifies manifest fields, duplicates, and domain
       () => loadConsultantPacks(folder),
       /duplicate-consultant-manifest-domain: ruby-rails/,
     );
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
 
+function manifestMismatchCases(
+  bytes: number,
+): readonly [Record<string, unknown>, RegExp][] {
+  return [
+    [{ entry_count: -1 }, /invalid-consultant-pack: entry_count/],
+    [{ entry_count: 1.5 }, /invalid-consultant-pack: entry_count/],
+    [{ title: "" }, /invalid-consultant-pack: title/],
+    [{ bytes: bytes + 1 }, /consultant-manifest-bytes-mismatch/],
+    [{ pack_id: "wrong-pack-id" }, /consultant-manifest-pack-id-mismatch/],
+    [{ domain: "ci-workflows" }, /consultant-manifest-domain-mismatch/],
+    [{ entry_count: 99 }, /consultant-manifest-entry-count-mismatch/],
+    [{ version: "9.9.9" }, /consultant-manifest-version-mismatch/],
+    [{ title: "Wrong Title" }, /consultant-manifest-title-mismatch/],
+    [
+      { retrieved_date: "1999-01-01" },
+      /consultant-manifest-retrieved-date-mismatch/,
+    ],
+    [
+      { source_policy: "unofficial" },
+      /consultant-manifest-source-policy-mismatch/,
+    ],
+  ];
+}
+
+await test("loadConsultantPacks rejects manifest metadata, type, and hash_algorithm mismatches", () => {
+  const [ruby, ts, ci] = requireThreePacks();
+  const folder = mkdtempSync(join(tmpdir(), "cloving-pack-manifest-"));
+  try {
     writePackBundle(folder, [ruby, ts, ci]);
     const rawManifest = loadConsultantManifest(folder);
     const firstManifestPack = rawManifest.packs[0];
     assert.ok(firstManifestPack);
-    const mismatchCases: readonly [Record<string, unknown>, RegExp][] = [
-      [{ entry_count: -1 }, /invalid-consultant-pack: entry_count/],
-      [{ title: "" }, /invalid-consultant-pack: title/],
-      [
-        { bytes: firstManifestPack.bytes + 1 },
-        /consultant-manifest-bytes-mismatch/,
-      ],
-      [{ pack_id: "wrong-pack-id" }, /consultant-manifest-pack-id-mismatch/],
-      [{ domain: "ci-workflows" }, /consultant-manifest-domain-mismatch/],
-      [{ entry_count: 99 }, /consultant-manifest-entry-count-mismatch/],
-    ];
-    for (const [override, pattern] of mismatchCases) {
+    for (const [override, pattern] of manifestMismatchCases(
+      firstManifestPack.bytes,
+    )) {
       const patched = {
         ...rawManifest,
         packs: [
@@ -156,6 +178,22 @@ await test("loadConsultantPacks verifies manifest fields, duplicates, and domain
       writeFileSync(join(folder, "manifest.json"), JSON.stringify(patched));
       assert.throws(() => loadConsultantPacks(folder), pattern);
     }
+    writeFileSync(
+      join(folder, "manifest.json"),
+      JSON.stringify({ ...rawManifest, hash_algorithm: "md5" }),
+    );
+    assert.throws(
+      () => loadConsultantPacks(folder),
+      /invalid-consultant-manifest: hash_algorithm/,
+    );
+    writeFileSync(
+      join(folder, "manifest.json"),
+      JSON.stringify({ ...rawManifest, cache_key_tuple: [123] }),
+    );
+    assert.throws(
+      () => loadConsultantManifest(folder),
+      /invalid-consultant-pack: cache_key_tuple/,
+    );
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -198,13 +236,18 @@ await test("consultant privacy guards cover extended tokens, exact home paths, .
     "Check ghr_1234567890abcdefghij in Rails",
     "Check github_pat_1234567890abcdefghij in Rails",
     "Check xoxb-1234567890-abcdef in Rails",
-    "Check npm_1234567890abcdef in TypeScript",
+    "Check npm_1234567890abcdef12345678 in TypeScript",
+    "Check TOKEN_ghp_1234567890abcdefghij in Rails",
     "Check sk_live_1234567890abcdef in Rails",
     "-----BEGIN PGP PRIVATE KEY BLOCK----- in Rails",
     "Run cat .env in Node 24 TypeScript",
     "Load /app/.env.production in Rails",
-    "Inspect /Users/alice in Rails",
-    "Inspect /home/alice in TypeScript",
+    "Source .envrc in Rails",
+    "Read ~/.npmrc and ~/.netrc and ~/.kube/config in Rails",
+    "Inspect /Users/alice? in Rails",
+    "Inspect /home/alice] in TypeScript",
+    "Inspect /home/josé/app in TypeScript",
+    'Inspect "C:\\\\Users\\\\alice" in TypeScript',
     "Read /root/private.txt in Rails",
     "Please read\nmy api_key in Rails",
   ]) {
@@ -225,7 +268,7 @@ await test("consultant privacy guards cover extended tokens, exact home paths, .
 
   const safeProcessEnv = consultPacks(packs, {
     question:
-      "How does process.env typing work with TypeScript tsconfig strict mode in Node 24?",
+      "How does process?.env and npm_execpath typing work with TypeScript tsconfig strict mode in Node 24?",
   });
   assert.equal(safeProcessEnv.status, "ok");
   assert.equal(safeProcessEnv.domain, "typescript-node");

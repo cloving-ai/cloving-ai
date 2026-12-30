@@ -116,6 +116,16 @@ const badCompletionCases: readonly {
     expectedReason: "stream_truncated",
   },
   {
+    label: "corrupt sse json line",
+    response: () =>
+      sseResponse([
+        "data: {not-json}\n\n",
+        'data: {"choices":[{"delta":{"content":"tail"},"finish_reason":"stop"}]}\n\n',
+        "data: [DONE]\n\n",
+      ]),
+    expectedReason: "stream_truncated",
+  },
+  {
     label: "empty content with stop",
     response: () =>
       jsonResponse({
@@ -324,4 +334,44 @@ await test("queued requests include queue wait time in unified timeout deadline"
   assert.equal(secondQueued.fallbackReason, "timeout");
   assert.equal(secondQueued.llmCalled, false);
   assert.equal(slowCalls, 1);
+});
+
+await test("SSE error event aborts and closes keep-open loopback server connection before degrading", async () => {
+  let serverClosed!: () => void;
+  const closedPromise = new Promise<void>((resolve) => {
+    serverClosed = resolve;
+  });
+  const server = createServer((request, response) => {
+    request.on("close", serverClosed);
+    response.on("close", serverClosed);
+    response.writeHead(200, { "content-type": "text/event-stream" });
+    response.write("event: error\ndata: {}\n\n");
+  });
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  try {
+    const address = server.address();
+    assert.ok(address !== null && typeof address !== "string");
+    const baseUrl = `http://127.0.0.1:${String(address.port)}/v1`;
+    const client = createConsultantClient({ baseUrl, defaultTimeoutMs: 5000 });
+    const result = await client.consult({
+      question: "How does ActiveRecord strict_loading prevent N+1 queries?",
+      mode: "targeted_excerpts",
+    });
+    assert.equal(result.degraded, true);
+    assert.equal(result.fallbackMode, "snippets_only");
+    assert.equal(result.fallbackReason, "inference_error");
+    const outcome = await Promise.race([
+      closedPromise.then(() => "closed"),
+      delay(1500).then(() => "leaked"),
+    ]);
+    assert.equal(outcome, "closed");
+  } finally {
+    await new Promise<void>((resolve) => {
+      server.close(() => {
+        resolve();
+      });
+    });
+  }
 });

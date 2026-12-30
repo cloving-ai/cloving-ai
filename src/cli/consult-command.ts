@@ -1,5 +1,8 @@
 import { createConsultantClient } from "../consultant/client.ts";
-import { loadConsultantManifest } from "../consultant/packs.ts";
+import {
+  loadConsultantManifest,
+  loadConsultantPacks,
+} from "../consultant/packs.ts";
 import type {
   ActiveConsultantMode,
   ConsultantAnswer,
@@ -38,6 +41,7 @@ function runPacks(
   invocation: Extract<ConsultInvocation, { readonly kind: "consult-packs" }>,
   context: ConsultContext,
 ): number {
+  loadConsultantPacks(context.packsDirectory);
   const manifest = loadConsultantManifest(context.packsDirectory);
   if (invocation.json) {
     context.terminal.out(

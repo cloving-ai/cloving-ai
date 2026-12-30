@@ -108,7 +108,6 @@ await test("consultant streams SSE responses and serves versioned LRU cache hits
       return Promise.resolve(
         sseResponse([
           ": keepalive\n\n",
-          "data: {not-json}\n\n",
           'data: {"choices":[{"delta":{"content":"Sources: https://guides.rubyonrails.org/active_record_querying.html\\nUse strict_loading."}}]}\n\n',
           'data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":1000,"completion_tokens":30,"prompt_tokens_details":{"cached_tokens":950}}}\n\n',
           "data: [DONE]",

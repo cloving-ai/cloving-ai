@@ -130,10 +130,17 @@ function applySseJsonPayload(payload: string, state: SseAccumulator): void {
   try {
     parsed = JSON.parse(payload);
   } catch {
-    return;
+    throw new ConsultantInferenceError(
+      "STREAM_TRUNCATED",
+      "oMLX SSE stream contained malformed JSON payload.",
+    );
   }
   const fields = record(parsed);
-  if (fields === undefined) return;
+  if (fields === undefined)
+    throw new ConsultantInferenceError(
+      "STREAM_TRUNCATED",
+      "oMLX SSE stream contained non-object JSON payload.",
+    );
   assertNoPayloadError(fields, "oMLX SSE error payload");
   state.chunks += 1;
   if (fields["usage"] !== undefined) state.usage = fields["usage"];
@@ -165,6 +172,17 @@ function applySseLine(line: string, state: SseAccumulator): void {
   applySseJsonPayload(payload, state);
 }
 
+async function cancelStream(
+  target: { readonly cancel: (reason?: unknown) => Promise<void> },
+  reason: unknown,
+): Promise<void> {
+  try {
+    await target.cancel(reason);
+  } catch {
+    return;
+  }
+}
+
 async function readSseResponse(
   body: ReadableStream<Uint8Array>,
 ): Promise<SseAccumulator> {
@@ -180,25 +198,32 @@ async function readSseResponse(
     pendingEvent: null,
   };
   let buffer = "";
-  for (;;) {
-    const step = await reader.read();
-    if (step.done) break;
-    buffer += decoder.decode(step.value, { stream: true });
-    let newlineIndex = buffer.indexOf("\n");
-    while (newlineIndex !== -1) {
-      applySseLine(buffer.slice(0, newlineIndex).trim(), state);
-      buffer = buffer.slice(newlineIndex + 1);
-      newlineIndex = buffer.indexOf("\n");
+  try {
+    for (;;) {
+      const step = await reader.read();
+      if (step.done) break;
+      buffer += decoder.decode(step.value, { stream: true });
+      let newlineIndex = buffer.indexOf("\n");
+      while (newlineIndex !== -1) {
+        applySseLine(buffer.slice(0, newlineIndex).trim(), state);
+        buffer = buffer.slice(newlineIndex + 1);
+        newlineIndex = buffer.indexOf("\n");
+      }
     }
+    const trailing = buffer.trim();
+    if (trailing.length > 0) applySseLine(trailing, state);
+    if (!state.sawDone && state.finishReason === null)
+      throw new ConsultantInferenceError(
+        "STREAM_TRUNCATED",
+        `SSE stream terminated prematurely without finish_reason or [DONE] (${String(state.chunks)} chunks).`,
+      );
+    return state;
+  } catch (error) {
+    await cancelStream(reader, error);
+    throw error;
+  } finally {
+    reader.releaseLock();
   }
-  const trailing = buffer.trim();
-  if (trailing.length > 0) applySseLine(trailing, state);
-  if (!state.sawDone && state.finishReason === null)
-    throw new ConsultantInferenceError(
-      "STREAM_TRUNCATED",
-      `SSE stream terminated prematurely without finish_reason or [DONE] (${String(state.chunks)} chunks).`,
-    );
-  return state;
 }
 
 function parseJsonResponse(raw: unknown): {
@@ -270,6 +295,33 @@ function buildHeaders(authHeader: string | null): Record<string, string> {
   };
 }
 
+async function cleanupFailedRequest(
+  controller: AbortController,
+  context: { readonly response: Response | undefined; readonly error: unknown },
+): Promise<void> {
+  if (!controller.signal.aborted) controller.abort(context.error);
+  const body = context.response?.body;
+  if (body !== null && body !== undefined && !body.locked)
+    await cancelStream(body, context.error);
+}
+
+function isTimeoutAbort(controller: AbortController): boolean {
+  const reason: unknown = controller.signal.reason;
+  return (
+    controller.signal.aborted &&
+    reason instanceof ConsultantInferenceError &&
+    reason.code === "TIMEOUT"
+  );
+}
+
+async function readErrorSnippet(response: Response): Promise<string> {
+  try {
+    return (await response.text()).slice(0, 300);
+  } catch {
+    return "";
+  }
+}
+
 export async function streamOmlxCompletion(
   input: StreamCompletionInput,
 ): Promise<StreamCompletionResult> {
@@ -283,28 +335,26 @@ export async function streamOmlxCompletion(
     );
   }, input.timeoutMs);
   const startedAt = performance.now();
+  let response: Response | undefined;
   try {
-    const response = await input.fetchImpl(
-      `${input.baseUrl}/chat/completions`,
-      {
-        method: "POST",
-        headers: buildHeaders(input.authHeader),
-        body: JSON.stringify({
-          model: input.modelId,
-          messages: input.messages,
-          max_tokens: input.maxTokens,
-          temperature: 0,
-          stream: true,
-          stream_options: { include_usage: true },
-          chat_template_kwargs: { enable_thinking: false },
-        }),
-        redirect: "error",
-        signal: controller.signal,
-      },
-    );
+    response = await input.fetchImpl(`${input.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: buildHeaders(input.authHeader),
+      body: JSON.stringify({
+        model: input.modelId,
+        messages: input.messages,
+        max_tokens: input.maxTokens,
+        temperature: 0,
+        stream: true,
+        stream_options: { include_usage: true },
+        chat_template_kwargs: { enable_thinking: false },
+      }),
+      redirect: "error",
+      signal: controller.signal,
+    });
     if (response.url !== "") assertLoopbackBaseUrl(response.url);
     if (!response.ok) {
-      const snippet = (await response.text().catch(() => "")).slice(0, 300);
+      const snippet = await readErrorSnippet(response);
       throw new ConsultantInferenceError(
         "HTTP_ERROR",
         `oMLX HTTP ${String(response.status)}: ${snippet || response.statusText}`,
@@ -312,7 +362,9 @@ export async function streamOmlxCompletion(
     }
     return await settleResponse(response, startedAt);
   } catch (error) {
-    if (controller.signal.aborted)
+    const timedOut = isTimeoutAbort(controller);
+    await cleanupFailedRequest(controller, { response, error });
+    if (timedOut)
       throw new ConsultantInferenceError(
         "TIMEOUT",
         `Consultant request timed out after ${String(input.timeoutMs)}ms.`,

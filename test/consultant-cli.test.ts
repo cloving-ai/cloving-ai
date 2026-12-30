@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { parseInvocation } from "../src/cli/arguments.ts";
 import { consultCommand } from "../src/cli/consult-command.ts";
+import { loadConsultantManifest } from "../src/consultant/packs.ts";
 import { captureTerminal, parseJsonRecord } from "./routing-cli-fixture.ts";
 
 await test("CLI consult lists packs in JSON and human formats", async () => {
@@ -160,7 +161,9 @@ await test("CLI consult refuses non-loopback URLs and invalid argument combinati
     1,
   );
   assert.match(humanCap.stderr(), /non-loopback-consultant-url/);
+});
 
+await test("CLI consult rejects invalid and blank argument combinations", () => {
   assert.equal(parseInvocation(["consult", "--help"]).kind, "consult-help");
   for (const bad of [
     ["consult"],
@@ -169,9 +172,13 @@ await test("CLI consult refuses non-loopback URLs and invalid argument combinati
     ["consult", "q1", "q2"],
     ["consult", "q", "--mode", "bad"],
     ["consult", "q", "--max-snippets", "abc"],
+    ["consult", "q", "--max-snippets", ""],
+    ["consult", "q", "--max-snippets", "   "],
     ["consult", "q", "--max-snippets", "0"],
     ["consult", "q", "--max-snippets", "5"],
     ["consult", "q", "--timeout-ms", "abc"],
+    ["consult", "q", "--timeout-ms", ""],
+    ["consult", "q", "--timeout-ms", "   "],
     ["consult", "q", "--timeout-ms", "0"],
     ["consult", "q", "--domain"],
     ["consult", "--nope"],
@@ -179,7 +186,7 @@ await test("CLI consult refuses non-loopback URLs and invalid argument combinati
     assert.equal(parseInvocation(bad).kind, "usage-error");
 });
 
-await test("CLI consult packs reports structured error when manifest is missing and shows uncertaintyNotice on non-degraded answers", async () => {
+await test("CLI consult packs reports structured error when manifest or pack files are invalid", async () => {
   const emptyDir = mkdtempSync(join(tmpdir(), "cloving-missing-packs-"));
   try {
     const jsonPacks = parseInvocation(["consult", "packs", "--json"]);
@@ -209,10 +216,26 @@ await test("CLI consult packs reports structured error when manifest is missing 
       1,
     );
     assert.ok(humanCap.stderr().length > 0);
+
+    const manifest = loadConsultantManifest();
+    writeFileSync(join(emptyDir, "manifest.json"), JSON.stringify(manifest));
+    const missingPackCap = captureTerminal();
+    assert.equal(
+      await consultCommand(jsonPacks, {
+        environment: {},
+        repository: undefined,
+        terminal: missingPackCap.terminal,
+        packsDirectory: emptyDir,
+      }),
+      1,
+    );
+    assert.equal(parseJsonRecord(missingPackCap.stdout())["kind"], "error");
   } finally {
     rmSync(emptyDir, { recursive: true, force: true });
   }
+});
 
+await test("CLI consult displays uncertaintyNotice on non-degraded version-sensitive answers", async () => {
   const versionSensitiveInv = parseInvocation([
     "consult",
     "How does ActiveRecord change_column_default work with disable_ddl_transaction?",

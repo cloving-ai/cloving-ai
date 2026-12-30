@@ -67,6 +67,7 @@ function parseVisibility(
 
 function parseNumber(value: string | undefined): number | undefined {
   if (value === undefined) return undefined;
+  if (value.trim() === "") return Number.NaN;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : Number.NaN;
 }

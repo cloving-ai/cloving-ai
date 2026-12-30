@@ -102,6 +102,19 @@ function parseAllowlist(raw: string | undefined): readonly string[] {
     .filter((entry): entry is string => entry !== undefined);
 }
 
+function parseStrictPositiveNumber(
+  raw: string | undefined,
+  spec: { readonly fallback: number; readonly errorMessage: string },
+): number {
+  if (raw === undefined) return spec.fallback;
+  const trimmed = raw.trim();
+  if (trimmed === "") throw new Error(spec.errorMessage);
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed <= 0)
+    throw new Error(spec.errorMessage);
+  return parsed;
+}
+
 function parseBoundedNumber(raw: string | undefined, fallback: number): number {
   if (raw === undefined || raw.trim() === "") return fallback;
   const parsed = Number(raw);
@@ -125,9 +138,13 @@ export function resolveEffectiveRoutingConfig(input: {
     env["CLOVING_ROUTING_MAX_ESCALATIONS"],
     MAX_ESCALATIONS_CEILING,
   );
-  const maxCostUsd = parseBoundedNumber(
+  const maxCostUsd = parseStrictPositiveNumber(
     env["CLOVING_ROUTING_MAX_ESCALATION_COST_USD"],
-    MAX_ESCALATION_COST_CEILING_USD,
+    {
+      fallback: MAX_ESCALATION_COST_CEILING_USD,
+      errorMessage:
+        "invalid-routing-cost-limit: CLOVING_ROUTING_MAX_ESCALATION_COST_USD must be a positive number.",
+    },
   );
   const rawBaseUrl =
     env["CLOVING_CONSULTANT_BASE_URL"] ?? defaultConsultantSettings.baseUrl;

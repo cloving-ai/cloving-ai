@@ -149,6 +149,13 @@ await test("domain-gating routes covered framework queries", () => {
   assert.equal(normalizeDomain("gha"), "ci-workflows");
   assert.equal(normalizeDomain("  "), null);
   assert.equal(normalizeDomain("rust"), null);
+  assert.equal(normalizeDomain("constructor"), null);
+  assert.equal(normalizeDomain("toString"), null);
+  assert.equal(normalizeDomain("__proto__"), null);
+  assert.equal(
+    routeConsultantDomain("How does locking work?", "constructor").reason,
+    "unsupported_explicit_domain",
+  );
 
   for (const [question, expected] of [
     [

@@ -17,11 +17,24 @@ const optedIn: RoutingSettings = {
 };
 
 const healthyTripwires = evaluateTripwires({
-  escalationRate: { rolling50Rate: 0.05 },
-  regression: { passRateDeltaPp: 0, scopeViolations: 0 },
+  escalationRate: { rolling50Rate: 0.05, rolling20Rate: 0.1 },
+  regression: {
+    passRateDeltaPp: 0,
+    scopeViolations: 0,
+    testIntegrityViolations: 0,
+    unsafeWriteViolations: 0,
+  },
   citationAccuracy: { verbatimUrlRate: 1, wrongUrlRate: 0 },
-  latency: { warmMedianTtftMs: 900 },
-  omlxStability: { memoryGuardErrors10m: 0 },
+  latency: {
+    warmMedianTtftMs: 900,
+    warmP95TtftMs: 1800,
+    timeoutFailOpenRate: 0.01,
+  },
+  omlxStability: {
+    memoryGuardErrors10m: 0,
+    streamTruncatedErrors10m: 0,
+    batchingErrors10m: 0,
+  },
   cost: {
     maxSingleEscalationUsd: 0.1,
     rollingFrontierSpendUsd: 0.2,
@@ -135,19 +148,27 @@ const privateScrubberCases = [
   ["contains CustomerSecretXYZ inside prompt", "private_text_match"],
   ["see /Users/alice/private/repo.ts", "home_path_match"],
   ["exact home /Users/alice", "home_path_match"],
+  ["punctuated /Users/alice? and /home/alice]", "home_path_match"],
+  ["unicode home /home/josé/work", "home_path_match"],
+  ['escaped "C:\\\\Users\\\\alice\\\\file"', "home_path_match"],
   ["exact home /home/alice", "home_path_match"],
   ["root file /root/private.txt", "home_path_match"],
   ["run cat .env before deploy", "home_path_match"],
+  ["source .envrc in shell", "home_path_match"],
   ["load /app/.env.production", "home_path_match"],
+  ["read ~/.npmrc or .npmrc", "home_path_match"],
+  ["read ~/.netrc or .netrc", "home_path_match"],
+  ["read ~/.kube/config or .kube/config", "home_path_match"],
   ["key at ~/.ssh/id_ed25519", "home_path_match"],
   ["token ghp_1234567890abcdefghijklmno", "secret_token_match"],
+  ["embedded TOKEN_ghp_1234567890abcdefghij", "secret_token_match"],
   ["token gho_1234567890abcdefghij", "secret_token_match"],
   ["token ghu_1234567890abcdefghij", "secret_token_match"],
   ["token ghs_1234567890abcdefghij", "secret_token_match"],
   ["token ghr_1234567890abcdefghij", "secret_token_match"],
   ["token github_pat_1234567890abcdefghij", "secret_token_match"],
   ["token xoxb-1234567890-abcdef", "secret_token_match"],
-  ["token npm_1234567890abcdef", "secret_token_match"],
+  ["token npm_1234567890abcdef12345678", "secret_token_match"],
   ["token sk_live_1234567890abcdef", "secret_token_match"],
   ["token usb_pat1_secretvalue12345", "secret_token_match"],
   ["-----BEGIN RSA PRIVATE KEY-----", "private_key_match"],
@@ -187,7 +208,9 @@ await test("privacy scrubber fails closed on secrets, keys, .env, and home paths
   );
   assert.deepEqual(
     checkPrivacyTexts({
-      texts: ["safe public diff /foo using process.env.NODE_ENV"],
+      texts: [
+        "safe public diff /foo using process.env.NODE_ENV, process?.env, and npm_execpath",
+      ],
       homeDirectory: "/",
     }),
     { safe: true },
@@ -253,6 +276,18 @@ await test("bounded-escalation enforces tripwires and reports tripwiresEvaluated
   assert.equal(incomplete.allowed, false);
   assert.equal(incomplete.reason, "tripwire-incomplete");
   assert.equal(incomplete.tripwiresEvaluated, false);
+
+  const partial = publicCheck({
+    tripwires: evaluateTripwires({
+      escalationRate: { rolling20Rate: 0.1 },
+      regression: { scopeViolations: 0 },
+      cost: { alwaysFrontierBaselineUsd: 100 },
+      privacy: { privacyBypassCount: 0 },
+    }),
+  });
+  assert.equal(partial.allowed, false);
+  assert.equal(partial.reason, "tripwire-incomplete");
+  assert.equal(partial.tripwiresEvaluated, false);
 
   const approvedWithoutTripwires = publicCheck();
   assert.equal(approvedWithoutTripwires.allowed, true);

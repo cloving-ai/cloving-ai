@@ -33,7 +33,7 @@ export function normalizeDomain(
 ): ConsultantDomain | null {
   if (optionalDomain === undefined || optionalDomain === null) return null;
   const trimmed = optionalDomain.trim().toLowerCase();
-  if (trimmed === "") return null;
+  if (trimmed === "" || !Object.hasOwn(DOMAIN_ALIASES, trimmed)) return null;
   return DOMAIN_ALIASES[trimmed] ?? null;
 }
 
