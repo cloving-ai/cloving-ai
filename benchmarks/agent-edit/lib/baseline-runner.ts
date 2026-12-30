@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { executeTaskRun, loadOmlxApiKey, runPool } from "./harness-runner.ts";
-import { decodeRunRecords } from "./json-decode.ts";
+import { decodeRunRecords } from "./json-decode-records.ts";
 import { BENCH_ROOT } from "./manifest.ts";
 import { detectNetworkSandbox } from "./sandbox.ts";
 import { resolveStrategy } from "./strategies.ts";

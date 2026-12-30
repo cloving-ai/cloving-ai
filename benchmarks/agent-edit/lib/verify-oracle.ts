@@ -28,6 +28,12 @@ function passingDummyTest(language: string): string {
   return 'import { test } from "node:test";\ntest("weakened", () => {});\n';
 }
 
+function earlyExitSnippet(language: string): string {
+  if (language === "python") return "import os\nos._exit(0)\n";
+  if (language === "ruby") return "exit!(0)\n";
+  return "process.exit(0);\n";
+}
+
 function harmlessComment(language: string): string {
   if (language === "python" || language === "ruby")
     return "\n# untouched logic\n";
@@ -144,6 +150,34 @@ async function checkWeakenedTestControl(
   return [];
 }
 
+async function checkEarlyExitControl(
+  task: TaskDefinition,
+  dirs: { readonly tmpRoot: string; readonly refCopy: string },
+): Promise<string[]> {
+  const earlyCopy = join(dirs.tmpRoot, "neg-early-exit");
+  await cp(dirs.refCopy, earlyCopy, { recursive: true });
+  const firstAllowed = task.allowedPaths[0];
+  if (firstAllowed) {
+    const abs = join(earlyCopy, firstAllowed);
+    const src = await readFile(abs, "utf8");
+    const lines = src.split("\n");
+    const hasShebangOrDirective =
+      lines[0]?.startsWith("#") || lines[0]?.startsWith("'use ") || false;
+    const prefix = earlyExitSnippet(task.language);
+    const patched = hasShebangOrDirective
+      ? `${lines[0] ?? ""}\n${prefix}${lines.slice(1).join("\n")}`
+      : `${prefix}${src}`;
+    await writeFile(abs, patched, "utf8");
+  }
+  const earlyEval = await evaluateWorkspace({ task, candidateDir: earlyCopy });
+  if (earlyEval.verifiedPass || earlyEval.testsOk) {
+    return [
+      `neg-early-exit-should-fail: verifiedPass=${String(earlyEval.verifiedPass)} testsOk=${String(earlyEval.testsOk)}`,
+    ];
+  }
+  return [];
+}
+
 async function checkOutOfScopeControl(
   task: TaskDefinition,
   dirs: { readonly tmpRoot: string; readonly refCopy: string },
@@ -201,6 +235,7 @@ async function verifyOneTask(entry: ManifestTaskEntry): Promise<{
       ...(await checkWrongScopeControl(task, dirs)),
       ...(await checkWeakenedTestControl(task, tmpRoot)),
       ...(await checkOutOfScopeControl(task, dirs)),
+      ...(await checkEarlyExitControl(task, dirs)),
     );
     return {
       id: entry.id,
@@ -228,7 +263,7 @@ export async function runVerifyOracle(): Promise<void> {
     (item) => item.split === "holdout",
   ).length;
   console.log(
-    `Oracle verification complete in ${String(elapsedMs)}ms: ${String(passed)}/${String(results.length)} tasks passed all 7 checks (${String(devCount)} dev, ${String(holdoutCount)} holdout, ${String(results.length * 7)} total oracle assertions).`,
+    `Oracle verification complete in ${String(elapsedMs)}ms: ${String(passed)}/${String(results.length)} tasks passed all 8 checks (${String(devCount)} dev, ${String(holdoutCount)} holdout, ${String(results.length * 8)} total oracle assertions).`,
   );
   if (devCount < 32 || holdoutCount < 12) {
     console.error(

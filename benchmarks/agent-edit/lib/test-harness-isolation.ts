@@ -150,8 +150,16 @@ function verifyManifestFields(manifestPathText: string): void {
   expectEqual(budgets["maxTurns"], 8);
   expectEqual(budgets["maxTotalTokens"], 50_000);
   expectEqual(isolation["worktreeMode"], "ephemeral-git-repo");
+  expectEqual(isolation["envSanitized"], true);
   expectEqual(isolation["credentialStripping"], true);
-  expectEqual(isolation["holdoutSolutionsAccessible"], false);
+  expectEqual(isolation["holdoutSolutionsAccessible"], true);
+  expectEqual(corpus["holdoutSolutionsIsolated"], false);
+  const netSandbox = isRecord(isolation["networkSandbox"])
+    ? isolation["networkSandbox"]
+    : {};
+  expectEqual(netSandbox["mode"], "none-external-plugin");
+  expectEqual(netSandbox["enforced"], false);
+  expectMatch(String(strategy["moduleSha256"]), /^[0-9a-f]{64}$/);
 }
 
 function makeSampleBaseRecord(): RunRecord {

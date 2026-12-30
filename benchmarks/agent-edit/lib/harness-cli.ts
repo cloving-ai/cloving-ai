@@ -8,6 +8,13 @@ import {
 } from "./compare.ts";
 import { canonicalJson, evaluateWorkspace } from "./evaluator.ts";
 import {
+  flagString,
+  parseFlags,
+  parsePositiveIntFlag,
+  parseRunNumericFlags,
+  type FlagMap,
+} from "./harness-flags.ts";
+import {
   executeBenchmarkRun,
   loadCorpusManifest,
   type BenchmarkRunResult,
@@ -17,55 +24,7 @@ import { getBuiltinStrategies } from "./strategies.ts";
 import type { CorpusManifest } from "./types.ts";
 import { loadTaskDefinition } from "./workspace-bundle.ts";
 
-type FlagMap = Record<string, string | boolean>;
-
-function parseFlags(argv: readonly string[]): FlagMap {
-  const flags: FlagMap = {};
-  for (let i = 0; i < argv.length; i++) {
-    const token = argv[i];
-    if (!token?.startsWith("--")) continue;
-    const key = token.slice(2);
-    const next = argv[i + 1];
-    if (!next || next.startsWith("--")) {
-      flags[key] = true;
-    } else {
-      flags[key] = next;
-      i += 1;
-    }
-  }
-  return flags;
-}
-
-function flagString(flags: FlagMap, key: string): string | null {
-  const value = flags[key];
-  return typeof value === "string" ? value : null;
-}
-
-function flagNumber(flags: FlagMap, key: string): number | null {
-  const value = flags[key];
-  if (typeof value !== "string") return null;
-  const num = Number(value);
-  return Number.isFinite(num) ? num : null;
-}
-
-export function parsePositiveIntFlag(
-  flags: FlagMap,
-  spec: { readonly key: string; readonly fallback: number },
-): number {
-  const value = flags[spec.key];
-  if (value === undefined) return spec.fallback;
-  if (typeof value !== "string") {
-    throw new Error(`Invalid --${spec.key}: expected positive integer >= 1`);
-  }
-  const trimmed = value.trim();
-  const parsed = /^\d+$/.test(trimmed) ? Number(trimmed) : Number.NaN;
-  if (!Number.isSafeInteger(parsed) || parsed < 1) {
-    throw new Error(
-      `Invalid --${spec.key}: "${value}" (expected positive integer >= 1)`,
-    );
-  }
-  return parsed;
-}
+export { parsePositiveIntFlag, parseRunNumericFlags };
 
 function printUsage(): void {
   console.log(`Usage: node benchmarks/agent-edit/harness.mjs <command> [options]
@@ -247,6 +206,7 @@ function buildRunRequest(
   const armId = flagString(flags, "arm") ?? "cloving-search-replace";
   const split = flagString(flags, "split") ?? (isRepro ? "holdout" : "dev");
   const outDir = resolveRunOutDir(flags, { command, armId, split });
+  const numericFlags = parseRunNumericFlags(flags);
   return {
     armId,
     split,
@@ -259,19 +219,7 @@ function buildRunRequest(
       taskIds: parseTaskIds(flags),
       modelId: flagString(flags, "model"),
       endpoint: flagString(flags, "endpoint"),
-      seed: flagNumber(flags, "seed") ?? 42,
-      temperature: flagNumber(flags, "temperature") ?? 0,
-      concurrency: parsePositiveIntFlag(flags, {
-        key: "concurrency",
-        fallback: 2,
-      }),
-      maxAttempts: parsePositiveIntFlag(flags, {
-        key: "max-attempts",
-        fallback: 1,
-      }),
-      maxTurns: flagNumber(flags, "max-turns"),
-      maxTotalTokens: flagNumber(flags, "max-total-tokens") ?? 200_000,
-      wallTimeoutMs: flagNumber(flags, "wall-timeout-ms"),
+      ...numericFlags,
       outDir,
       resume: Boolean(flags["resume"]),
       baselineRef: isRepro ? `results/baseline-${armId}-${split}.json` : null,

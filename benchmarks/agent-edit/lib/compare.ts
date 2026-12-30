@@ -13,11 +13,8 @@ import {
   type McNemarResult,
   type RunSummary,
 } from "./compare-stats.ts";
-import {
-  decodeRunManifest,
-  decodeRunRecords,
-  parseJsonText,
-} from "./json-decode.ts";
+import { decodeRunManifest, decodeRunRecords } from "./json-decode-records.ts";
+import { parseJsonText } from "./json-decode.ts";
 import type {
   NumericDelta,
   RunManifestProvenance,

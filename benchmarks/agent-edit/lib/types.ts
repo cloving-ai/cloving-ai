@@ -111,6 +111,7 @@ export interface SolutionBundle {
 export interface SandboxState {
   readonly mode: string;
   readonly enforced: boolean;
+  readonly holdoutReadBlocked: boolean;
   readonly binary: string | null;
   readonly profile: string | null;
   readonly reason: string | null;
@@ -147,6 +148,7 @@ export interface GitDiffSummary {
 export interface WorktreeHandle {
   readonly tempRoot: string;
   readonly workDir: string;
+  readonly gitDir: string;
   readonly isolatedHomeDir: string;
   readonly baseCommitSha: string;
   readonly baseHashes: Readonly<Record<string, string>>;

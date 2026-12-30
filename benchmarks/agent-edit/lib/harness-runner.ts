@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { summarizeRunRecords, type RunSummary } from "./compare-stats.ts";
 import { canonicalJson } from "./evaluator.ts";
@@ -9,10 +9,12 @@ import {
   runPool,
   type ExecuteTaskRunOptions,
 } from "./harness-task.ts";
-import { decodeRunRecords, parseJsonText } from "./json-decode.ts";
 import {
-  assertNoSecretLeak,
-  assertResumeManifestCompatible,
+  collectOrderedRecords,
+  loadExistingRecords,
+  writeGuardedFile,
+} from "./manifest-resume.ts";
+import {
   BENCH_ROOT,
   buildRunManifest,
   type RunManifestDocument,
@@ -126,35 +128,6 @@ function selectRunEntries(
   return entries;
 }
 
-async function loadExistingRecords(
-  paths: Pick<BenchmarkRunResult["paths"], "manifestPath" | "resultsPath">,
-  options: {
-    readonly resume: boolean;
-    readonly runManifest: RunManifestDocument;
-  },
-): Promise<Map<string, RunRecord>> {
-  const existing = new Map<string, RunRecord>();
-  if (!options.resume) return existing;
-  let records: RunRecord[];
-  try {
-    records = decodeRunRecords(await readFile(paths.resultsPath, "utf8"));
-  } catch {
-    return existing;
-  }
-  if (records.length === 0) return existing;
-  let existingManifestRaw: unknown;
-  try {
-    existingManifestRaw = parseJsonText(
-      await readFile(paths.manifestPath, "utf8"),
-    );
-  } catch {
-    throw new Error("resume-manifest-missing-or-unreadable");
-  }
-  assertResumeManifestCompatible(existingManifestRaw, options.runManifest);
-  for (const rec of records) existing.set(rec.taskId, rec);
-  return existing;
-}
-
 function resolveBudgets(
   manifest: CorpusManifest,
   options: ExecuteBenchmarkRunOptions,
@@ -173,14 +146,6 @@ function resolveBudgets(
   };
 }
 
-async function writeGuardedFile(
-  filePath: string,
-  payload: { readonly text: string; readonly secrets: readonly string[] },
-): Promise<void> {
-  assertNoSecretLeak(payload.text, payload.secrets);
-  await writeFile(filePath, payload.text, "utf8");
-}
-
 interface PreparedRunContext {
   readonly benchRoot: string;
   readonly split: string;
@@ -196,6 +161,7 @@ interface PreparedRunContext {
   readonly existingById: Map<string, RunRecord>;
   readonly runManifest: RunManifestDocument;
   readonly paths: BenchmarkRunResult["paths"];
+  flushChain: Promise<void>;
 }
 
 function resolveRunPaths(outDir: string): BenchmarkRunResult["paths"] {
@@ -298,17 +264,21 @@ async function prepareBenchmarkRun(
     existingById,
     runManifest,
     paths,
+    flushChain: Promise.resolve(),
   };
 }
 
 async function flushRunResults(ctx: PreparedRunContext): Promise<RunRecord[]> {
-  const ordered = ctx.entries
-    .map((entry) => ctx.existingById.get(entry.id))
-    .filter((rec): rec is RunRecord => rec !== undefined);
-  await writeGuardedFile(ctx.paths.resultsPath, {
-    text: JSON.stringify(ordered, null, 2) + "\n",
-    secrets: ctx.secretsToGuard,
+  let ordered: RunRecord[] = [];
+  const next = ctx.flushChain.then(async () => {
+    ordered = collectOrderedRecords(ctx.entries, ctx.existingById);
+    await writeGuardedFile(ctx.paths.resultsPath, {
+      text: JSON.stringify(ordered, null, 2) + "\n",
+      secrets: ctx.secretsToGuard,
+    });
   });
+  ctx.flushChain = next.catch(() => undefined);
+  await next;
   return ordered;
 }
 

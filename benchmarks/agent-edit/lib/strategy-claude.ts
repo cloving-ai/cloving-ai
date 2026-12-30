@@ -229,6 +229,36 @@ function buildClaudeArgs(
   ];
 }
 
+export function extractClaudeErrorOutcome(
+  err: unknown,
+  context: { readonly stats: StrategyStats; readonly resolvedModel: string },
+): StrategyRunOutput {
+  const errObj = isRecord(err) ? err : {};
+  const errStdout =
+    typeof errObj["stdout"] === "string" ? errObj["stdout"] : "";
+  let modelId = context.resolvedModel;
+  let apiCostUsd = 0;
+  if (errStdout.trim().length > 0) {
+    const parsed = parseClaudeStream(errStdout, {
+      stats: context.stats,
+      fallbackModel: context.resolvedModel,
+    });
+    modelId = parsed.modelId;
+    apiCostUsd = parsed.apiCostUsd;
+  }
+  const killed = Boolean(errObj["killed"]) && errObj["signal"] === "SIGKILL";
+  if (killed || errObj["name"] === "AbortError") {
+    context.stats.budgetExceeded = "wallTimeoutMs";
+    context.stats.error = "budget:wall-time-exceeded";
+  } else if (
+    !context.stats.error ||
+    context.stats.error === "missing-claude-result-event"
+  ) {
+    context.stats.error = claudeErrorMessage(err);
+  }
+  return { modelId, stats: context.stats, apiCostUsd };
+}
+
 async function runClaudeTask(
   input: StrategyRunInput,
   defaultModel: string,
@@ -254,15 +284,7 @@ async function runClaudeTask(
     });
     return { modelId: parsed.modelId, stats, apiCostUsd: parsed.apiCostUsd };
   } catch (err: unknown) {
-    const errObj = isRecord(err) ? err : {};
-    const killed = Boolean(errObj["killed"]) && errObj["signal"] === "SIGKILL";
-    if (killed || errObj["name"] === "AbortError") {
-      stats.budgetExceeded = "wallTimeoutMs";
-      stats.error = "budget:wall-time-exceeded";
-    } else {
-      stats.error = claudeErrorMessage(err);
-    }
-    return { modelId: resolvedModel, stats, apiCostUsd: 0 };
+    return extractClaudeErrorOutcome(err, { stats, resolvedModel });
   }
 }
 

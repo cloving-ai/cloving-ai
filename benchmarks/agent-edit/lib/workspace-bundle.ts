@@ -83,6 +83,17 @@ export async function materializeFiles(
   }
 }
 
+export async function copyHashedWorkspace(
+  sourceDir: string,
+  target: { readonly dir: string; readonly files: readonly string[] },
+): Promise<void> {
+  for (const rel of target.files) {
+    const dest = join(target.dir, rel);
+    await mkdir(dirname(dest), { recursive: true });
+    await writeFile(dest, await readFile(join(sourceDir, rel)));
+  }
+}
+
 export async function loadCorpusManifest(
   benchRoot: string,
 ): Promise<CorpusManifest> {
@@ -96,6 +107,12 @@ export async function loadTaskDefinition(
 ): Promise<{ readonly raw: string; readonly task: TaskDefinition }> {
   const taskPath = join(benchRoot, entry.corpusDir, "task.json");
   const raw = await readFile(taskPath, "utf8");
+  const actualSha = sha256String(raw);
+  if (!entry.taskJsonSha256 || actualSha !== entry.taskJsonSha256) {
+    throw new Error(
+      `task-json-sha256-mismatch:${entry.id}:expected=${entry.taskJsonSha256 || "missing"}:actual=${actualSha}`,
+    );
+  }
   return { raw, task: decodeTaskDefinition(parseJsonText(raw)) };
 }
 

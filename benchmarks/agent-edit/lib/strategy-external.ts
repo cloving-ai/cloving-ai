@@ -1,7 +1,8 @@
-import { execFile } from "node:child_process";
-import { resolve } from "node:path";
+import { spawn } from "node:child_process";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { promisify } from "node:util";
 import {
   isRecord,
   parseJsonText,
@@ -9,6 +10,7 @@ import {
   readString,
   readStringArray,
 } from "./json-decode.ts";
+import { buildSanitizedEnv } from "./sandbox.ts";
 import { createEmptyStats } from "./strategy-openai.ts";
 import type {
   BenchmarkStrategy,
@@ -18,14 +20,13 @@ import type {
   StrategyStats,
 } from "./types.ts";
 
-const execFileAsync = promisify(execFile);
-
 const INSPECT_PLUGIN_SCRIPT = [
-  "const [modUrl, argJson] = process.argv.slice(1);",
-  "const cfg = JSON.parse(argJson);",
-  "const mod = await import(modUrl);",
+  "const chunks = [];",
+  "for await (const chunk of process.stdin) chunks.push(chunk);",
+  'const payload = JSON.parse(Buffer.concat(chunks).toString("utf8"));',
+  "const mod = await import(payload.modUrl);",
   "const f = mod.createStrategy ?? mod.default ?? mod.strategy;",
-  'const s = typeof f === "function" ? await f(cfg) : f;',
+  'const s = typeof f === "function" ? await f(payload.cfg) : f;',
   'if (!s || typeof s.runTask !== "function") throw new Error("missing-runTask");',
   "process.stdout.write(JSON.stringify({",
   '  id: s.id ?? "custom",',
@@ -39,15 +40,177 @@ const INSPECT_PLUGIN_SCRIPT = [
 ].join("\n");
 
 const RUN_PLUGIN_SCRIPT = [
-  "const [modUrl, cfgJson, runJson] = process.argv.slice(1);",
-  "const cfg = JSON.parse(cfgJson);",
-  "const run = JSON.parse(runJson);",
-  "const mod = await import(modUrl);",
+  "const chunks = [];",
+  "for await (const chunk of process.stdin) chunks.push(chunk);",
+  'const payload = JSON.parse(Buffer.concat(chunks).toString("utf8"));',
+  "const mod = await import(payload.modUrl);",
   "const f = mod.createStrategy ?? mod.default ?? mod.strategy;",
-  'const s = typeof f === "function" ? await f(cfg) : f;',
-  "const out = await s.runTask(run);",
+  'const s = typeof f === "function" ? await f(payload.cfg) : f;',
+  "const out = await s.runTask(payload.run);",
   "process.stdout.write(JSON.stringify(out ?? {}));",
 ].join("\n");
+
+interface PluginExecOptions {
+  readonly script: string;
+  readonly stdinPayload: string;
+  readonly isolatedHomeDir: string;
+  readonly timeoutMs: number;
+  readonly maxBuffer: number;
+  readonly signal?: AbortSignal | undefined;
+}
+
+function attachStreamCollector(
+  stream: NodeJS.ReadableStream,
+  spec: {
+    readonly chunks: Buffer[];
+    readonly maxBuffer: number;
+    readonly onOverflow: () => void;
+  },
+): void {
+  let totalLen = 0;
+  stream.on("data", (chunk: Buffer) => {
+    totalLen += chunk.length;
+    if (totalLen > spec.maxBuffer) {
+      spec.onOverflow();
+      return;
+    }
+    spec.chunks.push(chunk);
+  });
+}
+
+function wirePluginStreams(
+  child: ReturnType<typeof spawn>,
+  spec: {
+    readonly stdoutChunks: Buffer[];
+    readonly stderrChunks: Buffer[];
+    readonly maxBuffer: number;
+    readonly fail: (err: Error) => void;
+  },
+): void {
+  if (child.stdout) {
+    attachStreamCollector(child.stdout, {
+      chunks: spec.stdoutChunks,
+      maxBuffer: spec.maxBuffer,
+      onOverflow: () => {
+        spec.fail(new Error("plugin-stdout-max-buffer"));
+      },
+    });
+  }
+  if (child.stderr) {
+    attachStreamCollector(child.stderr, {
+      chunks: spec.stderrChunks,
+      maxBuffer: spec.maxBuffer,
+      onOverflow: () => {
+        spec.fail(new Error("plugin-stderr-max-buffer"));
+      },
+    });
+  }
+}
+
+function handlePluginClose(
+  chunks: {
+    readonly stdoutChunks: Buffer[];
+    readonly stderrChunks: Buffer[];
+  },
+  outcome: {
+    readonly code: number | null;
+    readonly signal: NodeJS.Signals | null;
+    readonly resolvePromise: (val: {
+      readonly stdout: string;
+      readonly stderr: string;
+    }) => void;
+    readonly rejectPromise: (err: Error) => void;
+  },
+): void {
+  const stdout = Buffer.concat(chunks.stdoutChunks).toString("utf8");
+  const stderr = Buffer.concat(chunks.stderrChunks).toString("utf8");
+  if (outcome.code === 0) {
+    outcome.resolvePromise({ stdout, stderr });
+    return;
+  }
+  const tag = String(outcome.code ?? outcome.signal ?? "unknown");
+  outcome.rejectPromise(
+    new Error(`plugin-exit-${tag}:${stderr.slice(0, 400)}`),
+  );
+}
+
+interface PluginExecContext {
+  readonly options: PluginExecOptions;
+  readonly resolvePromise: (val: {
+    readonly stdout: string;
+    readonly stderr: string;
+  }) => void;
+  readonly rejectPromise: (err: Error) => void;
+}
+
+function wirePluginChildLifecycle(
+  child: ReturnType<typeof spawn>,
+  context: PluginExecContext,
+): void {
+  const stdoutChunks: Buffer[] = [];
+  const stderrChunks: Buffer[] = [];
+  let settled = false;
+  const onAbort = (): void => {
+    fail(new Error("plugin-aborted"));
+  };
+  const timer = setTimeout(() => {
+    fail(new Error("plugin-timeout"));
+  }, context.options.timeoutMs);
+  const finish = (cb: () => void): void => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    context.options.signal?.removeEventListener("abort", onAbort);
+    cb();
+  };
+  const fail = (err: Error): void => {
+    finish(() => {
+      child.kill("SIGKILL");
+      context.rejectPromise(err);
+    });
+  };
+  if (context.options.signal?.aborted) {
+    onAbort();
+    return;
+  }
+  context.options.signal?.addEventListener("abort", onAbort, { once: true });
+  wirePluginStreams(child, {
+    stdoutChunks,
+    stderrChunks,
+    maxBuffer: context.options.maxBuffer,
+    fail,
+  });
+  child.on("error", fail);
+  child.on("close", (code, signal) => {
+    finish(() => {
+      handlePluginClose(
+        { stdoutChunks, stderrChunks },
+        { code, signal, ...context },
+      );
+    });
+  });
+  child.stdin?.end(context.options.stdinPayload, "utf8");
+}
+
+function runNodeScriptWithStdin(
+  options: PluginExecOptions,
+): Promise<{ readonly stdout: string; readonly stderr: string }> {
+  return new Promise((resolvePromise, rejectPromise) => {
+    const child = spawn(
+      process.execPath,
+      ["--input-type=module", "-e", options.script],
+      {
+        stdio: ["pipe", "pipe", "pipe"],
+        env: buildSanitizedEnv(options.isolatedHomeDir),
+      },
+    );
+    wirePluginChildLifecycle(child, {
+      options,
+      resolvePromise,
+      rejectPromise,
+    });
+  });
+}
 
 function decodePluginStats(raw: unknown): StrategyStats {
   const base = createEmptyStats();
@@ -76,45 +239,40 @@ async function runExternalPluginTask(
   input: StrategyRunInput,
   plugin: {
     readonly modUrl: string;
-    readonly cfgJson: string;
+    readonly cfg: Readonly<Record<string, unknown>>;
     readonly defaultModelId: string;
   },
 ): Promise<StrategyRunOutput> {
-  const payload = JSON.stringify({
-    task: input.task,
-    worktree: {
-      tempRoot: input.worktree.tempRoot,
-      workDir: input.worktree.workDir,
-      isolatedHomeDir: input.worktree.isolatedHomeDir,
-      baseCommitSha: input.worktree.baseCommitSha,
-      baseHashes: input.worktree.baseHashes,
+  const stdinPayload = JSON.stringify({
+    modUrl: plugin.modUrl,
+    cfg: plugin.cfg,
+    run: {
+      task: input.task,
+      worktree: {
+        tempRoot: input.worktree.tempRoot,
+        workDir: input.worktree.workDir,
+        isolatedHomeDir: input.worktree.isolatedHomeDir,
+        baseCommitSha: input.worktree.baseCommitSha,
+        baseHashes: input.worktree.baseHashes,
+      },
+      budgets: input.budgets,
+      sampling: input.sampling,
+      promptTemplates: input.promptTemplates,
+      modelId: input.modelId,
+      endpoint: input.endpoint,
+      credentials: input.credentials,
+      networkSandbox: input.networkSandbox,
+      attempt: input.attempt ?? 1,
     },
-    budgets: input.budgets,
-    sampling: input.sampling,
-    promptTemplates: input.promptTemplates,
-    modelId: input.modelId,
-    endpoint: input.endpoint,
-    credentials: input.credentials,
-    networkSandbox: input.networkSandbox,
-    attempt: input.attempt ?? 1,
   });
-  const res = await execFileAsync(
-    process.execPath,
-    [
-      "--input-type=module",
-      "-e",
-      RUN_PLUGIN_SCRIPT,
-      plugin.modUrl,
-      plugin.cfgJson,
-      payload,
-    ],
-    {
-      timeout: input.budgets.wallTimeoutMs,
-      maxBuffer: 8 * 1024 * 1024,
-      ...(input.signal === undefined ? {} : { signal: input.signal }),
-      killSignal: "SIGKILL",
-    },
-  );
+  const res = await runNodeScriptWithStdin({
+    script: RUN_PLUGIN_SCRIPT,
+    stdinPayload,
+    isolatedHomeDir: input.worktree.isolatedHomeDir,
+    timeoutMs: input.budgets.wallTimeoutMs,
+    maxBuffer: 8 * 1024 * 1024,
+    ...(input.signal === undefined ? {} : { signal: input.signal }),
+  });
   const parsed = parseJsonText(res.stdout);
   const obj = isRecord(parsed) ? parsed : {};
   const metadata = isRecord(obj["metadata"]) ? obj["metadata"] : undefined;
@@ -133,16 +291,26 @@ export async function loadExternalStrategy(options: {
 }): Promise<BenchmarkStrategy> {
   const absPath = resolve(options.strategyModulePath);
   const modUrl = pathToFileURL(absPath).href;
-  const cfgJson = JSON.stringify({
+  const cfg = {
     corpusManifest: options.corpusManifest,
     armId: options.armId,
     options: {},
-  });
-  const { stdout } = await execFileAsync(
-    process.execPath,
-    ["--input-type=module", "-e", INSPECT_PLUGIN_SCRIPT, modUrl, cfgJson],
-    { timeout: 15_000, maxBuffer: 4 * 1024 * 1024 },
-  );
+  };
+  const inspectHome = await mkdtemp(join(tmpdir(), "cloving-plugin-inspect-"));
+  let stdout: string;
+  try {
+    await mkdir(join(inspectHome, "tmp"), { recursive: true });
+    const res = await runNodeScriptWithStdin({
+      script: INSPECT_PLUGIN_SCRIPT,
+      stdinPayload: JSON.stringify({ modUrl, cfg }),
+      isolatedHomeDir: inspectHome,
+      timeoutMs: 15_000,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+    stdout = res.stdout;
+  } finally {
+    await rm(inspectHome, { recursive: true, force: true });
+  }
   const metaRaw = parseJsonText(stdout);
   if (!isRecord(metaRaw)) {
     throw new Error(`Invalid strategy module ${absPath}: invalid metadata`);
@@ -165,6 +333,6 @@ export async function loadExternalStrategy(options: {
     toolNames: readStringArray(metaRaw["toolNames"]),
     modulePath: absPath,
     runTask: (input: StrategyRunInput): Promise<StrategyRunOutput> =>
-      runExternalPluginTask(input, { modUrl, cfgJson, defaultModelId }),
+      runExternalPluginTask(input, { modUrl, cfg, defaultModelId }),
   };
 }

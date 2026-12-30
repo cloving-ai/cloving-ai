@@ -8,8 +8,6 @@ import type {
   PricingAssumptions,
   PricingModelInfo,
   PromptTemplates,
-  RunManifestProvenance,
-  RunRecord,
   SolutionBundle,
   TaskDefinition,
 } from "./types.ts";
@@ -263,88 +261,5 @@ export function decodeCorpusManifest(raw: unknown): CorpusManifest {
     pricingAssumptions: decodePricing(obj["pricingAssumptions"]),
     promptTemplates: decodeTemplates(obj["promptTemplates"]),
     tasks: tasksRaw.map(decodeManifestTask),
-  };
-}
-
-function readOptionalString(value: unknown): string | null | undefined {
-  if (value === null) return null;
-  return typeof value === "string" ? value : undefined;
-}
-
-export function decodeRunRecord(raw: unknown): RunRecord {
-  const obj = requireRecord(raw, "runRecord");
-  const failureClass =
-    typeof obj["failureClass"] === "string" ? obj["failureClass"] : undefined;
-  const budgetExceeded = readOptionalString(obj["budgetExceeded"]);
-  const error = readOptionalString(obj["error"]);
-  return {
-    taskId: readString(obj["taskId"]),
-    split: readString(obj["split"], "unknown"),
-    category: readString(obj["category"], "unknown"),
-    language: readString(obj["language"], "unknown"),
-    arm: readString(obj["arm"], "unknown"),
-    modelId: readString(obj["modelId"], "unknown"),
-    verifiedPass: readBoolean(obj["verifiedPass"]),
-    testsOk: readBoolean(obj["testsOk"]),
-    scopeOk: readBoolean(obj["scopeOk"]),
-    testIntegrityOk: readBoolean(obj["testIntegrityOk"]),
-    structuralOk: readBoolean(obj["structuralOk"]),
-    syntaxOk: readBoolean(obj["syntaxOk"]),
-    failures: readStringArray(obj["failures"]),
-    turns: readNumber(obj["turns"]),
-    retries: readNumber(obj["retries"]),
-    apiRetries: readNumber(obj["apiRetries"]),
-    editAttempts: readNumber(obj["editAttempts"]),
-    editSuccesses: readNumber(obj["editSuccesses"]),
-    editFailures: readNumber(obj["editFailures"]),
-    invalidEdits: readNumber(obj["invalidEdits"]),
-    ambiguousEditErrors: readNumber(obj["ambiguousEditErrors"]),
-    testRuns: readNumber(obj["testRuns"]),
-    inputTokens: readNumber(obj["inputTokens"]),
-    cachedInputTokens: readNumber(obj["cachedInputTokens"]),
-    cacheCreationTokens: readNumber(obj["cacheCreationTokens"]),
-    outputTokens: readNumber(obj["outputTokens"]),
-    reasoningTokens: readNumber(obj["reasoningTokens"]),
-    totalTokens: readNumber(obj["totalTokens"]),
-    wallTimeMs: readNumber(obj["wallTimeMs"]),
-    apiCostUsd: readNumber(obj["apiCostUsd"]),
-    amortizedComputeUsd: readNumber(obj["amortizedComputeUsd"]),
-    ...(failureClass === undefined ? {} : { failureClass }),
-    ...(budgetExceeded === undefined ? {} : { budgetExceeded }),
-    ...(error === undefined ? {} : { error }),
-  };
-}
-
-export function decodeRunRecords(rawText: string): RunRecord[] {
-  const trimmed = rawText.trim();
-  if (trimmed.length === 0) return [];
-  if (trimmed.startsWith("[")) {
-    return decodeJsonArrayRecords(trimmed);
-  }
-  return trimmed
-    .split(/\r?\n/)
-    .filter((line) => line.trim().length > 0)
-    .map((line) => decodeRunRecord(parseJsonText(line)));
-}
-
-function decodeJsonArrayRecords(trimmed: string): RunRecord[] {
-  const parsed = parseJsonText(trimmed);
-  if (!Array.isArray(parsed)) throw new Error("expected-json-array-results");
-  return parsed.map(decodeRunRecord);
-}
-
-export function decodeRunManifest(raw: unknown): RunManifestProvenance | null {
-  if (!isRecord(raw)) return null;
-  const corpus = isRecord(raw["corpus"]) ? raw["corpus"] : undefined;
-  const harness = isRecord(raw["harness"]) ? raw["harness"] : undefined;
-  const corpusSha = readOptionalString(corpus?.["corpusManifestSha256"]);
-  const harnessSha = readOptionalString(harness?.["harnessSha256"]);
-  return {
-    ...(corpusSha === undefined
-      ? {}
-      : { corpus: { corpusManifestSha256: corpusSha } }),
-    ...(harnessSha === undefined
-      ? {}
-      : { harness: { harnessSha256: harnessSha } }),
   };
 }

@@ -12,6 +12,7 @@ const INVALID_EDIT_ERRORS = new Set([
   "invalid-worker-write",
   "invalid-worker-path",
   "outside-worker-edit-scope",
+  "forbidden-git-path",
   "worker-edit-alias",
 ]);
 
@@ -94,8 +95,12 @@ export async function resolveWorkspacePath(
   ) {
     throw new Error("outside-worker-edit-scope");
   }
+  const normalizedSegments = rel.split(sep).filter(Boolean);
+  if (normalizedSegments.includes(".git")) {
+    throw new Error("forbidden-git-path");
+  }
   await verifyNoSymlinkEscape(target, root);
-  return { absPath: target, relPath: rel.split(sep).join("/") };
+  return { absPath: target, relPath: normalizedSegments.join("/") };
 }
 
 function parseEditFields(edit: unknown): {

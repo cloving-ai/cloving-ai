@@ -8,10 +8,12 @@ import {
   testReproducibility,
   testWorktreeLifecycle,
 } from "./test-harness-core.ts";
+import { testHardeningControls } from "./test-harness-hardening.ts";
 import {
   testHoldoutIsolation,
   testPluginProvenanceAndCompare,
 } from "./test-harness-isolation.ts";
+import { testResumeAndCliHardening } from "./test-harness-resume.ts";
 import { testSecurityAndValidationGuards } from "./test-harness-security.ts";
 import { loadCorpusManifest } from "./workspace-bundle.ts";
 
@@ -74,6 +76,14 @@ export async function runTestHarness(): Promise<void> {
     [
       "security-guards: path-independent holdout hash, post-test mutation, dangling symlink, frontier env, concurrency & resume validation",
       () => testSecurityAndValidationGuards(manifest),
+    ],
+    [
+      "hardening: external gitDir, Seatbelt holdout/write denial, plugin stdin/env, early-exit gate, commit rollback, pycache isolation",
+      () => testHardeningControls(manifest),
+    ],
+    [
+      "resume-and-cli: full RunRecord round-trip, taskIds/harness/plugin resume checks, task.json SHA-256, atomic/corrupt resume, strict flags, failed Claude cost",
+      () => testResumeAndCliHardening(manifest),
     ],
   ];
   const results: TestResultEntry[] = [];

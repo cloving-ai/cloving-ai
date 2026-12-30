@@ -18,6 +18,18 @@ import {
 
 const execFileAsync = promisify(execFile);
 const DETERMINISTIC_GIT_DATE = "2026-01-01T00:00:00Z";
+const GIT_SECURITY_ARGS: readonly string[] = [
+  "-c",
+  "core.fsmonitor=false",
+  "-c",
+  "core.hooksPath=/dev/null",
+];
+
+interface GitContext {
+  readonly workDir: string;
+  readonly gitDir: string;
+  readonly isolatedHomeDir: string;
+}
 
 function gitEnv(isolatedHomeDir: string): Record<string, string> {
   return {
@@ -39,10 +51,18 @@ function gitEnv(isolatedHomeDir: string): Record<string, string> {
 
 async function runGit(
   args: readonly string[],
-  context: { readonly cwd: string; readonly isolatedHomeDir: string },
+  context: GitContext,
 ): Promise<{ readonly stdout: string; readonly stderr: string }> {
-  const { stdout, stderr } = await execFileAsync("git", [...args], {
-    cwd: context.cwd,
+  const fullArgs = [
+    ...GIT_SECURITY_ARGS,
+    "--git-dir",
+    context.gitDir,
+    "--work-tree",
+    context.workDir,
+    ...args,
+  ];
+  const { stdout, stderr } = await execFileAsync("git", fullArgs, {
+    cwd: context.workDir,
     env: gitEnv(context.isolatedHomeDir),
     maxBuffer: 8 * 1024 * 1024,
     timeout: 15_000,
@@ -59,7 +79,7 @@ export interface CreateWorktreeOptions {
 
 async function initGitRepo(
   taskId: string,
-  context: { readonly cwd: string; readonly isolatedHomeDir: string },
+  context: GitContext,
 ): Promise<string> {
   await runGit(["init", "-q", "-b", "main"], context);
   await runGit(["config", "user.name", "cloving-bench"], context);
@@ -87,6 +107,7 @@ export async function createTaskWorktree(
     join(tmpdir(), `cloving-wt-${safeArm}-${safeTask}-`),
   );
   const workDir = join(tempRoot, "workspace");
+  const gitDir = join(tempRoot, "gitdir");
   const isolatedHomeDir = join(tempRoot, "home");
   await mkdir(workDir, { recursive: true });
   await mkdir(join(isolatedHomeDir, "tmp"), { recursive: true });
@@ -97,21 +118,22 @@ export async function createTaskWorktree(
   } else {
     throw new Error("missing-worktree-source");
   }
-  const gitContext = { cwd: workDir, isolatedHomeDir };
+  const gitContext: GitContext = { workDir, gitDir, isolatedHomeDir };
   const baseCommitSha = await initGitRepo(options.taskId, gitContext);
   const baseHashes = await hashWorkspace(workDir);
   let cleanedUp = false;
   return {
     tempRoot,
     workDir,
+    gitDir,
     isolatedHomeDir,
     baseCommitSha,
     baseHashes,
     async inspectGitDiff(): Promise<GitDiffSummary> {
-      return inspectWorktreeGitDiff(workDir, isolatedHomeDir);
+      return inspectWorktreeGitDiff(gitContext, baseCommitSha);
     },
     async resetToBase(): Promise<void> {
-      await runGit(["reset", "--hard", "-q", "HEAD"], gitContext);
+      await runGit(["reset", "--hard", "-q", baseCommitSha], gitContext);
       await runGit(["clean", "-fdxq"], gitContext);
     },
     async cleanup(): Promise<void> {
@@ -136,7 +158,7 @@ function isIgnoredDiffPath(pathText: string): boolean {
   );
 }
 
-function parseStatusLines(statusOut: string): {
+function parseNameStatusLines(nameStatusOut: string): {
   readonly modifiedPaths: string[];
   readonly createdPaths: string[];
   readonly deletedPaths: string[];
@@ -146,17 +168,29 @@ function parseStatusLines(statusOut: string): {
   const createdPaths: string[] = [];
   const deletedPaths: string[] = [];
   const statusEntries: GitDiffStatusEntry[] = [];
-  for (const rawLine of statusOut.split(/\r?\n/)) {
+  for (const rawLine of nameStatusOut.split(/\r?\n/)) {
     if (rawLine.length === 0) continue;
-    const code = rawLine.slice(0, 2);
-    const relPath = rawLine.slice(3).trim();
+    const parts = rawLine.split("\t");
+    const code = (parts[0] ?? "").trim();
+    const relPath = (parts[1] ?? "").trim();
     if (relPath.length === 0 || isIgnoredDiffPath(relPath)) continue;
     statusEntries.push({ code, path: relPath });
-    if (code === "??") createdPaths.push(relPath);
-    else if (code.includes("D")) deletedPaths.push(relPath);
+    if (code.startsWith("A")) createdPaths.push(relPath);
+    else if (code.startsWith("D")) deletedPaths.push(relPath);
     else modifiedPaths.push(relPath);
   }
   return { modifiedPaths, createdPaths, deletedPaths, statusEntries };
+}
+
+function parseUntrackedLines(statusOut: string): string[] {
+  const untracked: string[] = [];
+  for (const rawLine of statusOut.split(/\r?\n/)) {
+    if (!rawLine.startsWith("?? ")) continue;
+    const relPath = rawLine.slice(3).trim();
+    if (relPath.length === 0 || isIgnoredDiffPath(relPath)) continue;
+    untracked.push(relPath);
+  }
+  return untracked;
 }
 
 function parseNumstatToken(token: string | undefined): number {
@@ -197,48 +231,70 @@ async function countCreatedLines(
   return lines;
 }
 
-export async function inspectWorktreeGitDiff(
-  workDir: string,
-  isolatedHomeDir: string,
-): Promise<GitDiffSummary> {
-  const ctx = { cwd: workDir, isolatedHomeDir };
-  const { stdout: statusOut } = await runGit(
-    ["status", "--porcelain=v1", "-uall"],
-    ctx,
-  );
-  const { stdout: numstatOut } = await runGit(
-    ["diff", "--numstat", "HEAD"],
-    ctx,
-  );
-  const { stdout: patchOut } = await runGit(
-    ["diff", "--no-color", "HEAD"],
-    ctx,
-  );
-  const parsedStatus = parseStatusLines(statusOut);
-  const numstat = parseNumstat(numstatOut);
-  const extraAdded = await countCreatedLines(
-    workDir,
-    parsedStatus.createdPaths,
-  );
-  const addedLines = numstat.addedLines + extraAdded;
-  const deletedLines = numstat.deletedLines;
-  const modifiedPaths = [...parsedStatus.modifiedPaths].sort();
-  const createdPaths = [...parsedStatus.createdPaths].sort();
-  const deletedPaths = [...parsedStatus.deletedPaths].sort();
+function assembleGitDiffSummary(parts: {
+  readonly tracked: ReturnType<typeof parseNameStatusLines>;
+  readonly untrackedPaths: readonly string[];
+  readonly addedLines: number;
+  readonly deletedLines: number;
+  readonly patch: string;
+}): GitDiffSummary {
+  const modifiedPaths = [...parts.tracked.modifiedPaths].sort();
+  const createdPaths = [
+    ...new Set([...parts.tracked.createdPaths, ...parts.untrackedPaths]),
+  ].sort();
+  const deletedPaths = [...parts.tracked.deletedPaths].sort();
   const touchedPaths = [
     ...new Set([...modifiedPaths, ...createdPaths, ...deletedPaths]),
   ].sort();
+  const statusEntries: GitDiffStatusEntry[] = [
+    ...parts.tracked.statusEntries,
+    ...parts.untrackedPaths.map((pathText) => ({ code: "??", path: pathText })),
+  ];
   return {
     touchedPaths,
     modifiedPaths,
     createdPaths,
     deletedPaths,
-    addedLines,
-    deletedLines,
-    totalGitDiffLines: addedLines + deletedLines,
-    statusEntries: parsedStatus.statusEntries,
-    patch: patchOut,
+    addedLines: parts.addedLines,
+    deletedLines: parts.deletedLines,
+    totalGitDiffLines: parts.addedLines + parts.deletedLines,
+    statusEntries,
+    patch: parts.patch,
   };
+}
+
+export async function inspectWorktreeGitDiff(
+  context: GitContext,
+  baseCommitSha: string,
+): Promise<GitDiffSummary> {
+  const commonDiff = ["--no-renames", "--no-ext-diff", "--no-textconv"];
+  const { stdout: nameStatusOut } = await runGit(
+    ["diff", "--name-status", ...commonDiff, baseCommitSha],
+    context,
+  );
+  const { stdout: statusOut } = await runGit(
+    ["status", "--porcelain=v1", "-uall"],
+    context,
+  );
+  const { stdout: numstatOut } = await runGit(
+    ["diff", "--numstat", ...commonDiff, baseCommitSha],
+    context,
+  );
+  const { stdout: patchOut } = await runGit(
+    ["diff", "--no-color", "--no-ext-diff", "--no-textconv", baseCommitSha],
+    context,
+  );
+  const tracked = parseNameStatusLines(nameStatusOut);
+  const untrackedPaths = parseUntrackedLines(statusOut);
+  const numstat = parseNumstat(numstatOut);
+  const extraAdded = await countCreatedLines(context.workDir, untrackedPaths);
+  return assembleGitDiffSummary({
+    tracked,
+    untrackedPaths,
+    addedLines: numstat.addedLines + extraAdded,
+    deletedLines: numstat.deletedLines,
+    patch: patchOut,
+  });
 }
 
 export interface HoldoutIsolationCheck {

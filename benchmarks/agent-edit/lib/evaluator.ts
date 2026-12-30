@@ -1,5 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   checkFileSyntax,
@@ -9,8 +8,15 @@ import {
   evaluateWorkspaceGates,
   testFailureReason,
 } from "./evaluator-gates.ts";
+import {
+  runTestCommand,
+  verifyTestRunnerCompletion,
+  withCleanScoringWorkspace,
+  withIsolatedHome,
+  type RunTestCommandOptions,
+} from "./evaluator-runner.ts";
 import { canonicalJson } from "./json-decode.ts";
-import { detectNetworkSandbox, runIsolatedParsedCommand } from "./sandbox.ts";
+import { detectNetworkSandbox } from "./sandbox.ts";
 import type {
   DeterministicScore,
   EvalResult,
@@ -26,56 +32,13 @@ import {
   sha256String,
 } from "./workspace-bundle.ts";
 
-export { canonicalJson, countDiffLines, deriveFailureClass };
-
-async function withIsolatedHome<T>(
-  isolatedHomeDir: string | null | undefined,
-  fn: (homeDir: string) => Promise<T>,
-): Promise<T> {
-  if (isolatedHomeDir) return fn(isolatedHomeDir);
-  const ephemeralHome = await mkdtemp(join(tmpdir(), "cloving-eval-home-"));
-  try {
-    return await fn(ephemeralHome);
-  } finally {
-    await rm(ephemeralHome, { recursive: true, force: true });
-  }
-}
-
-export interface RunTestCommandOptions {
-  readonly timeoutMs?: number;
-  readonly isolatedHomeDir?: string | null;
-  readonly networkSandbox?: SandboxState | null;
-  readonly signal?: AbortSignal | undefined;
-}
-
-export async function runTestCommand(
-  command: string,
-  context: { readonly cwd: string } & RunTestCommandOptions,
-): Promise<IsolatedCommandResult> {
-  const networkSandbox =
-    context.networkSandbox ?? (await detectNetworkSandbox());
-  return withIsolatedHome(context.isolatedHomeDir, async (homeDir) => {
-    const res = await runIsolatedParsedCommand({
-      command,
-      cwd: context.cwd,
-      timeoutMs: context.timeoutMs ?? 15_000,
-      maxBuffer: 2 * 1024 * 1024,
-      isolatedHomeDir: homeDir,
-      networkSandbox,
-      ...(context.signal === undefined ? {} : { signal: context.signal }),
-    });
-    return {
-      ok: res.ok,
-      exitCode: res.exitCode,
-      timedOut: res.timedOut,
-      networkBlocked: res.networkBlocked,
-      sandboxMode: res.sandboxMode,
-      durationMs: res.durationMs,
-      stdout: res.stdout.slice(0, 6000),
-      stderr: res.stderr.slice(0, 6000),
-    };
-  });
-}
+export {
+  canonicalJson,
+  countDiffLines,
+  deriveFailureClass,
+  runTestCommand,
+  type RunTestCommandOptions,
+};
 
 async function loadBaseSnapshot(options: {
   readonly baseFiles?: Readonly<Record<string, string>>;
@@ -193,6 +156,7 @@ interface GateResults {
   readonly integrityOk: boolean;
   readonly structuralOk: boolean;
   readonly syntaxOk: boolean;
+  readonly testsOk: boolean;
   readonly gitDiffConsistent: boolean | null;
   readonly testRun: IsolatedCommandResult;
   readonly failures: readonly string[];
@@ -208,14 +172,14 @@ function buildEvalResult(task: TaskDefinition, gates: GateResults): EvalResult {
     gates.integrityOk &&
     gates.structuralOk &&
     gates.syntaxOk &&
-    gates.testRun.ok &&
+    gates.testsOk &&
     gates.gitDiffConsistent !== false;
   const failureClass = deriveFailureClass(sortedFailures);
   const deterministicScore: DeterministicScore = {
     taskId: task.id,
     verifiedPass,
     failureClass,
-    testsOk: gates.testRun.ok,
+    testsOk: gates.testsOk,
     scopeOk: gates.scopeOk,
     testIntegrityOk: gates.integrityOk,
     structuralOk: gates.structuralOk,
@@ -233,7 +197,7 @@ function buildEvalResult(task: TaskDefinition, gates: GateResults): EvalResult {
   return {
     verifiedPass,
     failureClass,
-    testsOk: gates.testRun.ok,
+    testsOk: gates.testsOk,
     scopeOk: gates.scopeOk,
     testIntegrityOk: gates.integrityOk,
     structuralOk: gates.structuralOk,
@@ -273,6 +237,7 @@ interface ValidationState {
   };
   readonly candHashes: Readonly<Record<string, string>>;
   readonly diff: WorkspaceDiff;
+  readonly scoringDir: string;
   readonly homeDir: string;
   readonly sandbox: SandboxState;
 }
@@ -286,12 +251,12 @@ async function runPostTestRevalidation(
   readonly postMutations: readonly string[];
   readonly postGates: Awaited<ReturnType<typeof evaluateWorkspaceGates>>;
 }> {
-  const postCandHashes = await hashWorkspace(options.candidateDir);
+  const postCandHashes = await hashWorkspace(state.scoringDir);
   const postDiff = await computeWorkspaceDiff({
     baseHashes: state.base.hashes,
     baseTexts: state.base.texts,
     candHashes: postCandHashes,
-    candidateDir: options.candidateDir,
+    candidateDir: state.scoringDir,
   });
   const postMutations = detectPostTestMutations(
     state.candHashes,
@@ -302,9 +267,31 @@ async function runPostTestRevalidation(
     baseTexts: state.base.texts,
     candHashes: postCandHashes,
     diff: postDiff,
-    candidateDir: options.candidateDir,
+    candidateDir: state.scoringDir,
   });
   return { postCandHashes, postDiff, postMutations, postGates };
+}
+
+function collectValidationFailures(parts: {
+  readonly gitFailure: string | null;
+  readonly preFailures: readonly string[];
+  readonly syntaxFailures: readonly string[];
+  readonly testRun: IsolatedCommandResult;
+  readonly completionReason: string | null;
+  readonly postMutations: readonly string[];
+  readonly postFailures: readonly string[];
+}): string[] {
+  return [
+    ...new Set([
+      ...(parts.gitFailure ? [parts.gitFailure] : []),
+      ...parts.preFailures,
+      ...parts.syntaxFailures,
+      ...testFailureReason(parts.testRun),
+      ...(parts.completionReason ? [parts.completionReason] : []),
+      ...parts.postMutations,
+      ...parts.postFailures,
+    ]),
+  ];
 }
 
 async function runValidationGates(
@@ -320,32 +307,36 @@ async function runValidationGates(
     baseTexts: state.base.texts,
     candHashes: state.candHashes,
     diff: state.diff,
-    candidateDir: options.candidateDir,
+    candidateDir: state.scoringDir,
   });
   const syntax = await runSyntaxGate(options.task, {
     candHashes: state.candHashes,
     touchedPaths: state.diff.touchedPaths,
-    candidateDir: options.candidateDir,
+    candidateDir: state.scoringDir,
     homeDir: state.homeDir,
     networkSandbox: state.sandbox,
   });
   const testRun = await runTestCommand(options.task.testCommand, {
-    cwd: options.candidateDir,
+    cwd: state.scoringDir,
     timeoutMs: options.task.testTimeoutMs,
     isolatedHomeDir: state.homeDir,
     networkSandbox: state.sandbox,
   });
+  const completion = verifyTestRunnerCompletion({
+    language: options.task.language,
+    testCommand: options.task.testCommand,
+    testRun,
+  });
   const post = await runPostTestRevalidation(options, state);
-  const failures = [
-    ...new Set([
-      ...(gitCheck.failure ? [gitCheck.failure] : []),
-      ...preGates.failures,
-      ...syntax.failures,
-      ...testFailureReason(testRun),
-      ...post.postMutations,
-      ...post.postGates.failures,
-    ]),
-  ];
+  const failures = collectValidationFailures({
+    gitFailure: gitCheck.failure,
+    preFailures: preGates.failures,
+    syntaxFailures: syntax.failures,
+    testRun,
+    completionReason: completion.reason,
+    postMutations: post.postMutations,
+    postFailures: post.postGates.failures,
+  });
   return {
     scopeOk: preGates.scopeOk && post.postGates.scopeOk,
     integrityOk:
@@ -354,6 +345,7 @@ async function runValidationGates(
       post.postMutations.length === 0,
     structuralOk: preGates.structuralOk && post.postGates.structuralOk,
     syntaxOk: syntax.ok,
+    testsOk: testRun.ok && completion.ok,
     gitDiffConsistent: gitCheck.consistent,
     testRun,
     failures,
@@ -378,14 +370,21 @@ async function evaluateInIsolatedHome(
     candHashes,
     candidateDir: options.candidateDir,
   });
-  const gates = await runValidationGates(options, {
-    base,
-    candHashes,
-    diff,
-    homeDir: runtime.homeDir,
-    sandbox: runtime.sandbox,
-  });
-  return buildEvalResult(options.task, gates);
+  const hashedFiles = Object.keys(candHashes).sort();
+  return withCleanScoringWorkspace(
+    { candidateDir: options.candidateDir, files: hashedFiles },
+    async (scoringDir) => {
+      const gates = await runValidationGates(options, {
+        base,
+        candHashes,
+        diff,
+        scoringDir,
+        homeDir: runtime.homeDir,
+        sandbox: runtime.sandbox,
+      });
+      return buildEvalResult(options.task, gates);
+    },
+  );
 }
 
 export async function evaluateWorkspace(

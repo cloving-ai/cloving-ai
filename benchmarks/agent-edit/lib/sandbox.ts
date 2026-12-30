@@ -3,6 +3,11 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { isRecord } from "./json-decode.ts";
+import {
+  buildSeatbeltProfile,
+  fallbackSandboxState,
+  probeDarwinSandbox,
+} from "./sandbox-profile.ts";
 import type { IsolatedCommandResult, SandboxState } from "./types.ts";
 
 const execFileAsync = promisify(execFile);
@@ -138,49 +143,6 @@ export function buildSanitizedEnv(
 
 let cachedNetworkSandbox: SandboxState | null = null;
 
-function fallbackSandbox(reason: string): SandboxState {
-  return {
-    mode: "none-fallback",
-    enforced: false,
-    binary: null,
-    profile: null,
-    reason,
-  };
-}
-
-async function probeDarwinSandbox(): Promise<SandboxState> {
-  try {
-    const { stdout } = await execFileAsync(
-      "/usr/bin/sandbox-exec",
-      [
-        "-p",
-        SEATBELT_DENY_NETWORK_PROFILE,
-        process.execPath,
-        "-e",
-        "process.stdout.write('sandbox-ok')",
-      ],
-      { timeout: 5_000 },
-    );
-    if (stdout.trim() === "sandbox-ok") {
-      return {
-        mode: "macos-seatbelt-deny-network",
-        enforced: true,
-        binary: "/usr/bin/sandbox-exec",
-        profile: SEATBELT_DENY_NETWORK_PROFILE,
-        reason: null,
-      };
-    }
-    return fallbackSandbox(
-      `sandbox-exec probe unexpected output: ${stdout.slice(0, 120)}`,
-    );
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return fallbackSandbox(
-      `sandbox-exec unavailable or nested-sandbox denied: ${msg.slice(0, 200)}`,
-    );
-  }
-}
-
 export async function detectNetworkSandbox(
   options: { readonly forceRefresh?: boolean } = {},
 ): Promise<SandboxState> {
@@ -191,7 +153,7 @@ export async function detectNetworkSandbox(
     cachedNetworkSandbox = await probeDarwinSandbox();
     return cachedNetworkSandbox;
   }
-  cachedNetworkSandbox = fallbackSandbox(
+  cachedNetworkSandbox = fallbackSandboxState(
     `no native deny-network sandbox configured for platform ${process.platform}`,
   );
   return cachedNetworkSandbox;
@@ -258,6 +220,7 @@ export interface IsolatedCommandOptions {
   readonly maxBuffer?: number;
   readonly isolatedHomeDir?: string | null;
   readonly networkSandbox?: SandboxState | null;
+  readonly benchRoot?: string;
   readonly extraEnv?: Readonly<Record<string, string>>;
   readonly signal?: AbortSignal | undefined;
 }
@@ -309,23 +272,35 @@ function formatErrorResult(
   };
 }
 
-function resolveExecTarget(
+async function resolveExecTarget(
   sandbox: SandboxState,
-  target: { readonly file: string; readonly args: readonly string[] },
-): {
+  target: {
+    readonly file: string;
+    readonly args: readonly string[];
+    readonly cwd: string;
+    readonly isolatedHomeDir: string;
+    readonly benchRoot?: string;
+  },
+): Promise<{
   readonly execBin: string;
   readonly execArgs: string[];
   readonly networkBlocked: boolean;
-} {
+}> {
   if (
     sandbox.enforced &&
-    sandbox.mode === "macos-seatbelt-deny-network" &&
-    sandbox.binary !== null &&
-    sandbox.profile !== null
+    sandbox.mode === "macos-seatbelt-isolated" &&
+    sandbox.binary !== null
   ) {
+    const profile = await buildSeatbeltProfile({
+      cwd: target.cwd,
+      isolatedHomeDir: target.isolatedHomeDir,
+      ...(target.benchRoot === undefined
+        ? {}
+        : { benchRoot: target.benchRoot }),
+    });
     return {
       execBin: sandbox.binary,
-      execArgs: ["-p", sandbox.profile, target.file, ...target.args],
+      execArgs: ["-p", profile, target.file, ...target.args],
       networkBlocked: true,
     };
   }
@@ -340,15 +315,20 @@ export async function runIsolatedCommand(
   options: IsolatedCommandOptions,
 ): Promise<IsolatedCommandResult> {
   const homeDir = options.isolatedHomeDir ?? "/tmp/cloving-bench-fallback-home";
-  if (options.isolatedHomeDir) await prepareHomeDirs(options.isolatedHomeDir);
+  await prepareHomeDirs(homeDir);
   const sandbox = options.networkSandbox ?? (await detectNetworkSandbox());
   const env = buildSanitizedEnv(
     homeDir,
     options.extraEnv ? { extraEnv: options.extraEnv } : {},
   );
-  const execTarget = resolveExecTarget(sandbox, {
+  const execTarget = await resolveExecTarget(sandbox, {
     file: options.file,
     args: options.args ?? [],
+    cwd: options.cwd,
+    isolatedHomeDir: homeDir,
+    ...(options.benchRoot === undefined
+      ? {}
+      : { benchRoot: options.benchRoot }),
   });
   const started = performance.now();
   try {

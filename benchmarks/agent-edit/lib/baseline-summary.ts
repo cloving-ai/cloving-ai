@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { summarizeRunRecords } from "./compare-stats.ts";
-import { decodeRunRecords } from "./json-decode.ts";
+import { decodeRunRecords } from "./json-decode-records.ts";
 import { BENCH_ROOT } from "./manifest.ts";
 import type { CorpusManifest, RunRecord } from "./types.ts";
 import { loadCorpusManifest } from "./workspace-bundle.ts";
