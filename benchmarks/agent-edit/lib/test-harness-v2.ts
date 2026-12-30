@@ -97,30 +97,32 @@ async function testGitCommonDirHomeAndOpenBlocked(
   });
   try {
     const gitCommon = await resolveGitCommonDir(join(BENCH_ROOT, "..", ".."));
+    const baseRun = {
+      cwd: wt.workDir,
+      isolatedHomeDir: wt.isolatedHomeDir,
+      networkSandbox: sandbox,
+    };
     if (gitCommon) {
+      const holdoutRef =
+        "HEAD:benchmarks/agent-edit/holdout-solutions/holdout-te-01-ts-ring-buffer.json";
       const gitProbe = await runIsolatedCommand({
+        ...baseRun,
         file: "git",
-        args: [
-          "--git-dir",
-          gitCommon,
-          "show",
-          "HEAD:benchmarks/agent-edit/holdout-solutions/holdout-te-01-ts-ring-buffer.json",
-        ],
-        cwd: wt.workDir,
-        isolatedHomeDir: wt.isolatedHomeDir,
-        networkSandbox: sandbox,
+        args: ["--git-dir", gitCommon, "show", holdoutRef],
       });
       expectEqual(gitProbe.ok, false);
+      expectMatch(
+        gitProbe.stderr,
+        /Operation not permitted|Permission denied|not a git repository/i,
+      );
     }
     const homeProbe = await runIsolatedCommand({
+      ...baseRun,
       file: process.execPath,
       args: [
         "-e",
         `const fs=require("node:fs");try{fs.readdirSync(${JSON.stringify(homedir())});process.stdout.write("READ")}catch(e){process.stdout.write("DENIED:"+e.code)}`,
       ],
-      cwd: wt.workDir,
-      isolatedHomeDir: wt.isolatedHomeDir,
-      networkSandbox: sandbox,
     });
     expectEqual(homeProbe.ok, true);
     expectMatch(homeProbe.stdout, /^DENIED:(EPERM|EACCES)/);
@@ -129,11 +131,9 @@ async function testGitCommonDirHomeAndOpenBlocked(
     await writeFile(cmdFile, `#!/bin/sh\ntouch "${markerFile}"\n`, "utf8");
     await chmod(cmdFile, 0o755);
     const openProbe = await runIsolatedCommand({
+      ...baseRun,
       file: "/usr/bin/open",
       args: [cmdFile],
-      cwd: wt.workDir,
-      isolatedHomeDir: wt.isolatedHomeDir,
-      networkSandbox: sandbox,
     });
     expectEqual(openProbe.ok, false);
     await expectRejects(() => stat(markerFile), { code: "ENOENT" });

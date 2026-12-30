@@ -39,6 +39,7 @@
     "benchmarks/agent-edit/lib/test-harness-resume.ts": "build",
     "benchmarks/agent-edit/lib/test-harness-security.ts": "build",
     "benchmarks/agent-edit/lib/test-harness-v2.ts": "build",
+    "benchmarks/agent-edit/lib/test-harness-v3.ts": "build",
     "benchmarks/agent-edit/lib/types.ts": "build",
     "benchmarks/agent-edit/lib/verify-oracle.ts": "build",
     "benchmarks/agent-edit/lib/worker-edit.ts": "build",

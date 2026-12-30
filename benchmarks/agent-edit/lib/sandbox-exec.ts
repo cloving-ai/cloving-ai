@@ -200,9 +200,19 @@ async function verifySeatbeltBoundaries(
       script: `const fs=require("node:fs");try{fs.readdirSync(${JSON.stringify(hostHome)});process.stdout.write("OPEN")}catch(e){process.stdout.write(e&&(e.code==="EPERM"||e.code==="EACCES")?"BLOCKED":"ERR:"+e.code)}`,
     },
     {
+      label: "tmp-sibling",
+      script:
+        'const fs=require("node:fs");try{fs.readdirSync("/private/tmp");process.stdout.write("OPEN")}catch(e){process.stdout.write(e&&(e.code==="EPERM"||e.code==="EACCES")?"BLOCKED":"ERR:"+e.code)}',
+    },
+    {
       label: "usr-bin-open",
       script:
         'const cp=require("node:child_process");try{cp.execFileSync("/usr/bin/open",["-h"]);process.stdout.write("OPEN")}catch(e){process.stdout.write(e&&(e.code==="EPERM"||e.code==="EACCES")?"BLOCKED":"ERR:"+(e.code||e.status))}',
+    },
+    {
+      label: "bin-launchctl",
+      script:
+        'const cp=require("node:child_process");try{cp.execFileSync("/bin/launchctl",["list"]);process.stdout.write("OPEN")}catch(e){process.stdout.write(e&&(e.code==="EPERM"||e.code==="EACCES")?"BLOCKED":"ERR:"+(e.code||e.status))}',
     },
   ];
   if (gitCommonDir) {

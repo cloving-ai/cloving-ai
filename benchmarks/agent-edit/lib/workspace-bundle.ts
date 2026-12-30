@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  chmod,
   lstat,
   mkdir,
   readdir,
@@ -80,6 +81,37 @@ export async function assertDirectoryIdentity(
   ) {
     throw new Error(`workspace-root-swapped:inode:${dirPath}`);
   }
+}
+
+export async function restoreWorkspacePermissions(
+  rootDir: string,
+): Promise<void> {
+  async function walk(current: string): Promise<void> {
+    let linkInfo: Awaited<ReturnType<typeof lstat>>;
+    try {
+      linkInfo = await lstat(current);
+    } catch {
+      return;
+    }
+    if (linkInfo.isSymbolicLink()) return;
+    if (linkInfo.isDirectory()) {
+      await chmod(current, 0o700).catch(() => undefined);
+      let names: string[];
+      try {
+        names = await readdir(current);
+      } catch {
+        return;
+      }
+      for (const name of names) {
+        await walk(join(current, name));
+      }
+      return;
+    }
+    if (linkInfo.isFile()) {
+      await chmod(current, 0o600).catch(() => undefined);
+    }
+  }
+  await walk(rootDir);
 }
 
 export async function listWorkspaceFiles(rootDir: string): Promise<string[]> {

@@ -20,7 +20,10 @@ import type {
   TaskDefinition,
   WorktreeHandle,
 } from "./types.ts";
-import { loadTaskDefinition } from "./workspace-bundle.ts";
+import {
+  loadTaskDefinition,
+  restoreWorkspacePermissions,
+} from "./workspace-bundle.ts";
 import { createTaskWorktree, verifyHoldoutIsolation } from "./worktree.ts";
 
 const OMLX_SETTINGS_PATH = join(homedir(), ".omlx", "settings.json");
@@ -212,6 +215,56 @@ async function assertHoldoutSafe(
   }
 }
 
+function buildErrorEvalResult(
+  task: TaskDefinition,
+  errMsg: string,
+): EvalResult {
+  const failures = [`runtime:${errMsg}`];
+  const deterministicScore = {
+    taskId: task.id,
+    verifiedPass: false,
+    failureClass: "provider_or_runtime_error",
+    testsOk: false,
+    scopeOk: false,
+    testIntegrityOk: false,
+    structuralOk: false,
+    syntaxOk: false,
+    gitDiffConsistent: null,
+    testExitCode: 1,
+    touchedPaths: [],
+    createdPaths: [],
+    deletedPaths: [],
+    totalDiffLines: 0,
+    failures,
+    baseFileSha256: {},
+    candidateFileSha256: {},
+  };
+  return {
+    verifiedPass: false,
+    failureClass: "provider_or_runtime_error",
+    testsOk: false,
+    scopeOk: false,
+    testIntegrityOk: false,
+    structuralOk: false,
+    syntaxOk: false,
+    gitDiffConsistent: null,
+    touchedPaths: [],
+    createdPaths: [],
+    deletedPaths: [],
+    totalDiffLines: 0,
+    testExitCode: 1,
+    testTimedOut: false,
+    testNetworkBlocked: false,
+    testSandboxMode: "error",
+    testDurationMs: 0,
+    testStdout: "",
+    testStderr: errMsg,
+    failures,
+    deterministicScore,
+    scoreSha256: "",
+  };
+}
+
 async function evaluateWorktree(
   task: TaskDefinition,
   context: {
@@ -219,6 +272,7 @@ async function evaluateWorktree(
     readonly sandbox: SandboxState;
   },
 ): Promise<EvalResult> {
+  await restoreWorkspacePermissions(context.worktree.workDir);
   const gitDiff = await context.worktree.inspectGitDiff();
   return evaluateWorkspace({
     task,
@@ -228,6 +282,45 @@ async function evaluateWorktree(
     networkSandbox: context.sandbox,
     gitDiff,
   });
+}
+
+async function scoreAfterTaskRun(
+  task: TaskDefinition,
+  context: {
+    readonly worktree: WorktreeHandle;
+    readonly sandbox: SandboxState;
+    readonly stats: StrategyStats;
+  },
+): Promise<{
+  readonly evalRes: EvalResult;
+  readonly gitAddedLines: number;
+  readonly gitDeletedLines: number;
+}> {
+  try {
+    await restoreWorkspacePermissions(context.worktree.workDir);
+    const gitDiff = await context.worktree.inspectGitDiff();
+    const evalRes = await evaluateWorkspace({
+      task,
+      baseFiles: task.workspaceFiles,
+      candidateDir: context.worktree.workDir,
+      isolatedHomeDir: null,
+      networkSandbox: context.sandbox,
+      gitDiff,
+    });
+    return {
+      evalRes,
+      gitAddedLines: gitDiff.addedLines,
+      gitDeletedLines: gitDiff.deletedLines,
+    };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    context.stats.error = context.stats.error ?? `post-run-eval-error:${msg}`;
+    return {
+      evalRes: buildErrorEvalResult(task, msg),
+      gitAddedLines: 0,
+      gitDeletedLines: 0,
+    };
+  }
 }
 
 export async function executeTaskRun(
@@ -264,14 +357,10 @@ export async function executeTaskRun(
           : null,
     });
     const wallTimeMs = Math.round(performance.now() - started);
-    const gitDiff = await worktree.inspectGitDiff();
-    const evalRes = await evaluateWorkspace({
-      task,
-      baseFiles: task.workspaceFiles,
-      candidateDir: worktree.workDir,
-      isolatedHomeDir: null,
-      networkSandbox: sandbox,
-      gitDiff,
+    const scored = await scoreAfterTaskRun(task, {
+      worktree,
+      sandbox,
+      stats: runResult.stats,
     });
     return buildTaskRecord(options, {
       modelId: runResult.modelId,
@@ -279,11 +368,12 @@ export async function executeTaskRun(
       wallTimeMs,
       baseCommitSha: worktree.baseCommitSha,
       stats: runResult.stats,
-      evalRes,
-      gitAddedLines: gitDiff.addedLines,
-      gitDeletedLines: gitDiff.deletedLines,
+      evalRes: scored.evalRes,
+      gitAddedLines: scored.gitAddedLines,
+      gitDeletedLines: scored.gitDeletedLines,
     });
   } finally {
+    await restoreWorkspacePermissions(worktree.workDir);
     await worktree.cleanup();
   }
 }

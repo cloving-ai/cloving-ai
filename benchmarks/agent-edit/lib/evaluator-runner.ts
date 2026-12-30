@@ -18,34 +18,42 @@ import { copyHashedWorkspace } from "./workspace-bundle.ts";
 const PROOF_PREFIX = "__CLOVING_TEST_PROOF__:";
 
 const PYTHON_UNITTEST_RUNNER = [
-  "import json, os, sys, unittest",
-  "cfg = json.loads(sys.stdin.read())",
-  'nonce = cfg["nonce"]',
-  "sys.path.insert(0, os.getcwd())",
-  'suite = unittest.defaultTestLoader.discover(cfg["startDir"], pattern=cfg["pattern"])',
-  "res = unittest.TextTestRunner(stream=sys.stderr, verbosity=1).run(suite)",
-  'payload = json.dumps({"testsRun": res.testsRun, "failures": len(res.failures), "errors": len(res.errors), "skipped": len(res.skipped), "ok": res.wasSuccessful()})',
-  'sys.stderr.write(f"\\n__CLOVING_TEST_PROOF__:{nonce}:{payload}\\n")',
-  "sys.stderr.flush()",
-  "sys.exit(0 if res.wasSuccessful() else 1)",
+  "def _cloving_run():",
+  "    import json, os, sys, unittest",
+  '    globals().pop("_entry", None)',
+  "    cfg = json.loads(sys.stdin.read())",
+  '    nonce = cfg.get("nonce")',
+  "    sys.path.insert(0, os.getcwd())",
+  '    suite = unittest.defaultTestLoader.discover(cfg["startDir"], pattern=cfg["pattern"])',
+  "    res = unittest.TextTestRunner(stream=sys.stderr, verbosity=1).run(suite)",
+  "    if nonce:",
+  '        payload = json.dumps({"testsRun": res.testsRun, "failures": len(res.failures), "errors": len(res.errors), "skipped": len(res.skipped), "ok": res.wasSuccessful()})',
+  '        sys.stderr.write(f"\\n__CLOVING_TEST_PROOF__:{nonce}:{payload}\\n")',
+  "        sys.stderr.flush()",
+  "    sys.exit(0 if res.wasSuccessful() else 1)",
+  "_entry = _cloving_run",
+  "del _cloving_run",
+  "_entry()",
 ].join("\n");
 
 const RUBY_TEST_RUNNER = [
-  'require "json"',
-  "cfg = JSON.parse(STDIN.read)",
-  'nonce = cfg["nonce"]',
-  'test_file = cfg["testFile"]',
-  "finished_load = false",
-  "at_exit do",
-  "  status = $!",
-  "  ok_exit = status.nil? || (status.is_a?(SystemExit) && status.success?)",
-  "  if finished_load && ok_exit",
-  '    STDERR.puts("__CLOVING_TEST_PROOF__:#{nonce}:ok")',
-  "    STDERR.flush",
+  "proc do",
+  '  require "json"',
+  "  cfg = JSON.parse(STDIN.read)",
+  '  nonce = cfg["nonce"]',
+  '  test_file = cfg["testFile"]',
+  "  finished_load = false",
+  "  at_exit do",
+  "    status = $!",
+  "    ok_exit = status.nil? || (status.is_a?(SystemExit) && status.success?)",
+  "    if finished_load && ok_exit",
+  '      STDERR.write("\\n__CLOVING_TEST_PROOF__:#{nonce}:ok\\n")',
+  "      STDERR.flush",
+  "    end",
   "  end",
-  "end",
-  "load(test_file)",
-  "finished_load = true",
+  "  load(test_file)",
+  "  finished_load = true",
+  "end.call",
 ].join("\n");
 
 export interface RunTestCommandOptions {
@@ -79,22 +87,7 @@ export function truncateKeepingTail(text: string, maxLen: number): string {
 
 function buildNodeReporterDataUrl(nonce: string): string {
   const prefix = JSON.stringify(`${PROOF_PREFIX}${nonce}:`);
-  const src = [
-    "export default async function*(source){",
-    "let p=0,f=0,k=0,t=0,c=0;",
-    "for await(const e of source){",
-    'if(e.type==="test:pass"){',
-    "if(e.data.skip)k++;",
-    "else if(e.data.todo)t++;",
-    'else if(e.data.details?.type!=="suite"&&e.data.name!==e.data.file&&!e.data.file?.endsWith("/"+e.data.name))p++;',
-    '}else if(e.type==="test:fail"){',
-    "f++;",
-    'if(e.data.details?.error?.failureType==="cancelledByParent")c++;',
-    "}",
-    "}",
-    `yield ${prefix}+JSON.stringify({p,f,k,t,c})+"\\n";`,
-    "}",
-  ].join("");
+  const src = `export default async function*(s){let p=0,f=0,k=0,t=0,c=0;for await(const e of s){if(e.type==="test:pass"){if(e.data.skip)k++;else if(e.data.todo)t++;else if(e.data.details?.type!=="suite"&&e.data.name!==e.data.file&&!e.data.file?.endsWith("/"+e.data.name))p++;}else if(e.type==="test:fail"){f++;if(e.data.details?.error?.failureType==="cancelledByParent")c++;}}yield ${prefix}+JSON.stringify({p,f,k,t,c})+"\\n";}`;
   return `data:text/javascript;base64,${Buffer.from(src, "utf8").toString("base64")}`;
 }
 
@@ -356,13 +349,22 @@ export async function runTestCommand(
 ): Promise<IsolatedCommandResult> {
   const networkSandbox =
     context.networkSandbox ?? (await detectNetworkSandbox());
-  const { file, args } = parseCommandArgv(command);
-  const adjustedArgs =
-    file === "python3" && !args.includes("-I") ? ["-I", ...args] : args;
+  const parsed = parseCommandArgv(command);
+  const isPythonUnittest =
+    parsed.file === "python3" &&
+    parsed.args.includes("unittest") &&
+    parsed.args.includes("discover");
+  const file = parsed.file;
+  const args = isPythonUnittest
+    ? ["-I", "-B", "-c", PYTHON_UNITTEST_RUNNER]
+    : parsed.args;
+  const stdinText = isPythonUnittest
+    ? JSON.stringify(parsePythonDiscoverFlags(parsed.args))
+    : undefined;
   return withIsolatedHome(context.isolatedHomeDir, async (homeDir) => {
     const res = await runIsolatedCommand({
       file,
-      args: adjustedArgs,
+      args,
       cwd: context.cwd,
       timeoutMs: context.timeoutMs ?? 15_000,
       maxBuffer: 2 * 1024 * 1024,
@@ -370,6 +372,7 @@ export async function runTestCommand(
       workDirIdentity: context.workDirIdentity ?? null,
       isolatedHomeIdentity: context.isolatedHomeIdentity ?? null,
       networkSandbox,
+      ...(stdinText === undefined ? {} : { stdinText }),
       ...(context.signal === undefined ? {} : { signal: context.signal }),
     });
     return {

@@ -16,6 +16,7 @@ import {
 import { testResumeAndCliHardening } from "./test-harness-resume.ts";
 import { testSecurityAndValidationGuards } from "./test-harness-security.ts";
 import { testV2HardeningSuite } from "./test-harness-v2.ts";
+import { testV3HardeningSuite } from "./test-harness-v3.ts";
 import { loadCorpusManifest } from "./workspace-bundle.ts";
 
 interface TestResultEntry {
@@ -43,9 +44,10 @@ async function runSuite(
   }
 }
 
-export async function runTestHarness(): Promise<void> {
-  const manifest = await loadCorpusManifest(BENCH_ROOT);
-  const suites: readonly (readonly [string, () => Promise<void>])[] = [
+function buildTestSuites(
+  manifest: Awaited<ReturnType<typeof loadCorpusManifest>>,
+): readonly (readonly [string, () => Promise<void>])[] {
+  return [
     [
       "worktree: deterministic base commit, exact git diff, rollback, zero-dirt cleanup",
       () => testWorktreeLifecycle(manifest),
@@ -87,10 +89,19 @@ export async function runTestHarness(): Promise<void> {
       () => testResumeAndCliHardening(manifest),
     ],
     [
-      "v2-hardening: root-swap guard, git-common/home/open Seatbelt denial, unforgeable test proofs, Python stdout, Ruby skips, process-group kill, baseline-runner, fresh home, N9/N10/N12",
+      "v2-hardening: root-swap guard, deny-by-default Seatbelt (/tmp, git-common, home, open, launchctl), test runner completion proofs, Python stdout, Ruby skips, process-group kill, baseline-runner, fresh home, N9/N10/N12",
       () => testV2HardeningSuite(manifest),
     ],
+    [
+      "v3-hardening: run_tests TS/Python/Ruby E2E, /private/tmp sibling & launchctl denial, Ruby stderr no-newline, closure-scoped nonces, chmod 000 task resilience",
+      () => testV3HardeningSuite(manifest),
+    ],
   ];
+}
+
+export async function runTestHarness(): Promise<void> {
+  const manifest = await loadCorpusManifest(BENCH_ROOT);
+  const suites = buildTestSuites(manifest);
   const results: TestResultEntry[] = [];
   for (const [name, fn] of suites) {
     results.push(await runSuite(name, fn));

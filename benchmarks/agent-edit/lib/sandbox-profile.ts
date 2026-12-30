@@ -1,7 +1,6 @@
 import { execFile } from "node:child_process";
 import { realpath } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
@@ -137,21 +136,54 @@ export async function resolveGitCommonDir(
   return resolved;
 }
 
-async function resolveHostHomeRoots(): Promise<string[]> {
-  const rawHome = resolve(homedir());
-  const realHome = await safeRealpath(rawHome);
-  const roots = new Set<string>([rawHome, realHome]);
-  const probeChildren = [
-    tmpdir(),
-    join(rawHome, "Sites"),
-    join(rawHome, ".local"),
-  ];
-  for (const child of probeChildren) {
-    const realChild = await safeRealpath(child);
-    const idx = realChild.indexOf(`${rawHome}/`);
-    if (idx > 0) roots.add(realChild.slice(0, idx + rawHome.length));
+const SYSTEM_READ_ALLOWLIST: readonly string[] = [
+  "/System",
+  "/usr",
+  "/bin",
+  "/sbin",
+  "/Library",
+  "/opt/homebrew",
+  "/dev",
+  "/etc",
+  "/private/etc",
+  "/var/db",
+  "/private/var/db",
+  "/var/select",
+  "/private/var/select",
+  "/var/run",
+  "/private/var/run",
+  "/private/preboot",
+];
+
+const cachedGitWorktrees = new Map<string, readonly string[]>();
+
+async function resolveGitWorktreePaths(
+  repoRoot: string,
+): Promise<readonly string[]> {
+  const realRepo = await safeRealpath(repoRoot);
+  const cached = cachedGitWorktrees.get(realRepo);
+  if (cached) return cached;
+  const out = await queryCommandStdout("git", [
+    "-c",
+    "core.fsmonitor=false",
+    "-c",
+    "core.hooksPath=/dev/null",
+    "-C",
+    realRepo,
+    "worktree",
+    "list",
+    "--porcelain",
+  ]);
+  const paths: string[] = [];
+  if (out) {
+    for (const line of out.split(/\r?\n/)) {
+      if (!line.startsWith("worktree ")) continue;
+      const target = line.slice("worktree ".length).trim();
+      if (target) paths.push(await safeRealpath(target));
+    }
   }
-  return [...roots].sort();
+  cachedGitWorktrees.set(realRepo, paths);
+  return paths;
 }
 
 export interface SeatbeltProfileOptions {
@@ -163,15 +195,21 @@ export interface SeatbeltProfileOptions {
 function buildDenyServicesBlock(): string[] {
   return [
     "(deny network*)",
+    "(deny job-creation)",
     "(deny lsopen)",
     "(deny appleevent-send)",
     "(deny process-exec",
-    buildPathRules("literal", ["/usr/bin/open", "/usr/bin/osascript"]),
+    buildPathRules("literal", [
+      "/usr/bin/open",
+      "/usr/bin/osascript",
+      "/bin/launchctl",
+    ]),
     ")",
     "(deny mach-lookup",
     '  (global-name-prefix "com.apple.lsd.")',
     '  (global-name-prefix "com.apple.coreservices.launchservicesd")',
     '  (global-name-prefix "com.apple.coreservices.quarantine-resolver")',
+    '  (global-name-prefix "com.apple.xpc.launchd.")',
     '  (global-name "com.apple.windowserver.active")',
     '  (global-name "com.apple.pasteboard.1")',
     ")",
@@ -212,20 +250,6 @@ function buildWriteRulesBlock(roots: {
   ];
 }
 
-function collectAncestorDirs(paths: readonly string[]): string[] {
-  const ancestors = new Set<string>();
-  for (const item of paths) {
-    let cur = dirname(resolve(item));
-    while (cur && cur !== "/" && !ancestors.has(cur)) {
-      ancestors.add(cur);
-      const next = dirname(cur);
-      if (next === cur) break;
-      cur = next;
-    }
-  }
-  return [...ancestors].sort();
-}
-
 async function resolveSeatbeltReadSets(
   options: SeatbeltProfileOptions,
   roots: {
@@ -235,8 +259,6 @@ async function resolveSeatbeltReadSets(
     readonly realIsoHome: string;
   },
 ): Promise<{
-  readonly initialDenyReads: readonly string[];
-  readonly ancestorMetadata: readonly string[];
   readonly allowReadPaths: readonly string[];
   readonly hardDenyPaths: readonly string[];
 }> {
@@ -245,35 +267,25 @@ async function resolveSeatbeltReadSets(
   );
   const realRepoRoot = await safeRealpath(resolve(realBenchRoot, "..", ".."));
   const gitCommonDir = await resolveGitCommonDir(realRepoRoot);
-  const gitCheckoutParent =
-    gitCommonDir && basename(gitCommonDir) === ".git"
-      ? dirname(gitCommonDir)
-      : null;
+  const gitWorktrees = await resolveGitWorktreePaths(realRepoRoot);
   const hardDenyPaths = [
     join(realBenchRoot, "holdout-solutions"),
     join(realBenchRoot, "solutions"),
     ...(gitCommonDir ? [gitCommonDir] : []),
-  ];
-  const initialDenyReads = [
-    ...(await resolveHostHomeRoots()),
-    realBenchRoot,
-    realRepoRoot,
-    ...hardDenyPaths,
-    ...(gitCheckoutParent ? [gitCheckoutParent] : []),
+    ...gitWorktrees.filter((wtPath) => !isInsideDir(roots.realCwd, wtPath)),
   ];
   const runtime = await resolveRuntimeInfo();
   const notHardDenied = (dir: string): boolean =>
     !hardDenyPaths.some((denied) => isInsideDir(dir, denied));
   const allowReadPaths = [
+    ...SYSTEM_READ_ALLOWLIST,
     ...runtime.allowedReadPrefixes,
     roots.realCwd,
     roots.realIsoHome,
     roots.rawCwd,
     roots.rawIsoHome,
   ].filter(notHardDenied);
-  const ancestorMetadata =
-    collectAncestorDirs(allowReadPaths).filter(notHardDenied);
-  return { initialDenyReads, ancestorMetadata, allowReadPaths, hardDenyPaths };
+  return { allowReadPaths, hardDenyPaths };
 }
 
 export async function buildSeatbeltProfile(
@@ -299,13 +311,9 @@ export async function buildSeatbeltProfile(
       rawHome: rawIsoHome,
       realHome: realIsoHome,
     }),
-    "(deny file-read*",
-    buildPathRules("subpath", readSets.initialDenyReads),
-    ")",
-    "(allow file-read-metadata",
-    buildPathRules("literal", readSets.ancestorMetadata),
-    ")",
-    "(allow file-read*",
+    "(deny file-read-data)",
+    "(allow file-read-data",
+    '  (literal "/")',
     buildPathRules("subpath", readSets.allowReadPaths),
     ")",
     "(deny file-read*",

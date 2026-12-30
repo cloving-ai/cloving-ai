@@ -112,21 +112,32 @@ function parseJsonLine(line: string): Record<string, unknown> | null {
 
 function applyPartialAssistantUsage(
   msg: Record<string, unknown>,
-  stats: StrategyStats,
+  context: {
+    readonly stats: StrategyStats;
+    readonly seenAssistantIds: Set<string>;
+  },
 ): void {
-  stats.turns += 1;
+  const msgId = typeof msg["id"] === "string" ? msg["id"] : null;
+  if (msgId && context.seenAssistantIds.has(msgId)) return;
+  if (msgId) context.seenAssistantIds.add(msgId);
+  context.stats.turns += 1;
   const usage = isRecord(msg["usage"]) ? msg["usage"] : null;
   if (!usage) return;
-  stats.inputTokens += readNumber(usage["input_tokens"]);
-  stats.cachedInputTokens += readNumber(usage["cache_read_input_tokens"]);
-  stats.cacheCreationTokens += readNumber(usage["cache_creation_input_tokens"]);
-  stats.outputTokens += readNumber(usage["output_tokens"]);
+  context.stats.inputTokens += readNumber(usage["input_tokens"]);
+  context.stats.cachedInputTokens += readNumber(
+    usage["cache_read_input_tokens"],
+  );
+  context.stats.cacheCreationTokens += readNumber(
+    usage["cache_creation_input_tokens"],
+  );
+  context.stats.outputTokens += readNumber(usage["output_tokens"]);
 }
 
 function handleStreamEvent(
   event: Record<string, unknown>,
   context: {
     readonly toolUseById: Map<string, string>;
+    readonly seenAssistantIds: Set<string>;
     readonly stats: StrategyStats;
   },
 ): Record<string, unknown> | null {
@@ -134,7 +145,10 @@ function handleStreamEvent(
   const msg = isRecord(event["message"]) ? event["message"] : null;
   if (!msg) return null;
   if (event["type"] === "assistant") {
-    applyPartialAssistantUsage(msg, context.stats);
+    applyPartialAssistantUsage(msg, {
+      stats: context.stats,
+      seenAssistantIds: context.seenAssistantIds,
+    });
   }
   const content = Array.isArray(msg["content"]) ? msg["content"] : null;
   if (!content) return null;
@@ -156,6 +170,7 @@ export function createClaudeStreamAccumulator(context: {
   readonly fallbackModel: string;
 }): ClaudeStreamAccumulator {
   const toolUseById = new Map<string, string>();
+  const seenAssistantIds = new Set<string>();
   let buffer = "";
   let finalResult: Record<string, unknown> | null = null;
   const consumeLine = (line: string): void => {
@@ -163,6 +178,7 @@ export function createClaudeStreamAccumulator(context: {
     if (!event) return;
     const result = handleStreamEvent(event, {
       toolUseById,
+      seenAssistantIds,
       stats: context.stats,
     });
     if (!result) return;

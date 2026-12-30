@@ -54,7 +54,8 @@ async function verifyNoSymlinkEscape(
   }
 }
 
-const NOFOLLOW_READ_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW;
+const NOFOLLOW_READ_FLAGS =
+  constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 const NOFOLLOW_WRITE_FLAGS =
   constants.O_WRONLY |
   constants.O_CREAT |
