@@ -62,7 +62,11 @@ export function snippetsOnlyAnswer(input: {
   readonly routed: PackConsultResult;
   readonly cacheKey: ConsultantCacheKey;
   readonly fallback?:
-    | { readonly reason: ConsultantFallbackReason; readonly detail: string }
+    | {
+        readonly reason: ConsultantFallbackReason;
+        readonly detail: string;
+        readonly llmAttempted?: "yes" | "no";
+      }
     | undefined;
 }): ConsultantAnswer {
   const { mode, routed, cacheKey, fallback } = input;
@@ -72,6 +76,14 @@ export function snippetsOnlyAnswer(input: {
       ? routed.uncertaintyNotice
       : (routed.uncertaintyNotice ??
         `Fell back to deterministic snippets_only (${fallback.reason}): ${fallback.detail}`);
+  const defaultAttempted =
+    fallback !== undefined &&
+    fallback.reason !== "circuit_breaker_open" &&
+    fallback.reason !== "concurrency_limit";
+  const llmCalled =
+    fallback?.llmAttempted === undefined
+      ? defaultAttempted
+      : fallback.llmAttempted === "yes";
   return {
     status: "ok",
     readOnly: true,
@@ -84,10 +96,7 @@ export function snippetsOnlyAnswer(input: {
     uncertaintyNotice: notice,
     cacheKey,
     localCacheHit: false,
-    llmCalled:
-      fallback !== undefined &&
-      fallback.reason !== "circuit_breaker_open" &&
-      fallback.reason !== "concurrency_limit",
+    llmCalled,
     degraded,
     ...(degraded
       ? {

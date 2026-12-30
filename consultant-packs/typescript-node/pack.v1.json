@@ -7,7 +7,7 @@
   "scope": "TypeScript 6.0 compiler defaults, ESM/NodeNext module resolution, erasableSyntaxOnly and Node 24 type stripping, strict narrowing/satisfies/overloads, node:test, AbortSignal composition, node:stream/promises, and package exports/imports sourced strictly from official public docs.",
   "retrieved_date": "2026-12-29",
   "source_policy": "official-public-docs-only",
-  "pack_sha256": "74d7d3869984ae840aaf65f54183684cd1333cf5cb55ddf6d85b7f0208b18826",
+  "pack_sha256": "6b53bc6fe5a223e9b3e04f778624ec608bb93b33e490dd91e3f6b8a6626ace5b",
   "entries": [
     {
       "id": "typescript-node/ts6-compiler-defaults-breaking",
@@ -49,7 +49,7 @@
         "Do not assume installing @types/node automatically exposes Node types in TypeScript 6.0 without \"types\": [\"node\"].",
         "Do not assume omitting \"strict\" in TypeScript 6.0 leaves strict checking disabled."
       ],
-      "content_sha256": "7a287507c4094ade892cef0a1e8875627273dcb000c319e4b1752570ec820571"
+      "content_sha256": "93049ceaed385281492ab4960446561dab681386d73480a54109350e74b1bbb0"
     },
     {
       "id": "typescript-node/ts-esm-module-resolution-nodenext",
@@ -90,7 +90,7 @@
         "Do not assume extensionless relative imports (import \"./foo\") work under NodeNext or native Node.js ESM.",
         "Do not assume value imports of interfaces are safely erased under verbatimModuleSyntax; they are a compile error unless marked with import type."
       ],
-      "content_sha256": "0f9b736609472ac5dd98a18efb1a20e4a3a76adb14ab8b15e4b74368ec7e6987"
+      "content_sha256": "cf711d1f25149127f2750c11398b55ec48b75a77710889171e4f3efeeef0519b"
     },
     {
       "id": "typescript-node/ts-erasable-syntax-node24-strip-types",
@@ -114,7 +114,7 @@
         "Node.js 24 LTS executes .ts files natively via unflagged type stripping by replacing type annotations with whitespace without performing AST transformations.",
         "Enable TypeScript 5.8+ \"erasableSyntaxOnly\": true in tsconfig.json to catch non-erasable TypeScript constructs at compile time before Node.js rejects them at runtime.",
         "Constructs disallowed under erasableSyntaxOnly and Node type stripping: TypeScript enum declarations, runtime namespace/module blocks, class constructor parameter properties (constructor(public id: string)), import = / export =, and legacy angle-bracket <Type>val assertions.",
-        "Replace TypeScript enum with a frozen `as const` object plus derived union type, and declare class fields explicitly instead of using constructor parameter properties."
+        "Replace TypeScript enum with an `as const` object (wrapped in `Object.freeze(...)` if runtime immutability is needed) plus a derived union type, and declare class fields explicitly instead of using constructor parameter properties."
       ],
       "code_snippets": [
         {
@@ -130,7 +130,7 @@
         "Do not assume Node.js 24 natively executes TypeScript enums or parameter properties without extra transform flags.",
         "Do not assume Node type stripping reads tsconfig.json path aliases (paths) at runtime; Node follows standard ESM/package imports resolution."
       ],
-      "content_sha256": "a78255ab6984d1c2ca8f2af6b91aa972ce46b2a50b6a2deba6fb5e1bb9130710"
+      "content_sha256": "4539578de49a1fac39a31390ff285f90a867a88f5a8e75bf99d4d967b33313d2"
     },
     {
       "id": "typescript-node/ts-strict-narrowing-satisfies-overloads",
@@ -171,7 +171,7 @@
         "Do not assume `strict: true` enables noUncheckedIndexedAccess or exactOptionalPropertyTypes; both must be opted into separately.",
         "Do not assume callers can invoke the overload implementation signature directly."
       ],
-      "content_sha256": "029764a7498012cfc31a0d1ddd82b1891bc08a1e4d5d449e658ab7a739f061cc"
+      "content_sha256": "af5c0b03c5a996f705d246270fbb6e444187611fa041a48261e4d38f827a9115"
     },
     {
       "id": "typescript-node/node24-test-runner",
@@ -212,7 +212,7 @@
         "Do not assume `node:assert` (non-strict) uses strict equality; prefer `node:assert/strict`.",
         "Do not assume omitting `await` on `t.test(...)` is safe if your CI matrix still runs Node 20/22."
       ],
-      "content_sha256": "afc2c243a6114946c8a91e45d0adf6ecf9a6db52b5ad3e3a2d025bcfed8dd6db"
+      "content_sha256": "b4505e6363d51391f806b51f5eac4502ef9ff0b63a5af779d740cda95c184599"
     },
     {
       "id": "typescript-node/node24-abort-signal-composition",
@@ -251,7 +251,7 @@
         "Do not assume `AbortSignal.timeout(ms)` throws an error named `AbortError`; its DOMException name is `TimeoutError`.",
         "Do not assume manually attaching `addEventListener('abort', ...)` to a long-lived parent signal cleans itself up without `{ once: true }` or `removeEventListener`; use `AbortSignal.any()` to avoid listener leaks."
       ],
-      "content_sha256": "bfe3bfc8b672e471b6e964b9c2e3e50fe829cc639ef2d42a7d0d0fec8e8a8ef0"
+      "content_sha256": "b5f0c4ca4c4ca84e31f3d22206b9defa8acfd858700823d848683cf1f8d5afe3"
     },
     {
       "id": "typescript-node/node24-streams-promises-pipeline",
@@ -273,7 +273,7 @@
       ],
       "guidance": [
         "Prefer `pipeline` from `node:stream/promises` over chaining `.pipe()`: `.pipe()` does not forward errors or destroy upstream streams when a downstream stream fails, causing file descriptor and memory leaks.",
-        "`pipeline(...streams, { signal })` awaits completion, destroys all participating streams on error or abort, and rejects cleanly with the underlying error or abort reason.",
+        "`pipeline(...streams, { signal })` awaits completion, destroys all participating streams on error or abort, and rejects with the underlying stream error or an `AbortError` (not the input signal's `TimeoutError` or custom `reason`) when aborted.",
         "Pass `{ end: false }` only when explicitly keeping a destination stream open after the pipeline completes.",
         "When reading streams incrementally in async functions, use `for await (const chunk of readable)` to respect backpressure automatically."
       ],
@@ -291,7 +291,7 @@
         "Do not assume `src.pipe(dst)` closes `src` if `dst` emits an error; use `pipeline` from `node:stream/promises`.",
         "Do not assume `pipeline` accepts options anywhere other than as the final argument."
       ],
-      "content_sha256": "3e4f0070cb7ef22731011de8702cf4c4b866e9ab6f5c33171e1303bab4262cbb"
+      "content_sha256": "9a69010f67cc07933c28bcbe71461777b04fa19dfc6e1e3fe7428c8e0cdb5420"
     },
     {
       "id": "typescript-node/node24-package-exports-imports",
@@ -330,7 +330,7 @@
         "Do not assume `\"types\"` will be matched by TypeScript if placed after `\"import\"` or `\"default\"` in an exports condition object.",
         "Do not assume consumers can import `./dist/internal.js` once `\"exports\"` is defined; unexported paths fail with ERR_PACKAGE_PATH_NOT_EXPORTED."
       ],
-      "content_sha256": "f45b12d33c47f52e1af95133d91f79e148690733b3e0c7bddba4131cc28b82f8"
+      "content_sha256": "ba4044edb36595997695f2b56ad0288de0f9463e6dde945e47af23b68688be62"
     }
   ]
 }

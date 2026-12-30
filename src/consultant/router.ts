@@ -1,3 +1,4 @@
+import { matchesHomeDirectory } from "../routing/privacy-patterns.ts";
 import { matchSignal, retrievePackSnippets } from "./retrieval.ts";
 import {
   CONSULTANT_INJECTION_PATTERNS,
@@ -38,7 +39,15 @@ export function normalizeDomain(
 
 export function detectConsultantSafetyViolation(
   question: string,
+  options?: { readonly homeDirectory?: string | undefined },
 ): SafetyViolation | null {
+  if (matchesHomeDirectory(question, options?.homeDirectory))
+    return {
+      status: "refused_privacy",
+      code: "host_secret_path",
+      reason:
+        "Refused: question appears to contain or request private paths, credentials, secrets, or customer data. Specialist consultants only accept sanitized engineering questions.",
+    };
   for (const rule of CONSULTANT_PRIVACY_PATTERNS) {
     if (rule.regex.test(question))
       return {
@@ -253,7 +262,10 @@ function emptyResult(input: {
   };
 }
 
-function precheckQuestion(question: string): PackConsultResult | null {
+function precheckQuestion(
+  question: string,
+  homeDirectory: string | undefined,
+): PackConsultResult | null {
   if (
     question.length < CONSULTANT_LIMITS.minQuestionChars ||
     question.length > CONSULTANT_LIMITS.maxQuestionChars
@@ -264,7 +276,7 @@ function precheckQuestion(question: string): PackConsultResult | null {
       routing: null,
       uncertaintyNotice: `Invalid input: question length must be between ${String(CONSULTANT_LIMITS.minQuestionChars)} and ${String(CONSULTANT_LIMITS.maxQuestionChars)} characters.`,
     });
-  const safety = detectConsultantSafetyViolation(question);
+  const safety = detectConsultantSafetyViolation(question, { homeDirectory });
   if (safety === null) return null;
   return emptyResult({
     status: safety.status,
@@ -337,10 +349,11 @@ export function consultPacks(
     readonly question: string;
     readonly optionalDomain?: string | null | undefined;
     readonly maxSnippets?: number | undefined;
+    readonly homeDirectory?: string | undefined;
   },
 ): PackConsultResult {
   const question = input.question.trim();
-  const blocked = precheckQuestion(question);
+  const blocked = precheckQuestion(question, input.homeDirectory);
   if (blocked !== null) return blocked;
   const routing = routeConsultantDomain(question, input.optionalDomain);
   if (routing.domain === "unknown")

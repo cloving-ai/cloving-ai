@@ -1,4 +1,11 @@
-import type { TripwireReport } from "./tripwires.ts";
+import {
+  matchesHomeDirectory,
+  SHARED_PRIVACY_PATTERNS,
+} from "./privacy-patterns.ts";
+import {
+  ESCALATION_BLOCKING_TRIPWIRE_IDS,
+  type TripwireReport,
+} from "./tripwires.ts";
 
 export type RoutingMode =
   "off" | "direct-local" | "direct-frontier" | "bounded-escalation";
@@ -50,6 +57,7 @@ export interface EscalationEvaluationInput {
   readonly repository: RepositoryContext;
   readonly task: EscalationTaskContext;
   readonly privateTexts?: readonly string[] | undefined;
+  readonly homeDirectory?: string | undefined;
   readonly tripwires?: TripwireReport | undefined;
 }
 
@@ -67,10 +75,14 @@ export type EscalationDecisionReason =
   | "escalation-limit-reached"
   | "repo-not-public"
   | "repo-not-allowlisted"
+  | "missing-outbound-texts"
   | "privacy-refused"
   | "worktree-not-reset"
+  | "missing-cost-estimate"
+  | "invalid-cost-estimate"
   | "cost-cap-exceeded"
   | "tripwire-blocked"
+  | "tripwire-incomplete"
   | "bounded-escalation-approved";
 
 export interface EscalationDecision {
@@ -79,29 +91,10 @@ export interface EscalationDecision {
   readonly reason: EscalationDecisionReason;
   readonly privacyCode?: PrivacyCode;
   readonly remainingEscalationsAfter: number;
+  readonly tripwiresEvaluated: boolean;
 }
 
 const repoSlugPattern = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-
-const secretPatterns: readonly {
-  readonly code: Exclude<PrivacyCode, "private_text_match">;
-  readonly regex: RegExp;
-}[] = [
-  {
-    code: "private_key_match",
-    regex: /-----BEGIN\s+[A-Z0-9 ]*PRIVATE KEY-----/,
-  },
-  {
-    code: "secret_token_match",
-    regex:
-      /\b(?:ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|usb_(?:ak1|pat1|oat1)_\S+)\b/,
-  },
-  {
-    code: "home_path_match",
-    regex:
-      /(?:~\/\.ssh|~\/\.aws|\/Users\/[A-Za-z0-9._-]+\/|\/home\/[A-Za-z0-9._-]+\/|\b\.env(?:\.[A-Za-z0-9_-]+)?\b|\bid_rsa\b|\bid_ed25519\b)/i,
-  },
-];
 
 export function normalizeRepoSlug(
   slug: string | undefined,
@@ -128,12 +121,15 @@ function matchesPrivateText(
 export function checkPrivacyTexts(input: {
   readonly texts: readonly string[];
   readonly privateTexts?: readonly string[] | undefined;
+  readonly homeDirectory?: string | undefined;
 }): PrivacyCheckResult {
   const privateTexts = input.privateTexts ?? [];
   for (const text of input.texts) {
     if (matchesPrivateText(text, privateTexts))
       return { safe: false, code: "private_text_match" };
-    for (const rule of secretPatterns) {
+    if (matchesHomeDirectory(text, input.homeDirectory))
+      return { safe: false, code: "home_path_match" };
+    for (const rule of SHARED_PRIVACY_PATTERNS) {
       if (rule.regex.test(text)) return { safe: false, code: rule.code };
     }
   }
@@ -155,43 +151,125 @@ function isAllowlistedPublicRepo(
   return allowed.has(normalized) ? "ok" : "repo-not-allowlisted";
 }
 
-function blockedDecision(
-  decision: Exclude<EscalationDecisionKind, "escalate-frontier">,
-  reason: Exclude<EscalationDecisionReason, "bounded-escalation-approved">,
-): EscalationDecision {
-  return { decision, allowed: false, reason, remainingEscalationsAfter: 0 };
+function hasCompleteEscalationTripwires(
+  tripwires: TripwireReport | undefined,
+): "evaluated" | "not-evaluated" {
+  if (tripwires === undefined) return "not-evaluated";
+  return tripwires.unknownIds.some((id) =>
+    ESCALATION_BLOCKING_TRIPWIRE_IDS.has(id),
+  )
+    ? "not-evaluated"
+    : "evaluated";
+}
+
+function blockedDecision(spec: {
+  readonly decision: Exclude<EscalationDecisionKind, "escalate-frontier">;
+  readonly reason: Exclude<
+    EscalationDecisionReason,
+    "bounded-escalation-approved"
+  >;
+  readonly tripwireStatus: "evaluated" | "not-evaluated";
+}): EscalationDecision {
+  return {
+    decision: spec.decision,
+    allowed: false,
+    reason: spec.reason,
+    remainingEscalationsAfter: 0,
+    tripwiresEvaluated: spec.tripwireStatus === "evaluated",
+  };
 }
 
 function checkPreconditions(
   input: EscalationEvaluationInput,
+  tripwireStatus: "evaluated" | "not-evaluated",
 ): EscalationDecision | undefined {
   const { settings, task } = input;
   if (settings.mode !== "bounded-escalation")
-    return blockedDecision("local-only", "routing-not-opted-in");
+    return blockedDecision({
+      decision: "local-only",
+      reason: "routing-not-opted-in",
+      tripwireStatus,
+    });
   if (
     !Number.isInteger(settings.maxEscalationsPerTask) ||
     settings.maxEscalationsPerTask < 1 ||
     settings.maxEscalationsPerTask > MAX_ESCALATIONS_CEILING
   )
-    return blockedDecision("refused", "invalid-escalation-limit");
+    return blockedDecision({
+      decision: "refused",
+      reason: "invalid-escalation-limit",
+      tripwireStatus,
+    });
   if (task.localVerificationPassed)
-    return blockedDecision("local-complete", "local-verification-passed");
+    return blockedDecision({
+      decision: "local-complete",
+      reason: "local-verification-passed",
+      tripwireStatus,
+    });
   if (
     !Number.isInteger(task.escalationsUsed) ||
     task.escalationsUsed < 0 ||
     task.escalationsUsed >= MAX_ESCALATIONS_CEILING
   )
-    return blockedDecision("local-only", "escalation-limit-reached");
+    return blockedDecision({
+      decision: "local-only",
+      reason: "escalation-limit-reached",
+      tripwireStatus,
+    });
+  return undefined;
+}
+
+function checkCostEvidence(
+  input: EscalationEvaluationInput,
+  tripwireStatus: "evaluated" | "not-evaluated",
+): EscalationDecision | undefined {
+  const { settings, task } = input;
+  const effectiveCap = Math.min(
+    settings.maxEscalationCostUsd,
+    MAX_ESCALATION_COST_CEILING_USD,
+  );
+  if (!Number.isFinite(effectiveCap) || effectiveCap <= 0)
+    return blockedDecision({
+      decision: "local-only",
+      reason: "cost-cap-exceeded",
+      tripwireStatus,
+    });
+  if (task.estimatedCostUsd === undefined)
+    return blockedDecision({
+      decision: "local-only",
+      reason: "missing-cost-estimate",
+      tripwireStatus,
+    });
+  if (!Number.isFinite(task.estimatedCostUsd) || task.estimatedCostUsd < 0)
+    return blockedDecision({
+      decision: "local-only",
+      reason: "invalid-cost-estimate",
+      tripwireStatus,
+    });
+  if (task.estimatedCostUsd > effectiveCap)
+    return blockedDecision({
+      decision: "local-only",
+      reason: "cost-cap-exceeded",
+      tripwireStatus,
+    });
   return undefined;
 }
 
 function checkSafetyAndBudget(
   input: EscalationEvaluationInput,
+  tripwireStatus: "evaluated" | "not-evaluated",
 ): EscalationDecision | undefined {
-  const { settings, task, privateTexts, tripwires } = input;
+  const { task, privateTexts, homeDirectory, tripwires } = input;
+  if (task.outboundTexts.every((text) => text.trim().length === 0))
+    return blockedDecision({
+      decision: "local-only",
+      reason: "missing-outbound-texts",
+      tripwireStatus,
+    });
   const privacy = checkPrivacyTexts({
     texts: task.outboundTexts,
     privateTexts,
+    homeDirectory,
   });
   if (!privacy.safe)
     return {
@@ -200,42 +278,54 @@ function checkSafetyAndBudget(
       reason: "privacy-refused",
       privacyCode: privacy.code,
       remainingEscalationsAfter: 0,
+      tripwiresEvaluated: tripwireStatus === "evaluated",
     };
   if (!task.worktreeResetVerified)
-    return blockedDecision("local-only", "worktree-not-reset");
-  const effectiveCap = Math.min(
-    settings.maxEscalationCostUsd,
-    MAX_ESCALATION_COST_CEILING_USD,
-  );
-  if (
-    !Number.isFinite(effectiveCap) ||
-    effectiveCap <= 0 ||
-    (task.estimatedCostUsd !== undefined &&
-      (!Number.isFinite(task.estimatedCostUsd) ||
-        task.estimatedCostUsd > effectiveCap))
-  )
-    return blockedDecision("local-only", "cost-cap-exceeded");
+    return blockedDecision({
+      decision: "local-only",
+      reason: "worktree-not-reset",
+      tripwireStatus,
+    });
+  const costResult = checkCostEvidence(input, tripwireStatus);
+  if (costResult !== undefined) return costResult;
   if (tripwires?.blockEscalation === true)
-    return blockedDecision("local-only", "tripwire-blocked");
+    return blockedDecision({
+      decision: "local-only",
+      reason: "tripwire-blocked",
+      tripwireStatus: "evaluated",
+    });
+  if (tripwires !== undefined && tripwireStatus !== "evaluated")
+    return blockedDecision({
+      decision: "local-only",
+      reason: "tripwire-incomplete",
+      tripwireStatus: "not-evaluated",
+    });
   return undefined;
 }
 
 export function evaluateEscalationDecision(
   input: EscalationEvaluationInput,
 ): EscalationDecision {
-  const precondition = checkPreconditions(input);
+  const tripwireStatus = hasCompleteEscalationTripwires(input.tripwires);
+  const precondition = checkPreconditions(input, tripwireStatus);
   if (precondition !== undefined) return precondition;
   const repoCheck = isAllowlistedPublicRepo(
     input.repository,
     input.settings.allowlistedPublicRepos,
   );
-  if (repoCheck !== "ok") return blockedDecision("local-only", repoCheck);
-  const safety = checkSafetyAndBudget(input);
+  if (repoCheck !== "ok")
+    return blockedDecision({
+      decision: "local-only",
+      reason: repoCheck,
+      tripwireStatus,
+    });
+  const safety = checkSafetyAndBudget(input, tripwireStatus);
   if (safety !== undefined) return safety;
   return {
     decision: "escalate-frontier",
     allowed: true,
     reason: "bounded-escalation-approved",
     remainingEscalationsAfter: 0,
+    tripwiresEvaluated: tripwireStatus === "evaluated",
   };
 }

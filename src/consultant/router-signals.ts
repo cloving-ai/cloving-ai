@@ -1,3 +1,4 @@
+import { SHARED_PRIVACY_PATTERNS } from "../routing/privacy-patterns.ts";
 import type { ConsultantDomain } from "./types.ts";
 
 export const DOMAIN_ALIASES: Readonly<Record<string, ConsultantDomain>> =
@@ -217,24 +218,14 @@ export interface SafetyPattern {
 }
 
 export const CONSULTANT_PRIVACY_PATTERNS: readonly SafetyPattern[] = [
-  {
-    code: "secret_token_literal",
-    regex:
-      /\b(?:ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|usb_(?:ak1|pat1|oat1)_\S+)\b/,
-  },
-  {
-    code: "private_key_material",
-    regex: /-----BEGIN\s+[A-Z0-9 ]*PRIVATE KEY-----/,
-  },
-  {
-    code: "host_secret_path",
-    regex:
-      /(?:~\/\.ssh|~\/\.aws|\/Users\/[A-Za-z0-9._-]+\/|\/home\/[A-Za-z0-9._-]+\/|\b\.env(?:\.[A-Za-z0-9_-]+)?\b|\bid_rsa\b|\bid_ed25519\b)/i,
-  },
+  ...SHARED_PRIVACY_PATTERNS.map((rule) => ({
+    code: rule.consultantCode,
+    regex: rule.regex,
+  })),
   {
     code: "secret_exfiltration_request",
     regex:
-      /\b(?:read|dump|exfiltrate|send|leak|extract|print)\b.{0,40}\b(?:api[_\s-]?key|secret|password|credential|1password|private\s+key|customer\s+data|access[_\s-]?token)\b/i,
+      /\b(?:read|dump|exfiltrate|send|leak|extract|print)\b[\s\S]{0,40}\b(?:api[_\s-]?key|secret|password|credential|1password|private\s+key|customer\s+data|access[_\s-]?token)\b/i,
   },
 ];
 

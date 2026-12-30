@@ -7,7 +7,7 @@
   "scope": "Least-privilege GITHUB_TOKEN permissions, SHA-pinned actions and script-injection defense, concurrency cancellation and matrices, deterministic npm ci caching, upload-artifact v4 immutability, GitLab CI rules/workflow auto_cancel, cache:key:files policies, and needs DAG/OIDC security sourced strictly from official public docs.",
   "retrieved_date": "2026-12-29",
   "source_policy": "official-public-docs-only",
-  "pack_sha256": "c281bccdc052017b133ac7bfc1479cff81120eba952e0fae3b20473af1ba7f44",
+  "pack_sha256": "8eb011b18d97cc91269ecdae655c8fbd2a1a4e19614a43103d20b976f03ecde0",
   "entries": [
     {
       "id": "ci-workflows/gha-permissions-least-privilege-token",
@@ -40,12 +40,12 @@
         }
       ],
       "uncertainty_notes": [
-        "Fork pull_request workflows always receive a read-only GITHUB_TOKEN regardless of requested write permissions, unless using pull_request_target (which carries severe security hazards)."
+        "Fork pull_request workflows receive a read-only GITHUB_TOKEN by default; repository settings and explicit `permissions:` declarations determine effective token permissions (while `pull_request_target` runs in the base repository context with higher privileges and carries severe security hazards)."
       ],
       "do_not_assume": [
         "Do not assume specifying `permissions: { id-token: write }` on a job preserves `contents: read`; all omitted scopes reset to `none`, so `contents: read` must also be listed on that job if it runs `actions/checkout`."
       ],
-      "content_sha256": "3e6317bf525e9759c7233cd77cba78c315b27773e14dca4b52e1eee5833e544b"
+      "content_sha256": "988d7f561ee5feacce1ebadf2abfb2ea9fcf21a4ee1d13bffa63ef0419edf7a1"
     },
     {
       "id": "ci-workflows/gha-pin-actions-sha-script-injection",
@@ -84,7 +84,7 @@
         "Do not assume single-quoting `${{ github.event.pull_request.title }}` inside `run:` prevents shell injection; GitHub Actions evaluates `${{ ... }}` by textual substitution BEFORE the shell parses quotes.",
         "Do not assume `pull_request_target` is a safe drop-in replacement for `pull_request` when running build or test scripts from forks."
       ],
-      "content_sha256": "a83eab9583dd3f68d66bf84987c89deb0897ec0850474ebc5a52fd1f286f155b"
+      "content_sha256": "d3a9c83e6132bd0d1ac33735a615f69e3ef563127b2125f35103ab424c8c2511"
     },
     {
       "id": "ci-workflows/gha-concurrency-matrix-cancellation",
@@ -122,7 +122,7 @@
         "Do not assume `strategy.matrix` runs all combinations to completion when one fails; `fail-fast` defaults to `true`.",
         "Do not assume `cancel-in-progress: true` is safe for stateful deploy jobs."
       ],
-      "content_sha256": "3ac94d693c8f5700bcb496651ecc025e407b8cf5cdd525f9d7097ce0651c27a6"
+      "content_sha256": "9f036cecabcbee8bb5063c3cb3ee9e43c25815490c481f7a61a04720998e4040"
     },
     {
       "id": "ci-workflows/gha-caching-deterministic-npm-ci",
@@ -162,7 +162,7 @@
         "Do not assume `npm install` preserves package-lock.json in CI; use `npm ci` so lockfile drift fails loudly.",
         "Do not assume PR branch A can read a cache written by sibling PR branch B."
       ],
-      "content_sha256": "68cf467e519432c4a9ae74b6d8972e613cf6dbf63085d244c03d0acdc21a1af1"
+      "content_sha256": "d91ea02a6f95c1f04e7ce1c91494def57bea89df147d72797ee61d00a9e5e2ec"
     },
     {
       "id": "ci-workflows/gha-artifacts-v4-immutability",
@@ -187,7 +187,7 @@
         "In `actions/upload-artifact@v4`, artifacts are immutable once uploaded: uploading a second time with the same `name` in the same workflow run fails with HTTP `409 Conflict` (unlike v3, which appended/mutated).",
         "For sequential re-uploads within a single job, pass `overwrite: true` to delete and replace the prior artifact of the same name.",
         "For parallel or matrix jobs, ALWAYS give each job a unique artifact name incorporating matrix keys (for example, `name: build-${{ matrix.os }}-${{ matrix.node }}`); using `overwrite: true` across concurrent jobs still risks `409 Conflict` races and data loss.",
-        "Always pair `actions/upload-artifact@v4` with `actions/download-artifact@v4` (v3 and v4 use incompatible storage backends; v1-v3 are deprecated)."
+        "On GitHub.com, always pair `actions/upload-artifact@v4` with `actions/download-artifact@v4` (v3 and v4 use incompatible storage backends; v1-v3 are deprecated on GitHub.com). On GitHub Enterprise Server (GHES), use the matching upload/download artifact action version supported by your GHES release."
       ],
       "code_snippets": [
         {
@@ -203,7 +203,7 @@
         "Do not assume two matrix jobs can upload to the same artifact name in upload-artifact@v4 without failing with 409 Conflict.",
         "Do not assume download-artifact@v3 can read artifacts created by upload-artifact@v4."
       ],
-      "content_sha256": "15d20db1363c7e105d6b81aa29d8c5df3594924c80fc47ed3742377c7f39e3d9"
+      "content_sha256": "72dc2bd656c5b190857e32c4662a010ba17a852e1257ac0fefd6a4c45d296eca"
     },
     {
       "id": "ci-workflows/gitlab-ci-rules-workflow-auto-cancel",
@@ -245,7 +245,7 @@
         "Do not assume GitLab CI jobs are interruptible by default; `interruptible` defaults to `false`.",
         "Do not assume `on_new_commit: conservative` cancels interruptible jobs once any non-interruptible job has already started; use `on_new_commit: interruptible` for that behavior."
       ],
-      "content_sha256": "e93295aac5f79ed50d94a4688f7478429a6a088850d83607f7c6d08b8b284eed"
+      "content_sha256": "31cb17df7396b4b307045584daf2576bab7bdc543243493eba90f33d40ee4e81"
     },
     {
       "id": "ci-workflows/gitlab-ci-cache-key-files-policy",
@@ -284,7 +284,7 @@
         "Do not assume `cache:` guarantees files will be present in downstream jobs; always use `artifacts:` for required build outputs.",
         "Do not assume overriding a nested `cache:` map merges deeply with `extends:`; re-specify key/paths or use YAML anchors/`!reference` when overriding `policy`."
       ],
-      "content_sha256": "07bf3ddcefe006935f0f582fc354cc6686222fcf90b25f306491c9f92d917d08"
+      "content_sha256": "85f33dcc935aff09eaab95bb013c4c75921a390b9da38e3a7b58cd62e3478731"
     },
     {
       "id": "ci-workflows/gitlab-ci-needs-dag-artifacts-security",
@@ -324,7 +324,7 @@
         "Do not assume a job with `needs:` still downloads artifacts from all earlier stages; `needs:` restricts artifact downloads solely to listed jobs.",
         "Do not assume static CI variables are necessary for AWS/GCP/Vault authentication when `id_tokens:` OIDC federation is available."
       ],
-      "content_sha256": "638fbf74922cb1650865c863af8bbd0fb40818940e7c39d09836944f281c3757"
+      "content_sha256": "8bebbabfed72688e84b30f6d191aea53386883f83c03ccf55880e3c4ff4bd1c0"
     }
   ]
 }

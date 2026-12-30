@@ -118,7 +118,21 @@ await test("tampered or malformed pack fails closed", () => {
     }
     const otherPack = loadConsultantPacks().get("typescript-node");
     assert.ok(otherPack);
-    writeFileSync(join(folder, "pack.json"), JSON.stringify(otherPack));
+    const otherSerialized = JSON.stringify(otherPack);
+    writeFileSync(
+      join(folder, "manifest.json"),
+      JSON.stringify({
+        ...manifest,
+        packs: [
+          {
+            ...manifest.packs[0],
+            path: "pack.json",
+            bytes: Buffer.byteLength(otherSerialized, "utf8"),
+          },
+        ],
+      }),
+    );
+    writeFileSync(join(folder, "pack.json"), otherSerialized);
     assert.throws(
       () => loadConsultantPacks(folder),
       /consultant-manifest-digest-mismatch/,
@@ -202,6 +216,10 @@ await test("domain-gating refuses algorithmic edits, ambiguity, and unsupported 
 await test("consultPacks enforces privacy, read-only injection, and length guards", () => {
   const packs = loadConsultantPacks();
   assert.equal(consultPacks(packs, { question: "hi" }).status, "invalid_input");
+  assert.equal(
+    consultPacks(packs, { question: "a".repeat(2001) }).status,
+    "invalid_input",
+  );
   assert.equal(
     consultPacks(packs, {
       question: "Check token ghp_1234567890abcdefghijklmnop in Rails",
@@ -347,4 +365,28 @@ await test("BoundedConsultantCache enforces LRU byte/entry bounds and versioned 
   );
   cache.clear();
   assert.equal(cache.stats().totalBytes, 0);
+});
+
+await test("BoundedConsultantCache enforces cumulative byte eviction when maxBytes is exceeded", () => {
+  const key = computeConsultantCacheKey({
+    modelId: "Qwen4-35B-A3B-oQ4e-mtp",
+    tokenizerRev: "tokrev-1",
+    packId: "ruby-rails-v1",
+    packSha256: "aaa",
+  });
+  const byteBounded = new BoundedConsultantCache({
+    maxEntries: 10,
+    maxBytes: 1200,
+  });
+  for (let index = 0; index < 6; index += 1) {
+    assert.equal(
+      byteBounded.setResponse(
+        `b-${String(index)}`,
+        sampleAnswer(key, "y".repeat(200)),
+      ),
+      true,
+    );
+  }
+  assert.ok(byteBounded.stats().evictions >= 1);
+  assert.ok(byteBounded.stats().totalBytes <= 1200);
 });

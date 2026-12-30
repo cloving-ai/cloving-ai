@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { parseInvocation } from "../src/cli/arguments.ts";
 import { consultCommand } from "../src/cli/consult-command.ts";
@@ -166,9 +169,68 @@ await test("CLI consult refuses non-loopback URLs and invalid argument combinati
     ["consult", "q1", "q2"],
     ["consult", "q", "--mode", "bad"],
     ["consult", "q", "--max-snippets", "abc"],
+    ["consult", "q", "--max-snippets", "0"],
+    ["consult", "q", "--max-snippets", "5"],
     ["consult", "q", "--timeout-ms", "abc"],
+    ["consult", "q", "--timeout-ms", "0"],
     ["consult", "q", "--domain"],
     ["consult", "--nope"],
   ])
     assert.equal(parseInvocation(bad).kind, "usage-error");
+});
+
+await test("CLI consult packs reports structured error when manifest is missing and shows uncertaintyNotice on non-degraded answers", async () => {
+  const emptyDir = mkdtempSync(join(tmpdir(), "cloving-missing-packs-"));
+  try {
+    const jsonPacks = parseInvocation(["consult", "packs", "--json"]);
+    assert.equal(jsonPacks.kind, "consult-packs");
+    const jsonCap = captureTerminal();
+    assert.equal(
+      await consultCommand(jsonPacks, {
+        environment: {},
+        repository: undefined,
+        terminal: jsonCap.terminal,
+        packsDirectory: emptyDir,
+      }),
+      1,
+    );
+    assert.equal(parseJsonRecord(jsonCap.stdout())["kind"], "error");
+
+    const humanPacks = parseInvocation(["consult", "packs"]);
+    assert.equal(humanPacks.kind, "consult-packs");
+    const humanCap = captureTerminal();
+    assert.equal(
+      await consultCommand(humanPacks, {
+        environment: {},
+        repository: undefined,
+        terminal: humanCap.terminal,
+        packsDirectory: emptyDir,
+      }),
+      1,
+    );
+    assert.ok(humanCap.stderr().length > 0);
+  } finally {
+    rmSync(emptyDir, { recursive: true, force: true });
+  }
+
+  const versionSensitiveInv = parseInvocation([
+    "consult",
+    "How does ActiveRecord change_column_default work with disable_ddl_transaction?",
+    "--mode",
+    "snippets_only",
+  ]);
+  assert.equal(versionSensitiveInv.kind, "consult");
+  const cap = captureTerminal();
+  assert.equal(
+    await consultCommand(versionSensitiveInv, {
+      environment: {},
+      repository: undefined,
+      terminal: cap.terminal,
+    }),
+    0,
+  );
+  assert.match(
+    cap.stdout(),
+    /Notice: One or more cited entries are version-sensitive/,
+  );
 });

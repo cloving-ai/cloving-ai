@@ -1,10 +1,19 @@
 import { record } from "../protocol.ts";
-import {
-  CONSULTANT_LIMITS,
-  type ConsultantChatMessage,
-  type ConsultantTiming,
-  type ConsultantUsage,
+import { ConsultantInferenceError } from "./limiter.ts";
+import type {
+  ConsultantChatMessage,
+  ConsultantTiming,
+  ConsultantUsage,
 } from "./types.ts";
+
+export {
+  CircuitBreaker,
+  ConcurrencyLimiter,
+  ConsultantInferenceError,
+  fallbackReasonFromError,
+  type AcquireOptions,
+  type LimiterStats,
+} from "./limiter.ts";
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 
@@ -28,27 +37,6 @@ export interface StreamCompletionResult {
   readonly timing: ConsultantTiming;
 }
 
-export interface LimiterStats {
-  readonly maxConcurrent: number;
-  readonly active: number;
-  readonly peakActive: number;
-  readonly queued: number;
-  readonly queuedTotal: number;
-  readonly rejected: number;
-}
-
-export class ConsultantInferenceError extends Error {
-  readonly code: "TIMEOUT" | "STREAM_TRUNCATED" | "HTTP_ERROR" | "CONCURRENCY";
-
-  constructor(
-    code: "TIMEOUT" | "STREAM_TRUNCATED" | "HTTP_ERROR" | "CONCURRENCY",
-    message: string,
-  ) {
-    super(message);
-    this.code = code;
-  }
-}
-
 export function assertLoopbackBaseUrl(baseUrl: string): string {
   let parsed: URL;
   try {
@@ -63,63 +51,6 @@ export function assertLoopbackBaseUrl(baseUrl: string): string {
       `non-loopback-consultant-url: refused '${parsed.hostname}'; specialist consultant only connects to loopback hosts.`,
     );
   return parsed.toString().replace(/\/+$/, "");
-}
-
-export class ConcurrencyLimiter {
-  readonly maxConcurrent: number;
-  #active = 0;
-  #peakActive = 0;
-  #rejected = 0;
-  #queuedTotal = 0;
-  readonly #waitQueue: (() => void)[] = [];
-
-  constructor(maxConcurrent: number = CONSULTANT_LIMITS.maxConcurrentRequests) {
-    const requested = Math.floor(maxConcurrent);
-    this.maxConcurrent = Math.max(
-      1,
-      Math.min(CONSULTANT_LIMITS.maxConcurrentRequests, requested),
-    );
-  }
-
-  async acquire(mode: "queue" | "fail-fast" = "queue"): Promise<() => void> {
-    if (this.#active < this.maxConcurrent) return this.#enter();
-    if (mode === "fail-fast") {
-      this.#rejected += 1;
-      throw new ConsultantInferenceError(
-        "CONCURRENCY",
-        `Consultant concurrency limit reached (${String(this.maxConcurrent)} active requests).`,
-      );
-    }
-    this.#queuedTotal += 1;
-    await new Promise<void>((resolve) => {
-      this.#waitQueue.push(resolve);
-    });
-    return this.#enter();
-  }
-
-  stats(): LimiterStats {
-    return {
-      maxConcurrent: this.maxConcurrent,
-      active: this.#active,
-      peakActive: this.#peakActive,
-      queued: this.#waitQueue.length,
-      queuedTotal: this.#queuedTotal,
-      rejected: this.#rejected,
-    };
-  }
-
-  #enter(): () => void {
-    this.#active += 1;
-    if (this.#active > this.#peakActive) this.#peakActive = this.#active;
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      this.#active = Math.max(0, this.#active - 1);
-      const next = this.#waitQueue.shift();
-      if (next !== undefined) next();
-    };
-  }
 }
 
 function numericField(
@@ -152,6 +83,14 @@ function extractUsage(raw: unknown): ConsultantUsage {
   };
 }
 
+function errorSummary(value: unknown): string {
+  if (typeof value === "string") return value.slice(0, 200);
+  const fields = record(value);
+  if (typeof fields?.["message"] === "string")
+    return fields["message"].slice(0, 200);
+  return JSON.stringify(value).slice(0, 200);
+}
+
 interface SseAccumulator {
   content: string;
   finishReason: string | null;
@@ -159,6 +98,7 @@ interface SseAccumulator {
   chunks: number;
   sawDone: boolean;
   firstTokenAt: number | null;
+  pendingEvent: string | null;
 }
 
 function applyChoiceDelta(
@@ -174,13 +114,18 @@ function applyChoiceDelta(
     state.finishReason = choice["finish_reason"];
 }
 
-function applySseLine(line: string, state: SseAccumulator): void {
-  if (!line.startsWith("data:")) return;
-  const payload = line.slice(5).trim();
-  if (payload === "[DONE]") {
-    state.sawDone = true;
-    return;
-  }
+function assertNoPayloadError(
+  fields: Readonly<Record<string, unknown>> | undefined,
+  label: string,
+): void {
+  if (fields?.["error"] !== undefined && fields["error"] !== null)
+    throw new ConsultantInferenceError(
+      "HTTP_ERROR",
+      `${label}: ${errorSummary(fields["error"])}`,
+    );
+}
+
+function applySseJsonPayload(payload: string, state: SseAccumulator): void {
   let parsed: unknown;
   try {
     parsed = JSON.parse(payload);
@@ -189,11 +134,35 @@ function applySseLine(line: string, state: SseAccumulator): void {
   }
   const fields = record(parsed);
   if (fields === undefined) return;
+  assertNoPayloadError(fields, "oMLX SSE error payload");
   state.chunks += 1;
   if (fields["usage"] !== undefined) state.usage = fields["usage"];
   const choices = fields["choices"];
   const choice = Array.isArray(choices) ? record(choices[0]) : undefined;
   if (choice !== undefined) applyChoiceDelta(choice, state);
+}
+
+function applySseLine(line: string, state: SseAccumulator): void {
+  if (line === "") {
+    state.pendingEvent = null;
+    return;
+  }
+  if (line.startsWith("event:")) {
+    state.pendingEvent = line.slice(6).trim().toLowerCase();
+    return;
+  }
+  if (!line.startsWith("data:")) return;
+  const payload = line.slice(5).trim();
+  if (state.pendingEvent === "error")
+    throw new ConsultantInferenceError(
+      "HTTP_ERROR",
+      `oMLX SSE error event: ${payload.slice(0, 200)}`,
+    );
+  if (payload === "[DONE]") {
+    state.sawDone = true;
+    return;
+  }
+  applySseJsonPayload(payload, state);
 }
 
 async function readSseResponse(
@@ -208,6 +177,7 @@ async function readSseResponse(
     chunks: 0,
     sawDone: false,
     firstTokenAt: null,
+    pendingEvent: null,
   };
   let buffer = "";
   for (;;) {
@@ -237,18 +207,17 @@ function parseJsonResponse(raw: unknown): {
   readonly usage: unknown;
 } {
   const fields = record(raw);
+  assertNoPayloadError(fields, "oMLX JSON error payload");
   const choices = fields?.["choices"];
   const choice = Array.isArray(choices) ? record(choices[0]) : undefined;
   const message = record(choice?.["message"]);
-  return {
-    content:
-      typeof message?.["content"] === "string" ? message["content"].trim() : "",
-    finishReason:
-      typeof choice?.["finish_reason"] === "string"
-        ? choice["finish_reason"]
-        : null,
-    usage: fields?.["usage"],
-  };
+  const content =
+    typeof message?.["content"] === "string" ? message["content"].trim() : "";
+  const finishReason =
+    typeof choice?.["finish_reason"] === "string"
+      ? choice["finish_reason"]
+      : null;
+  return { content, finishReason, usage: fields?.["usage"] };
 }
 
 async function settleResponse(
@@ -264,13 +233,24 @@ async function settleResponse(
           firstTokenAt: performance.now(),
         }
       : await readSseResponse(response.body);
+  const content = settled.content.trim();
+  if (settled.finishReason !== "stop")
+    throw new ConsultantInferenceError(
+      "STREAM_TRUNCATED",
+      `Consultant completion ended with finish_reason=${String(settled.finishReason)} instead of stop.`,
+    );
+  if (content.length === 0)
+    throw new ConsultantInferenceError(
+      "STREAM_TRUNCATED",
+      "Consultant returned an empty completion.",
+    );
   const endedAt = performance.now();
   const totalMs = Number((endedAt - startedAt).toFixed(2));
   const ttftMs = Number(
     ((settled.firstTokenAt ?? endedAt) - startedAt).toFixed(2),
   );
   return {
-    content: settled.content.trim(),
+    content,
     finishReason: settled.finishReason,
     chunks: settled.chunks,
     usage: extractUsage(settled.usage),
@@ -318,9 +298,11 @@ export async function streamOmlxCompletion(
           stream_options: { include_usage: true },
           chat_template_kwargs: { enable_thinking: false },
         }),
+        redirect: "error",
         signal: controller.signal,
       },
     );
+    if (response.url !== "") assertLoopbackBaseUrl(response.url);
     if (!response.ok) {
       const snippet = (await response.text().catch(() => "")).slice(0, 300);
       throw new ConsultantInferenceError(

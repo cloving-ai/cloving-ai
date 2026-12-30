@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { evaluateTripwires } from "../src/routing/tripwires.ts";
+import {
+  evaluateTripwires,
+  parseTripwireMetrics,
+} from "../src/routing/tripwires.ts";
 
 await test("healthy metrics pass all 7 tripwires at exact threshold boundaries", () => {
   const report = evaluateTripwires({
@@ -32,11 +35,20 @@ await test("healthy metrics pass all 7 tripwires at exact threshold boundaries",
   assert.equal(report.status, "ok");
   assert.equal(report.checks.length, 7);
   assert.deepEqual(report.trippedIds, []);
+  assert.deepEqual(report.unknownIds, []);
   assert.deepEqual(report.recommendedActions, []);
   assert.equal(report.blockEscalation, false);
   assert.equal(report.forceSnippetsOnly, false);
   assert.equal(report.disableConsultant, false);
   assert.equal(report.recommendedLocalConcurrency, 2);
+});
+
+await test("absent metric sections report status unknown instead of ok", () => {
+  const report = evaluateTripwires({});
+  assert.equal(report.status, "unknown");
+  assert.equal(report.unknownIds.length, 7);
+  assert.deepEqual(report.trippedIds, []);
+  assert.ok(report.checks.every((check) => check.status === "unknown"));
 });
 
 await test("tripwire 1 triggers on escalation rate >20% (50-task) or >30% (20-task)", () => {
@@ -100,26 +112,28 @@ await test("tripwire 4 triggers on warm median >2000ms, p95 >8000ms, or timeout 
   }
 });
 
-await test("tripwire 5 triggers on >=2 oMLX memory-guard, truncation, or batching errors in 10m", () => {
-  const report = evaluateTripwires({
-    omlxStability: {
-      memoryGuardErrors10m: 1,
-      streamTruncatedErrors10m: 1,
-      batchingErrors10m: -5,
-    },
-  });
-  assert.deepEqual(report.trippedIds, ["omlx-stability"]);
-  assert.deepEqual(report.recommendedActions, [
-    "clamp-local-concurrency-1-and-fail-open",
-  ]);
-  assert.equal(report.recommendedLocalConcurrency, 1);
-  assert.equal(report.forceSnippetsOnly, true);
+await test("tripwire 5 triggers independently on >=2 memory-guard, truncation, or batching errors in 10m", () => {
+  for (const omlxStability of [
+    { memoryGuardErrors10m: 2 },
+    { streamTruncatedErrors10m: 2 },
+    { batchingErrors10m: 2 },
+  ]) {
+    const report = evaluateTripwires({ omlxStability });
+    assert.deepEqual(report.trippedIds, ["omlx-stability"]);
+    assert.deepEqual(report.recommendedActions, [
+      "clamp-local-concurrency-1-and-fail-open",
+    ]);
+    assert.equal(report.recommendedLocalConcurrency, 1);
+    assert.equal(report.forceSnippetsOnly, true);
+  }
 });
 
-await test("tripwire 6 triggers on single escalation >$0.50 or rolling spend >35% of baseline", () => {
+await test("tripwire 6 triggers on single escalation >$0.50, >35% share, or spend without positive baseline", () => {
   for (const cost of [
     { maxSingleEscalationUsd: 0.51 },
     { rollingFrontierSpendUsd: 0.36, alwaysFrontierBaselineUsd: 1.0 },
+    { rollingFrontierSpendUsd: 10 },
+    { rollingFrontierSpendUsd: 10, alwaysFrontierBaselineUsd: 0 },
   ]) {
     const report = evaluateTripwires({ cost });
     assert.deepEqual(report.trippedIds, ["frontier-cost"]);
@@ -138,4 +152,30 @@ await test("tripwire 7 enforces zero-tolerance on privacy bypasses and secret le
     assert.equal(report.blockEscalation, true);
     assert.equal(report.disableConsultant, true);
   }
+});
+
+await test("tripwire metrics reject unknown keys, non-numeric values, non-finite numbers, and negative counters", () => {
+  for (const bad of [
+    "not-an-object",
+    { unknownSection: {} },
+    { privacy: "bad" },
+    { privacy: { secretLeakCunt: 1 } },
+    { privacy: { secretLeakCount: "3" } },
+    { privacy: { secretLeakCount: -1 } },
+    { privacy: { privacyBypassCount: -2 } },
+    { omlxStability: { batchingErrors10m: -5 } },
+    { cost: { rollingFrontierSpendUsd: -1 } },
+    { escalationRate: { rolling50Rate: Number.NaN } },
+    { latency: { warmMedianTtftMs: Number.POSITIVE_INFINITY } },
+  ]) {
+    assert.throws(() => parseTripwireMetrics(bad), /invalid-tripwire-metrics/);
+  }
+  assert.throws(
+    () => evaluateTripwires({ privacy: { secretLeakCount: -1 } }),
+    /invalid-tripwire-metrics/,
+  );
+  assert.throws(
+    () => evaluateTripwires({ omlxStability: { batchingErrors10m: -5 } }),
+    /invalid-tripwire-metrics/,
+  );
 });

@@ -1,7 +1,4 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
 import { parseInvocation } from "../src/cli/arguments.ts";
 import { routingCommand } from "../src/cli/routing-command.ts";
@@ -53,12 +50,20 @@ await test("routing and consultant settings are private-only and enforce hard sc
     { routing: { maxEscalationsPerTask: 2 } },
     { routing: { maxEscalationCostUsd: 0.75 } },
     { consultant: { baseUrl: "https://api.example.com/v1" } },
+    { consultant: { baseUrl: "http://127.0.0.1:65536/v1" } },
     { consultant: { maxConcurrentRequests: 3 } },
   ])
     assert.throws(() => configuration({ version: 1, ...invalid }, "private"));
+  assert.equal(
+    configuration(
+      { version: 1, consultant: { baseUrl: "http://127.0.0.1:65535/v1" } },
+      "private",
+    ).consultant?.baseUrl,
+    "http://127.0.0.1:65535/v1",
+  );
 });
 
-await test("resolveEffectiveRoutingConfig defaults to off and parses env overrides", () => {
+await test("resolveEffectiveRoutingConfig defaults to off and refuses malformed private texts or allowlists", () => {
   const defaults = resolveEffectiveRoutingConfig({ environment: {} });
   assert.equal(defaults.routing.mode, "off");
   assert.equal(defaults.consultant.mode, "off");
@@ -81,6 +86,25 @@ await test("resolveEffectiveRoutingConfig defaults to off and parses env overrid
   assert.equal(opted.consultant.mode, "full_prefix_pack");
   assert.equal(opted.consultant.maxConcurrentRequests, 2);
   assert.deepEqual(opted.privateTexts, ["secret-marker"]);
+
+  for (const badPrivate of ['["acme",7]', '["acme",]', '{"text":1}', ""]) {
+    assert.throws(
+      () =>
+        resolveEffectiveRoutingConfig({
+          environment: { CLOVING_PRIVATE_TEXTS: badPrivate },
+        }),
+      /invalid-private-texts/,
+    );
+  }
+  assert.throws(
+    () =>
+      resolveEffectiveRoutingConfig({
+        environment: {
+          CLOVING_ROUTING_ALLOWLISTED_PUBLIC_REPOS: '["org/repo",]',
+        },
+      }),
+    /invalid-allowlist/,
+  );
 });
 
 await test("CLI routing status and check evaluate bounded-escalation policy", async () => {
@@ -138,10 +162,9 @@ await test("CLI routing status and check evaluate bounded-escalation policy", as
     }),
     0,
   );
-  assert.equal(
-    parseJsonRecord(allowedCap.stdout())["decision"],
-    "escalate-frontier",
-  );
+  const allowedJson = parseJsonRecord(allowedCap.stdout());
+  assert.equal(allowedJson["decision"], "escalate-frontier");
+  assert.equal(allowedJson["tripwiresEvaluated"], false);
 });
 
 await test("CLI routing check refuses secret leaks with exit code 1", async () => {
@@ -153,6 +176,8 @@ await test("CLI routing check refuses secret leaks with exit code 1", async () =
     "--visibility",
     "public",
     "--worktree-reset",
+    "--cost-usd",
+    "0.08",
     "--text",
     "leak ghp_1234567890abcdefghijklmno",
   ]);
@@ -172,105 +197,6 @@ await test("CLI routing check refuses secret leaks with exit code 1", async () =
   assert.match(refusedCap.stdout(), /privacy-refused/);
 });
 
-await test("CLI routing tripwires reports healthy metrics as ok", async () => {
-  const folder = mkdtempSync(join(tmpdir(), "cloving-routing-ok-"));
-  try {
-    const okMetrics = join(folder, "ok.json");
-    writeFileSync(
-      okMetrics,
-      JSON.stringify({
-        escalationRate: { rolling50Rate: 0.05 },
-        regression: { passRateDeltaPp: 0 },
-        citationAccuracy: { verbatimUrlRate: 1, wrongUrlRate: 0 },
-        latency: { warmMedianTtftMs: 900 },
-        omlxStability: { memoryGuardErrors10m: 0 },
-        cost: { maxSingleEscalationUsd: 0.1 },
-        privacy: { secretLeakCount: 0 },
-      }),
-    );
-    const okTrip = parseInvocation([
-      "routing",
-      "tripwires",
-      "--input",
-      okMetrics,
-      "--json",
-    ]);
-    assert.equal(okTrip.kind, "routing-tripwires");
-    const okCap = captureTerminal();
-    assert.equal(
-      await routingCommand(okTrip, {
-        environment: {},
-        repository: undefined,
-        terminal: okCap.terminal,
-      }),
-      0,
-    );
-    assert.equal(parseJsonRecord(okCap.stdout())["status"], "ok");
-  } finally {
-    rmSync(folder, { recursive: true, force: true });
-  }
-});
-
-await test("CLI routing tripwires reports tripped metrics with exit code 1", async () => {
-  const folder = mkdtempSync(join(tmpdir(), "cloving-routing-trip-"));
-  try {
-    const trippedMetrics = join(folder, "tripped.json");
-    writeFileSync(
-      trippedMetrics,
-      JSON.stringify({
-        escalationRate: { rolling50Rate: 0.25 },
-        privacy: { secretLeakCount: 1 },
-      }),
-    );
-    const badTrip = parseInvocation([
-      "routing",
-      "tripwires",
-      "--input",
-      trippedMetrics,
-    ]);
-    assert.equal(badTrip.kind, "routing-tripwires");
-    const badCap = captureTerminal();
-    assert.equal(
-      await routingCommand(badTrip, {
-        environment: {},
-        repository: undefined,
-        terminal: badCap.terminal,
-      }),
-      1,
-    );
-    assert.match(badCap.stdout(), /TRIPPED\s+privacy-zero-tolerance/);
-  } finally {
-    rmSync(folder, { recursive: true, force: true });
-  }
-});
-
-await test("CLI routing tripwires reports invalid metrics errors in json and human modes", async () => {
-  const folder = mkdtempSync(join(tmpdir(), "cloving-routing-bad-"));
-  try {
-    const badMetrics = join(folder, "bad.json");
-    writeFileSync(badMetrics, JSON.stringify("not-an-object"));
-    for (const args of [
-      ["routing", "tripwires", "--input", badMetrics, "--json"],
-      ["routing", "tripwires", "--input", badMetrics],
-    ]) {
-      const inv = parseInvocation(args);
-      assert.equal(inv.kind, "routing-tripwires");
-      const cap = captureTerminal();
-      assert.equal(
-        await routingCommand(inv, {
-          environment: {},
-          repository: undefined,
-          terminal: cap.terminal,
-        }),
-        1,
-      );
-      assert.match(cap.stdout() + cap.stderr(), /invalid-tripwire-metrics/);
-    }
-  } finally {
-    rmSync(folder, { recursive: true, force: true });
-  }
-});
-
 await test("CLI routing argument validation and built-in help work cleanly", async () => {
   assert.equal(parseInvocation(["routing", "--help"]).kind, "routing-help");
   for (const bad of [
@@ -283,6 +209,9 @@ await test("CLI routing argument validation and built-in help work cleanly", asy
     ["routing", "check", "--visibility", "secret"],
     ["routing", "check", "--escalations-used", "-1"],
     ["routing", "check", "--cost-usd", "nope"],
+    ["routing", "check", "--cost-usd", "-0.01"],
+    ["routing", "check", "--cost-usd", "Infinity"],
+    ["routing", "check", "--tripwires", ""],
     ["routing", "check", "--repo"],
     ["routing", "tripwires"],
     ["routing", "tripwires", "--input", "a.json", "extra"],

@@ -96,12 +96,15 @@ await test("consultant enforces read-only, domain gating, and snippets_only with
 
 await test("consultant streams SSE responses and serves versioned LRU cache hits", async () => {
   let fetchCalls = 0;
+  let observedAuth: string | null = null;
   const client = createConsultantClient({
     baseUrl: "http://127.0.0.1:8000/v1",
     tokenizerRev: "tokrev-v1:test",
     authHeader: "Bearer local-test-token",
-    fetchImpl: () => {
+    fetchImpl: (_url, init) => {
       fetchCalls += 1;
+      const headers = new Headers(init?.headers);
+      observedAuth = headers.get("authorization");
       return Promise.resolve(
         sseResponse([
           ": keepalive\n\n",
@@ -122,6 +125,7 @@ await test("consultant streams SSE responses and serves versioned LRU cache hits
   assert.equal(warm.localCacheHit, false);
   assert.equal(warm.usage?.cacheHitRatio, 0.95);
   assert.equal(fetchCalls, 1);
+  assert.equal(observedAuth, "Bearer local-test-token");
 
   const cached = await client.consult({
     question: "How does ActiveRecord strict_loading prevent N+1 queries?",
@@ -225,6 +229,12 @@ await test("ConcurrencyLimiter caps concurrency at <= 2 and fail-fast degrades t
   assert.equal(limiter.maxConcurrent, 2);
   const release1 = await limiter.acquire("queue");
   const release2 = await limiter.acquire("queue");
+  release1();
+  assert.equal(limiter.stats().active, 1);
+  release1();
+  assert.equal(limiter.stats().active, 1);
+  const reacquired = await limiter.acquire("queue");
+  assert.equal(limiter.stats().active, 2);
   let queuedResolved = false;
   const queuedPromise = limiter.acquire("queue").then((release) => {
     queuedResolved = true;
@@ -232,8 +242,8 @@ await test("ConcurrencyLimiter caps concurrency at <= 2 and fail-fast degrades t
   });
   assert.equal(limiter.stats().peakActive, 2);
   assert.equal(limiter.stats().queued, 1);
-  release1();
-  release1();
+  reacquired();
+  reacquired();
   const release3 = await queuedPromise;
   assert.equal(queuedResolved, true);
   release2();

@@ -7,7 +7,7 @@
   "scope": "ActiveRecord querying, N+1 prevention, locking, safe migrations, Strong Parameters, Hotwire/Turbo, Zeitwerk autoloading, Minitest/RSpec idioms, and Ruby 3.3/RuboCop guidance sourced strictly from official public docs.",
   "retrieved_date": "2026-12-29",
   "source_policy": "official-public-docs-only",
-  "pack_sha256": "d5a77b350f92c4dbdc6ea3133afda4124b2645a1097f96f0c2c3328489853a65",
+  "pack_sha256": "23313b26ac5241f77b8d68e69e167124de8f89ad19b938c6f039c0018841c122",
   "entries": [
     {
       "id": "ruby-rails/ar-querying-n-plus-one-strict-loading",
@@ -51,7 +51,7 @@
         "Do not assume includes always emits a JOIN; without a condition on the associated table, includes executes separate SELECT ... IN queries.",
         "Do not assume find_each preserves an existing .order(...) scope; ActiveRecord overrides ordering with primary key batch order."
       ],
-      "content_sha256": "b6de4e2502fb40d7b5dc391ccf7aa2cd2cac74fa1a190c44940fb0abd6336bb4"
+      "content_sha256": "c49a3ecf5187f42e655da2bee75eba65fef3baf935fc440d7d7946dce9032701"
     },
     {
       "id": "ruby-rails/ar-locking-optimistic-pessimistic",
@@ -81,7 +81,7 @@
         {
           "language": "ruby",
           "label": "Atomic balance transfer with pessimistic locking",
-          "code": "Account.transaction do\n  from, to = Account.where(id: [from_id, to_id]).order(:id).lock.to_a\n  from.update!(balance_cents: from.balance_cents - amount)\n  to.update!(balance_cents: to.balance_cents + amount)\nend\n\naccount.with_lock do\n  account.update!(balance_cents: account.balance_cents - amount)\nend"
+          "code": "Account.transaction do\n  accounts = Account.where(id: [from_id, to_id]).order(:id).lock.index_by(&:id)\n  from = accounts.fetch(from_id)\n  to = accounts.fetch(to_id)\n  from.update!(balance_cents: from.balance_cents - amount)\n  to.update!(balance_cents: to.balance_cents + amount)\nend\n\naccount.with_lock do\n  account.update!(balance_cents: account.balance_cents - amount)\nend"
         }
       ],
       "uncertainty_notes": [
@@ -91,7 +91,7 @@
         "Do not assume update_all or increment_counter increments lock_version; optimistic locking only applies to standard ActiveRecord instance saves.",
         "Do not assume Model.lock.find(id) holds a lock outside an explicit transaction; without a transaction, the row lock releases immediately after the SELECT statement."
       ],
-      "content_sha256": "46150c1d41c60f72b3cc6044818681cb8cd7a74419bfb811231d6de9de78875f"
+      "content_sha256": "82c6a7c9fd39bdf97f671f5edf2b860dc21952b84e78b6cf24e31e561736c890"
     },
     {
       "id": "ruby-rails/ar-migrations-reversible-concurrent-index",
@@ -137,7 +137,7 @@
         "Do not assume add_index(..., algorithm: :concurrently) works without disable_ddl_transaction!; PostgreSQL fails immediately with PG::ActiveSqlTransaction.",
         "Do not assume strong_migrations helpers like safety_assured are part of core Rails; they come from a third-party gem."
       ],
-      "content_sha256": "4e4ff5cb1f6b2daa231d2854bf328b8153ba1df31efca498e9fe372d87fed3b1"
+      "content_sha256": "1cd572aeb37c471008ab575bac7199f4b341c5c9452dd7078b7e1c830383f0e9"
     },
     {
       "id": "ruby-rails/strong-parameters-params-expect",
@@ -177,7 +177,7 @@
         "Do not assume params.expect is available on Rails 7.2; verify the Gemfile.lock Rails version first.",
         "Do not assume single brackets [comments: [:id, :body]] permit an array of hashes in params.expect; single brackets expect a single hash, whereas double brackets [[:id, :body]] expect an array of hashes."
       ],
-      "content_sha256": "69952f82009cad7767aeaca4c91843b28cfc09846dc6d688922c4dc5ddc6c20e"
+      "content_sha256": "438752ed105dff49297c4325d1d1a61402cd01d719897a5362d5968e9294ca7e"
     },
     {
       "id": "ruby-rails/hotwire-turbo-forms-frames-streams",
@@ -221,7 +221,7 @@
         "Do not assume render :new without an explicit status: works with Turbo forms; Rails defaults to 200 OK, which Turbo rejects for form submissions.",
         "Do not assume :unprocessable_entity is warning-free on Rails 8.0 / Rack 3.1+; it emits a Rack deprecation warning."
       ],
-      "content_sha256": "eeb689cfdc277f375e3cf4929e3de40c9d9ab178207f4f2afd234ef3c84ade9d"
+      "content_sha256": "2ffacfa5338da589a2e68dd25581ea08ae5820b1887ff46c107b27493c5b0ed7"
     },
     {
       "id": "ruby-rails/zeitwerk-autoloading-eager-loading",
@@ -261,7 +261,7 @@
         "Do not assume classic autoloading or require_dependency is supported; Rails 7+ uses Zeitwerk exclusively.",
         "Do not assume lib/ is autoloaded unless config.autoload_lib or explicit autoload_paths/eager_load_paths is configured."
       ],
-      "content_sha256": "74cfc774cf441f06c5f11e75bf96ab31cb801c144b8732e6eadd4b31b1bb282c"
+      "content_sha256": "70b29c7b1839bc446a8116449d3ff583e204ee98e770dbeda0c03c0a536accd7"
     },
     {
       "id": "ruby-rails/testing-minitest-rspec-idioms",
@@ -302,7 +302,7 @@
         "Do not assume let(:record) creates a database row before a request runs if the example never references record before calling get/post.",
         "Do not assume FactoryBot or RSpec is installed in a default Rails 8 app without checking Gemfile."
       ],
-      "content_sha256": "a08d3cd8e26f08f93b36f73bfb7349a4157ceab7f122ac319bf99a97247f0cfc"
+      "content_sha256": "3275515f7fb8d033253c458c738dd2102138c3eb85f491145bb985897e5274ec"
     },
     {
       "id": "ruby-rails/ruby33-rubocop-style-frozen-strings",
@@ -343,7 +343,7 @@
         "Do not assume every Ruby/Rails repo requires # frozen_string_literal: true or single-quoted strings; check .rubocop.yml first.",
         "Do not assume Data.define instances are mutable like Struct; Data instances are frozen by design."
       ],
-      "content_sha256": "2c393b929265488c9a7af9217549c73525ffab4b1213b55daaf42df37ccf52a3"
+      "content_sha256": "6622afdd4b6d66b772e82534b3d60216fa366760c44e31693aaf709e246f8f95"
     }
   ]
 }

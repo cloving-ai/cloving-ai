@@ -30,6 +30,7 @@ export const CONSULTANT_LIMITS = Object.freeze({
   maxResponseCacheEntries: 64,
   maxResponseCacheBytes: 512 * 1024,
   circuitBreakerThreshold: 3,
+  circuitBreakerCooldownMs: 30_000,
 });
 
 export interface ConsultantChatMessage {
@@ -207,4 +208,46 @@ export interface ConsultantAnswer {
   readonly finishReason?: string | null;
   readonly usage: ConsultantUsage | null;
   readonly timing: ConsultantTiming | null;
+}
+
+export interface ConsultantClientOptions {
+  readonly baseUrl?: string | undefined;
+  readonly modelId?: string | undefined;
+  readonly tokenizerRev?: string | undefined;
+  readonly authHeader?: string | null | undefined;
+  readonly packsDirectory?: string | undefined;
+  readonly packs?: ReadonlyMap<ConsultantDomain, ConsultantPack> | undefined;
+  readonly maxConcurrentRequests?: number | undefined;
+  readonly defaultTimeoutMs?: number | undefined;
+  readonly maxOutputTokens?: number | undefined;
+  readonly cacheMaxEntries?: number | undefined;
+  readonly cacheMaxBytes?: number | undefined;
+  readonly concurrencyPolicy?: "queue" | "fail-fast" | undefined;
+  readonly circuitBreakerThreshold?: number | undefined;
+  readonly circuitBreakerCooldownMs?: number | undefined;
+  readonly homeDirectory?: string | undefined;
+  readonly fetchImpl?: typeof fetch | undefined;
+}
+
+export interface ConsultRequest {
+  readonly question: string;
+  readonly optionalDomain?: string | null | undefined;
+  readonly mode?: ActiveConsultantMode | undefined;
+  readonly maxSnippets?: number | undefined;
+  readonly prefixNonce?: string | null | undefined;
+  readonly cachePolicy?: "use-cache" | "bypass-cache" | undefined;
+  readonly timeoutMs?: number | undefined;
+  readonly maxOutputTokens?: number | undefined;
+  readonly tools?: unknown;
+}
+
+export interface ConsultantConfigSummary {
+  readonly baseUrl: string;
+  readonly modelId: string;
+  readonly tokenizerRev: string;
+  readonly maxConcurrentRequests: number;
+  readonly defaultTimeoutMs: number;
+  readonly maxOutputTokens: number;
+  readonly readOnly: true;
+  readonly toolsEnabled: false;
 }

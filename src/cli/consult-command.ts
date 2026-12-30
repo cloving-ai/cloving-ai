@@ -15,6 +15,7 @@ export interface ConsultContext {
     readonly error: (text: string) => void;
   };
   readonly fetchImpl?: typeof fetch | undefined;
+  readonly packsDirectory?: string | undefined;
 }
 
 function presentAnswer(
@@ -28,6 +29,8 @@ function presentAnswer(
   const lines = [answer.answer ?? ""];
   if (answer.degraded && answer.fallbackReason !== undefined)
     lines.push(`[degraded: snippets_only (${answer.fallbackReason})]`);
+  if (answer.uncertaintyNotice !== null)
+    lines.push(`Notice: ${answer.uncertaintyNotice}`);
   return `${lines.join("\n")}\n`;
 }
 
@@ -35,7 +38,7 @@ function runPacks(
   invocation: Extract<ConsultInvocation, { readonly kind: "consult-packs" }>,
   context: ConsultContext,
 ): number {
-  const manifest = loadConsultantManifest();
+  const manifest = loadConsultantManifest(context.packsDirectory);
   if (invocation.json) {
     context.terminal.out(
       `${JSON.stringify({ schemaVersion: 1, ...manifest })}\n`,
@@ -69,8 +72,9 @@ export async function consultCommand(
   >,
   context: ConsultContext,
 ): Promise<number> {
-  if (invocation.kind === "consult-packs") return runPacks(invocation, context);
   try {
+    if (invocation.kind === "consult-packs")
+      return runPacks(invocation, context);
     const config = resolveEffectiveRoutingConfig({
       environment: context.environment,
       repository: context.repository,
@@ -80,6 +84,7 @@ export async function consultCommand(
       modelId: invocation.modelId ?? config.consultant.modelId,
       maxConcurrentRequests: config.consultant.maxConcurrentRequests,
       defaultTimeoutMs: invocation.timeoutMs ?? config.consultant.timeoutMs,
+      packsDirectory: context.packsDirectory,
       fetchImpl: context.fetchImpl,
     });
     const answer = await client.consult({

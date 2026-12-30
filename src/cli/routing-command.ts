@@ -1,9 +1,11 @@
 import { readFile } from "node:fs/promises";
-import { record } from "../protocol.ts";
+import { homedir } from "node:os";
 import { evaluateEscalationDecision } from "../routing/policy.ts";
 import {
   evaluateTripwires,
-  type TripwireMetrics,
+  parseTripwireMetrics,
+  type TripwireCheckStatus,
+  type TripwireReport,
 } from "../routing/tripwires.ts";
 import type { RoutingInvocation } from "./routing-arguments.ts";
 import { resolveEffectiveRoutingConfig } from "./routing-settings.ts";
@@ -17,74 +19,15 @@ export interface RoutingContext {
   };
 }
 
-function pickNumbers<K extends string>(
-  root: Readonly<Record<string, unknown>>,
-  spec: { readonly section: string; readonly keys: readonly K[] },
-): Partial<Record<K, number>> | undefined {
-  const section = record(root[spec.section]);
-  if (section === undefined) return undefined;
-  const picked: Partial<Record<K, number>> = {};
-  for (const key of spec.keys) {
-    const value = section[key];
-    if (typeof value === "number" && Number.isFinite(value))
-      picked[key] = value;
-  }
-  return picked;
+function statusBadge(status: TripwireCheckStatus): string {
+  if (status === "tripped") return "TRIPPED";
+  if (status === "unknown") return "UNKNOWN";
+  return "OK";
 }
 
-function parseMetrics(raw: unknown): TripwireMetrics {
-  const root = record(raw);
-  if (root === undefined) throw new Error("invalid-tripwire-metrics: root");
-  const escalationRate = pickNumbers(root, {
-    section: "escalationRate",
-    keys: ["rolling50Rate", "rolling20Rate"],
-  });
-  const regression = pickNumbers(root, {
-    section: "regression",
-    keys: [
-      "passRateDeltaPp",
-      "scopeViolations",
-      "testIntegrityViolations",
-      "unsafeWriteViolations",
-    ],
-  });
-  const citationAccuracy = pickNumbers(root, {
-    section: "citationAccuracy",
-    keys: ["verbatimUrlRate", "wrongUrlRate"],
-  });
-  const latency = pickNumbers(root, {
-    section: "latency",
-    keys: ["warmMedianTtftMs", "warmP95TtftMs", "timeoutFailOpenRate"],
-  });
-  const omlxStability = pickNumbers(root, {
-    section: "omlxStability",
-    keys: [
-      "memoryGuardErrors10m",
-      "streamTruncatedErrors10m",
-      "batchingErrors10m",
-    ],
-  });
-  const cost = pickNumbers(root, {
-    section: "cost",
-    keys: [
-      "maxSingleEscalationUsd",
-      "rollingFrontierSpendUsd",
-      "alwaysFrontierBaselineUsd",
-    ],
-  });
-  const privacy = pickNumbers(root, {
-    section: "privacy",
-    keys: ["privacyBypassCount", "secretLeakCount"],
-  });
-  return {
-    ...(escalationRate === undefined ? {} : { escalationRate }),
-    ...(regression === undefined ? {} : { regression }),
-    ...(citationAccuracy === undefined ? {} : { citationAccuracy }),
-    ...(latency === undefined ? {} : { latency }),
-    ...(omlxStability === undefined ? {} : { omlxStability }),
-    ...(cost === undefined ? {} : { cost }),
-    ...(privacy === undefined ? {} : { privacy }),
-  };
+async function loadTripwireReport(filePath: string): Promise<TripwireReport> {
+  const raw: unknown = JSON.parse(await readFile(filePath, "utf8"));
+  return evaluateTripwires(parseTripwireMetrics(raw));
 }
 
 function runStatus(
@@ -121,14 +64,18 @@ function runStatus(
   return 0;
 }
 
-function runCheck(
+async function runCheck(
   invocation: Extract<RoutingInvocation, { readonly kind: "routing-check" }>,
   context: RoutingContext,
-): number {
+): Promise<number> {
   const config = resolveEffectiveRoutingConfig({
     environment: context.environment,
     repository: context.repository,
   });
+  const tripwires =
+    invocation.tripwires === undefined
+      ? undefined
+      : await loadTripwireReport(invocation.tripwires);
   const decision = evaluateEscalationDecision({
     settings: config.routing,
     repository: { slug: invocation.repo, visibility: invocation.visibility },
@@ -140,6 +87,8 @@ function runCheck(
       outboundTexts: invocation.texts,
     },
     privateTexts: config.privateTexts,
+    homeDirectory: homedir(),
+    tripwires,
   });
   if (invocation.json) {
     context.terminal.out(
@@ -147,7 +96,7 @@ function runCheck(
     );
   } else {
     context.terminal.out(
-      `${decision.decision} (allowed=${String(decision.allowed)}, reason=${decision.reason})\n`,
+      `${decision.decision} (allowed=${String(decision.allowed)}, reason=${decision.reason}, tripwiresEvaluated=${String(decision.tripwiresEvaluated)})\n`,
     );
   }
   return decision.decision === "privacy-refused" ||
@@ -163,8 +112,7 @@ async function runTripwires(
   >,
   context: RoutingContext,
 ): Promise<number> {
-  const raw: unknown = JSON.parse(await readFile(invocation.input, "utf8"));
-  const report = evaluateTripwires(parseMetrics(raw));
+  const report = await loadTripwireReport(invocation.input);
   if (invocation.json) {
     context.terminal.out(
       `${JSON.stringify({ schemaVersion: 1, ...report })}\n`,
@@ -172,10 +120,10 @@ async function runTripwires(
   } else {
     for (const check of report.checks)
       context.terminal.out(
-        `${check.tripped ? "TRIPPED" : "OK"}  ${check.id}  action=${check.action}  ${check.detail}\n`,
+        `${statusBadge(check.status)}  ${check.id}  action=${check.action}  ${check.detail}\n`,
       );
   }
-  return report.status === "tripped" ? 1 : 0;
+  return report.status === "ok" ? 0 : 1;
 }
 
 export async function routingCommand(
@@ -189,7 +137,7 @@ export async function routingCommand(
     if (invocation.kind === "routing-status")
       return runStatus(invocation, context);
     if (invocation.kind === "routing-check")
-      return runCheck(invocation, context);
+      return await runCheck(invocation, context);
     return await runTripwires(invocation, context);
   } catch (error) {
     const detail = error instanceof Error ? error.message : "routing-error";

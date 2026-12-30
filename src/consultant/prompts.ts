@@ -175,6 +175,23 @@ export function formatSnippetsFallback(
   return lines.join("\n");
 }
 
+function extractReferencedUrls(text: string): ReadonlySet<string> {
+  const urls = new Set<string>();
+  const matches = text.match(/https?:\/\/[^\s<>()[\]"'`,]+/g) ?? [];
+  for (const raw of matches) urls.add(raw.replace(/[.,;:!?]+$/, ""));
+  return urls;
+}
+
+function escapeRegExp(literal: string): string {
+  return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function containsEntryId(text: string, entryId: string): boolean {
+  return new RegExp(
+    `(?<![A-Za-z0-9_/-])${escapeRegExp(entryId)}(?![A-Za-z0-9_/-])`,
+  ).test(text);
+}
+
 export function mergePackCitations(
   pack: ConsultantPack,
   input: {
@@ -186,10 +203,11 @@ export function mergePackCitations(
   for (const citation of input.routedCitations)
     byEntryId.set(citation.entryId, citation);
   if (input.answerText.length === 0) return [...byEntryId.values()];
+  const referencedUrls = extractReferencedUrls(input.answerText);
   for (const entry of pack.entries) {
     const referenced =
-      input.answerText.includes(entry.source_url) ||
-      input.answerText.includes(entry.id);
+      referencedUrls.has(entry.source_url) ||
+      containsEntryId(input.answerText, entry.id);
     if (referenced && !byEntryId.has(entry.id))
       byEntryId.set(entry.id, {
         packId: pack.pack_id,

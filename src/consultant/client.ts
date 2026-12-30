@@ -1,8 +1,10 @@
+import { homedir } from "node:os";
 import { BoundedConsultantCache, type ConsultantCacheStats } from "./cache.ts";
 import {
   assertLoopbackBaseUrl,
+  CircuitBreaker,
   ConcurrencyLimiter,
-  ConsultantInferenceError,
+  fallbackReasonFromError,
   streamOmlxCompletion,
   type LimiterStats,
 } from "./omlx.ts";
@@ -27,51 +29,19 @@ import {
   type ActiveConsultantMode,
   type ConsultantAnswer,
   type ConsultantCacheKey,
+  type ConsultantClientOptions,
+  type ConsultantConfigSummary,
   type ConsultantDomain,
-  type ConsultantFallbackReason,
   type ConsultantPack,
+  type ConsultRequest,
   type PackConsultResult,
 } from "./types.ts";
 
-export interface ConsultantClientOptions {
-  readonly baseUrl?: string | undefined;
-  readonly modelId?: string | undefined;
-  readonly tokenizerRev?: string | undefined;
-  readonly authHeader?: string | null | undefined;
-  readonly packsDirectory?: string | undefined;
-  readonly packs?: ReadonlyMap<ConsultantDomain, ConsultantPack> | undefined;
-  readonly maxConcurrentRequests?: number | undefined;
-  readonly defaultTimeoutMs?: number | undefined;
-  readonly maxOutputTokens?: number | undefined;
-  readonly cacheMaxEntries?: number | undefined;
-  readonly cacheMaxBytes?: number | undefined;
-  readonly concurrencyPolicy?: "queue" | "fail-fast" | undefined;
-  readonly circuitBreakerThreshold?: number | undefined;
-  readonly fetchImpl?: typeof fetch | undefined;
-}
-
-export interface ConsultRequest {
-  readonly question: string;
-  readonly optionalDomain?: string | null | undefined;
-  readonly mode?: ActiveConsultantMode | undefined;
-  readonly maxSnippets?: number | undefined;
-  readonly prefixNonce?: string | null | undefined;
-  readonly cachePolicy?: "use-cache" | "bypass-cache" | undefined;
-  readonly timeoutMs?: number | undefined;
-  readonly maxOutputTokens?: number | undefined;
-  readonly tools?: unknown;
-}
-
-export interface ConsultantConfigSummary {
-  readonly baseUrl: string;
-  readonly modelId: string;
-  readonly tokenizerRev: string;
-  readonly maxConcurrentRequests: number;
-  readonly defaultTimeoutMs: number;
-  readonly maxOutputTokens: number;
-  readonly readOnly: true;
-  readonly toolsEnabled: false;
-}
+export type {
+  ConsultantClientOptions,
+  ConsultantConfigSummary,
+  ConsultRequest,
+} from "./types.ts";
 
 export interface ConsultantClient {
   readonly consult: (request: ConsultRequest) => Promise<ConsultantAnswer>;
@@ -89,14 +59,14 @@ interface ClientRuntime {
   readonly maxConcurrentRequests: number;
   readonly defaultTimeoutMs: number;
   readonly maxOutputTokens: number;
-  readonly circuitBreakerThreshold: number;
   readonly concurrencyPolicy: "queue" | "fail-fast";
+  readonly homeDirectory: string;
   readonly fetchImpl: typeof fetch;
   readonly authHeader: string | null;
   readonly packs: ReadonlyMap<ConsultantDomain, ConsultantPack>;
   readonly limiter: ConcurrencyLimiter;
+  readonly breaker: CircuitBreaker;
   readonly cache: BoundedConsultantCache;
-  consecutiveFailures: number;
 }
 
 interface InferenceCall {
@@ -109,19 +79,28 @@ interface InferenceCall {
   readonly request: ConsultRequest;
 }
 
-function fallbackReasonFromError(error: unknown): ConsultantFallbackReason {
-  if (!(error instanceof ConsultantInferenceError)) return "inference_error";
-  if (error.code === "STREAM_TRUNCATED") return "stream_truncated";
-  if (error.code === "TIMEOUT") return "timeout";
-  if (error.code === "CONCURRENCY") return "concurrency_limit";
-  return "inference_error";
+function circuitOpenFallback(
+  runtime: ClientRuntime,
+  call: InferenceCall,
+): ConsultantAnswer {
+  return snippetsOnlyAnswer({
+    mode: call.mode,
+    routed: call.routed,
+    cacheKey: call.cacheKey,
+    fallback: {
+      reason: "circuit_breaker_open",
+      detail: `Circuit breaker open after ${String(runtime.breaker.failures())} consecutive failures.`,
+      llmAttempted: "no",
+    },
+  });
 }
 
 async function callModel(
   runtime: ClientRuntime,
-  call: InferenceCall,
+  input: { readonly call: InferenceCall; readonly timeoutMs: number },
 ): Promise<ConsultantAnswer> {
-  const { mode, question, routed, pack, cacheKey, responseKey, request } = call;
+  const { mode, question, routed, pack, cacheKey, responseKey, request } =
+    input.call;
   const llm = await streamOmlxCompletion({
     fetchImpl: runtime.fetchImpl,
     baseUrl: runtime.baseUrl,
@@ -138,13 +117,9 @@ async function callModel(
       min: CONSULTANT_LIMITS.minOutputTokens,
       max: CONSULTANT_LIMITS.maxOutputTokens,
     }),
-    timeoutMs: clampInteger(request.timeoutMs, {
-      fallback: runtime.defaultTimeoutMs,
-      min: CONSULTANT_LIMITS.minTimeoutMs,
-      max: CONSULTANT_LIMITS.maxTimeoutMs,
-    }),
+    timeoutMs: input.timeoutMs,
   });
-  runtime.consecutiveFailures = 0;
+  runtime.breaker.recordSuccess();
   const answer: ConsultantAnswer = {
     status: "ok",
     readOnly: true,
@@ -170,44 +145,79 @@ async function callModel(
   return answer;
 }
 
+async function executeAcquiredInference(
+  runtime: ClientRuntime,
+  input: { readonly call: InferenceCall; readonly deadlineAt: number },
+): Promise<ConsultantAnswer> {
+  const { call, deadlineAt } = input;
+  const state = runtime.breaker.state(performance.now());
+  if (state === "open") return circuitOpenFallback(runtime, call);
+  const remainingMs = Math.floor(deadlineAt - performance.now());
+  if (remainingMs <= 0)
+    return snippetsOnlyAnswer({
+      mode: call.mode,
+      routed: call.routed,
+      cacheKey: call.cacheKey,
+      fallback: {
+        reason: "timeout",
+        detail: "Consultant request deadline expired while waiting in queue.",
+        llmAttempted: "no",
+      },
+    });
+  if (state === "half-open") runtime.breaker.beginHalfOpenProbe();
+  try {
+    return await callModel(runtime, { call, timeoutMs: remainingMs });
+  } catch (error) {
+    runtime.breaker.recordFailure(performance.now());
+    const detail = error instanceof Error ? error.message : "inference-error";
+    return snippetsOnlyAnswer({
+      mode: call.mode,
+      routed: call.routed,
+      cacheKey: call.cacheKey,
+      fallback: {
+        reason: fallbackReasonFromError(error),
+        detail,
+        llmAttempted: "yes",
+      },
+    });
+  } finally {
+    if (state === "half-open") runtime.breaker.endHalfOpenProbe();
+  }
+}
+
 async function runInference(
   runtime: ClientRuntime,
   call: InferenceCall,
 ): Promise<ConsultantAnswer> {
-  const { mode, routed, cacheKey } = call;
-  if (runtime.consecutiveFailures >= runtime.circuitBreakerThreshold)
-    return snippetsOnlyAnswer({
-      mode,
-      routed,
-      cacheKey,
-      fallback: {
-        reason: "circuit_breaker_open",
-        detail: `Circuit breaker open after ${String(runtime.consecutiveFailures)} consecutive failures.`,
-      },
-    });
+  if (runtime.breaker.state(performance.now()) === "open")
+    return circuitOpenFallback(runtime, call);
+  const budgetMs = clampInteger(call.request.timeoutMs, {
+    fallback: runtime.defaultTimeoutMs,
+    min: CONSULTANT_LIMITS.minTimeoutMs,
+    max: CONSULTANT_LIMITS.maxTimeoutMs,
+  });
+  const deadlineAt = performance.now() + budgetMs;
   let release: () => void;
   try {
-    release = await runtime.limiter.acquire(runtime.concurrencyPolicy);
+    release = await runtime.limiter.acquire({
+      mode: runtime.concurrencyPolicy,
+      timeoutMs: budgetMs,
+    });
   } catch (error) {
     const detail = error instanceof Error ? error.message : "concurrency";
     return snippetsOnlyAnswer({
-      mode,
-      routed,
-      cacheKey,
-      fallback: { reason: "concurrency_limit", detail },
+      mode: call.mode,
+      routed: call.routed,
+      cacheKey: call.cacheKey,
+      fallback: {
+        reason: fallbackReasonFromError(error),
+        detail,
+        llmAttempted: "no",
+      },
     });
   }
   try {
-    return await callModel(runtime, call);
-  } catch (error) {
-    runtime.consecutiveFailures += 1;
-    const detail = error instanceof Error ? error.message : "inference-error";
-    return snippetsOnlyAnswer({
-      mode,
-      routed,
-      cacheKey,
-      fallback: { reason: fallbackReasonFromError(error), detail },
-    });
+    return await executeAcquiredInference(runtime, { call, deadlineAt });
   } finally {
     release();
   }
@@ -223,6 +233,24 @@ function cachedAnswer(
   if (input.cachePolicy === "bypass-cache") return null;
   const cached = runtime.cache.getResponse(input.responseKey);
   return cached === null ? null : cachedHitResponse(cached);
+}
+
+function computeResponseKey(input: {
+  readonly prefixKey: string;
+  readonly mode: Exclude<ActiveConsultantMode, "snippets_only">;
+  readonly routed: PackConsultResult;
+  readonly question: string;
+  readonly prefixNonce: string | null | undefined;
+}): string {
+  return sha256Hex(
+    canonicalizeConsultantJson({
+      prefixKey: input.prefixKey,
+      mode: input.mode,
+      snippetIds: input.routed.snippets.map((item) => item.entryId),
+      question: input.question,
+      prefixNonce: input.prefixNonce ?? null,
+    }),
+  );
 }
 
 async function executeConsult(
@@ -242,6 +270,7 @@ async function executeConsult(
     question: request.question,
     optionalDomain: request.optionalDomain,
     maxSnippets: request.maxSnippets,
+    homeDirectory: runtime.homeDirectory,
   });
   if (routed.status !== "ok" || routed.pack === null)
     return refusalAnswer(mode, {
@@ -261,15 +290,13 @@ async function executeConsult(
   if (mode === "snippets_only")
     return snippetsOnlyAnswer({ mode, routed, cacheKey });
   const trimmedQuestion = request.question.trim();
-  const responseKey = sha256Hex(
-    canonicalizeConsultantJson({
-      prefixKey: cacheKey.key,
-      mode,
-      snippetIds: routed.snippets.map((item) => item.entryId),
-      question: trimmedQuestion,
-      prefixNonce: request.prefixNonce ?? null,
-    }),
-  );
+  const responseKey = computeResponseKey({
+    prefixKey: cacheKey.key,
+    mode,
+    routed,
+    question: trimmedQuestion,
+    prefixNonce: request.prefixNonce,
+  });
   const hit = cachedAnswer(runtime, {
     responseKey,
     cachePolicy: request.cachePolicy,
@@ -292,6 +319,16 @@ function buildRuntime(options: ConsultantClientOptions): ClientRuntime {
     min: 1,
     max: CONSULTANT_LIMITS.maxConcurrentRequests,
   });
+  const threshold = clampInteger(options.circuitBreakerThreshold, {
+    fallback: CONSULTANT_LIMITS.circuitBreakerThreshold,
+    min: 1,
+    max: 20,
+  });
+  const cooldownMs = clampInteger(options.circuitBreakerCooldownMs, {
+    fallback: CONSULTANT_LIMITS.circuitBreakerCooldownMs,
+    min: 10,
+    max: 300_000,
+  });
   return {
     baseUrl: assertLoopbackBaseUrl(
       options.baseUrl ?? DEFAULT_CONSULTANT_BASE_URL,
@@ -309,21 +346,17 @@ function buildRuntime(options: ConsultantClientOptions): ClientRuntime {
       min: CONSULTANT_LIMITS.minOutputTokens,
       max: CONSULTANT_LIMITS.maxOutputTokens,
     }),
-    circuitBreakerThreshold: clampInteger(options.circuitBreakerThreshold, {
-      fallback: CONSULTANT_LIMITS.circuitBreakerThreshold,
-      min: 1,
-      max: 20,
-    }),
     concurrencyPolicy: options.concurrencyPolicy ?? "queue",
+    homeDirectory: options.homeDirectory ?? homedir(),
     fetchImpl: options.fetchImpl ?? globalThis.fetch,
     authHeader: options.authHeader ?? null,
     packs: options.packs ?? loadConsultantPacks(options.packsDirectory),
     limiter: new ConcurrencyLimiter(maxConcurrentRequests),
+    breaker: new CircuitBreaker({ threshold, cooldownMs }),
     cache: new BoundedConsultantCache({
       maxEntries: options.cacheMaxEntries,
       maxBytes: options.cacheMaxBytes,
     }),
-    consecutiveFailures: 0,
   };
 }
 
@@ -346,7 +379,7 @@ export function createConsultantClient(
       toolsEnabled: false,
     }),
     resetCircuitBreaker: () => {
-      runtime.consecutiveFailures = 0;
+      runtime.breaker.reset();
     },
     clearCache: () => {
       runtime.cache.clear();

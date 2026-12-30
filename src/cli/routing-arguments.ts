@@ -16,6 +16,7 @@ export type RoutingInvocation =
       readonly worktreeReset: boolean;
       readonly costUsd: number | undefined;
       readonly texts: readonly string[];
+      readonly tripwires: string | undefined;
       readonly json: boolean;
     }
   | {
@@ -39,6 +40,7 @@ const routingOptions = {
   "worktree-reset": { type: "boolean" },
   "cost-usd": { type: "string" },
   text: { type: "string", multiple: true },
+  tripwires: { type: "string" },
   input: { type: "string" },
 } as const;
 
@@ -76,6 +78,21 @@ function unexpectedOptions(
   return Object.keys(values).some((key) => !allowed.includes(key));
 }
 
+function hasValidCheckValues(input: {
+  readonly escalationsUsed: number;
+  readonly costUsd: number | undefined;
+  readonly tripwires: string | undefined;
+}): boolean {
+  if (!Number.isInteger(input.escalationsUsed) || input.escalationsUsed < 0)
+    return false;
+  if (
+    input.costUsd !== undefined &&
+    (!Number.isFinite(input.costUsd) || input.costUsd < 0)
+  )
+    return false;
+  return input.tripwires === undefined || input.tripwires.trim() !== "";
+}
+
 function checkInvocation(
   values: ParsedRouting["values"],
   rest: readonly string[],
@@ -91,6 +108,7 @@ function checkInvocation(
       "worktree-reset",
       "cost-usd",
       "text",
+      "tripwires",
     ])
   )
     return { kind: "usage-error", code: "unexpected-option", json };
@@ -102,9 +120,11 @@ function checkInvocation(
   const escalationsUsed = parseNumber(values["escalations-used"]) ?? 0;
   const costUsd = parseNumber(values["cost-usd"]);
   if (
-    !Number.isInteger(escalationsUsed) ||
-    escalationsUsed < 0 ||
-    (costUsd !== undefined && Number.isNaN(costUsd))
+    !hasValidCheckValues({
+      escalationsUsed,
+      costUsd,
+      tripwires: values.tripwires,
+    })
   )
     return { kind: "usage-error", code: "invalid-option", json };
   return {
@@ -116,6 +136,7 @@ function checkInvocation(
     worktreeReset: values["worktree-reset"] === true,
     costUsd,
     texts: values.text ?? [],
+    tripwires: values.tripwires,
     json,
   };
 }

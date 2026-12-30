@@ -16,6 +16,20 @@ const optedIn: RoutingSettings = {
   maxEscalationCostUsd: 0.5,
 };
 
+const healthyTripwires = evaluateTripwires({
+  escalationRate: { rolling50Rate: 0.05 },
+  regression: { passRateDeltaPp: 0, scopeViolations: 0 },
+  citationAccuracy: { verbatimUrlRate: 1, wrongUrlRate: 0 },
+  latency: { warmMedianTtftMs: 900 },
+  omlxStability: { memoryGuardErrors10m: 0 },
+  cost: {
+    maxSingleEscalationUsd: 0.1,
+    rollingFrontierSpendUsd: 0.2,
+    alwaysFrontierBaselineUsd: 1.0,
+  },
+  privacy: { privacyBypassCount: 0, secretLeakCount: 0 },
+});
+
 await test("default routing is off and fails closed to local-only", () => {
   assert.equal(defaultRoutingSettings.mode, "off");
   const decision = evaluateEscalationDecision({
@@ -34,6 +48,7 @@ await test("default routing is off and fails closed to local-only", () => {
     allowed: false,
     reason: "routing-not-opted-in",
     remainingEscalationsAfter: 0,
+    tripwiresEvaluated: false,
   });
 });
 
@@ -116,16 +131,31 @@ await test("bounded-escalation enforces max-1 escalation ceiling and local verif
   assert.equal(exhausted.reason, "escalation-limit-reached");
 });
 
-await test("privacy scrubber fails closed before external escalation without leaking matched values", () => {
-  const privateCases = [
-    ["contains CustomerSecretXYZ inside prompt", "private_text_match"],
-    ["see /Users/alice/private/repo.ts", "home_path_match"],
-    ["key at ~/.ssh/id_ed25519", "home_path_match"],
-    ["token ghp_1234567890abcdefghijklmno", "secret_token_match"],
-    ["token usb_pat1_secretvalue12345", "secret_token_match"],
-    ["-----BEGIN RSA PRIVATE KEY-----", "private_key_match"],
-  ] as const;
-  for (const [text, expectedCode] of privateCases) {
+const privateScrubberCases = [
+  ["contains CustomerSecretXYZ inside prompt", "private_text_match"],
+  ["see /Users/alice/private/repo.ts", "home_path_match"],
+  ["exact home /Users/alice", "home_path_match"],
+  ["exact home /home/alice", "home_path_match"],
+  ["root file /root/private.txt", "home_path_match"],
+  ["run cat .env before deploy", "home_path_match"],
+  ["load /app/.env.production", "home_path_match"],
+  ["key at ~/.ssh/id_ed25519", "home_path_match"],
+  ["token ghp_1234567890abcdefghijklmno", "secret_token_match"],
+  ["token gho_1234567890abcdefghij", "secret_token_match"],
+  ["token ghu_1234567890abcdefghij", "secret_token_match"],
+  ["token ghs_1234567890abcdefghij", "secret_token_match"],
+  ["token ghr_1234567890abcdefghij", "secret_token_match"],
+  ["token github_pat_1234567890abcdefghij", "secret_token_match"],
+  ["token xoxb-1234567890-abcdef", "secret_token_match"],
+  ["token npm_1234567890abcdef", "secret_token_match"],
+  ["token sk_live_1234567890abcdef", "secret_token_match"],
+  ["token usb_pat1_secretvalue12345", "secret_token_match"],
+  ["-----BEGIN RSA PRIVATE KEY-----", "private_key_match"],
+  ["-----BEGIN PGP PRIVATE KEY BLOCK-----", "private_key_match"],
+] as const;
+
+await test("privacy scrubber fails closed on secrets, keys, .env, and home paths without blocking process.env", () => {
+  for (const [text, expectedCode] of privateScrubberCases) {
     const check = checkPrivacyTexts({
       texts: [text],
       privateTexts: ["CustomerSecretXYZ", "  "],
@@ -138,6 +168,7 @@ await test("privacy scrubber fails closed before external escalation without lea
         localVerificationPassed: false,
         escalationsUsed: 0,
         worktreeResetVerified: true,
+        estimatedCostUsd: 0.08,
         outboundTexts: [text],
       },
       privateTexts: ["CustomerSecretXYZ"],
@@ -147,74 +178,91 @@ await test("privacy scrubber fails closed before external escalation without lea
     assert.equal(decision.privacyCode, expectedCode);
     assert.equal(JSON.stringify(decision).includes(text), false);
   }
-  assert.deepEqual(checkPrivacyTexts({ texts: ["safe public diff"] }), {
-    safe: true,
-  });
+  assert.deepEqual(
+    checkPrivacyTexts({
+      texts: ["custom path /srv/runner/secret"],
+      homeDirectory: "/srv/runner",
+    }),
+    { safe: false, code: "home_path_match" },
+  );
+  assert.deepEqual(
+    checkPrivacyTexts({
+      texts: ["safe public diff /foo using process.env.NODE_ENV"],
+      homeDirectory: "/",
+    }),
+    { safe: true },
+  );
 });
 
-await test("bounded-escalation enforces clean worktree reset, cost cap, and tripwires", () => {
-  assert.equal(normalizeRepoSlug("  Owner/Repo "), "owner/repo");
-  assert.equal(normalizeRepoSlug("bad slug"), undefined);
-
-  const dirty = evaluateEscalationDecision({
-    settings: optedIn,
-    repository: { slug: "cloving-ai/cloving-ai", visibility: "public" },
-    task: {
-      localVerificationPassed: false,
-      escalationsUsed: 0,
-      worktreeResetVerified: false,
-      estimatedCostUsd: 0.09,
-      outboundTexts: ["safe diff"],
-    },
-  });
-  assert.equal(dirty.reason, "worktree-not-reset");
-
-  const overBudget = evaluateEscalationDecision({
-    settings: optedIn,
-    repository: { slug: "cloving-ai/cloving-ai", visibility: "public" },
-    task: {
-      localVerificationPassed: false,
-      escalationsUsed: 0,
-      worktreeResetVerified: true,
-      estimatedCostUsd: 0.51,
-      outboundTexts: ["safe diff"],
-    },
-  });
-  assert.equal(overBudget.reason, "cost-cap-exceeded");
-
-  const tripped = evaluateTripwires({ cost: { maxSingleEscalationUsd: 0.6 } });
-  const blocked = evaluateEscalationDecision({
-    settings: optedIn,
-    repository: { slug: "cloving-ai/cloving-ai", visibility: "public" },
-    task: {
-      localVerificationPassed: false,
-      escalationsUsed: 0,
-      worktreeResetVerified: true,
-      estimatedCostUsd: 0.09,
-      outboundTexts: ["safe diff"],
-    },
-    tripwires: tripped,
-  });
-  assert.equal(blocked.reason, "tripwire-blocked");
-});
-
-await test("bounded-escalation approves eligible allowlisted public task", () => {
-  const approved = evaluateEscalationDecision({
+function publicCheck(
+  overrides: {
+    readonly worktreeResetVerified?: boolean;
+    readonly estimatedCostUsd?: number | undefined;
+    readonly outboundTexts?: readonly string[];
+    readonly tripwires?: ReturnType<typeof evaluateTripwires> | undefined;
+  } = {},
+) {
+  return evaluateEscalationDecision({
     settings: optedIn,
     repository: { slug: "CLOVING-AI/cloving-ai", visibility: "public" },
     task: {
       localVerificationPassed: false,
       escalationsUsed: 0,
-      worktreeResetVerified: true,
-      estimatedCostUsd: 0.09,
-      outboundTexts: ["safe public patch"],
+      worktreeResetVerified: overrides.worktreeResetVerified ?? true,
+      estimatedCostUsd:
+        "estimatedCostUsd" in overrides ? overrides.estimatedCostUsd : 0.09,
+      outboundTexts: overrides.outboundTexts ?? ["safe public patch"],
     },
-    tripwires: evaluateTripwires({}),
+    tripwires: overrides.tripwires,
   });
-  assert.deepEqual(approved, {
+}
+
+await test("bounded-escalation enforces outbound text evidence, cost estimate bounds, and clean worktree reset", () => {
+  assert.equal(normalizeRepoSlug("  Owner/Repo "), "owner/repo");
+  assert.equal(normalizeRepoSlug("bad slug"), undefined);
+  assert.equal(
+    publicCheck({ outboundTexts: [] }).reason,
+    "missing-outbound-texts",
+  );
+  assert.equal(
+    publicCheck({ estimatedCostUsd: undefined }).reason,
+    "missing-cost-estimate",
+  );
+  assert.equal(
+    publicCheck({ estimatedCostUsd: -0.05 }).reason,
+    "invalid-cost-estimate",
+  );
+  assert.equal(
+    publicCheck({ worktreeResetVerified: false }).reason,
+    "worktree-not-reset",
+  );
+  assert.equal(
+    publicCheck({ estimatedCostUsd: 0.51 }).reason,
+    "cost-cap-exceeded",
+  );
+});
+
+await test("bounded-escalation enforces tripwires and reports tripwiresEvaluated accurately", () => {
+  const blocked = publicCheck({
+    tripwires: evaluateTripwires({ cost: { maxSingleEscalationUsd: 0.6 } }),
+  });
+  assert.equal(blocked.reason, "tripwire-blocked");
+  assert.equal(blocked.tripwiresEvaluated, true);
+
+  const incomplete = publicCheck({ tripwires: evaluateTripwires({}) });
+  assert.equal(incomplete.allowed, false);
+  assert.equal(incomplete.reason, "tripwire-incomplete");
+  assert.equal(incomplete.tripwiresEvaluated, false);
+
+  const approvedWithoutTripwires = publicCheck();
+  assert.equal(approvedWithoutTripwires.allowed, true);
+  assert.equal(approvedWithoutTripwires.tripwiresEvaluated, false);
+
+  assert.deepEqual(publicCheck({ tripwires: healthyTripwires }), {
     decision: "escalate-frontier",
     allowed: true,
     reason: "bounded-escalation-approved",
     remainingEscalationsAfter: 0,
+    tripwiresEvaluated: true,
   });
 });

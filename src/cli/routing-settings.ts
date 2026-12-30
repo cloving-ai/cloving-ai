@@ -59,26 +59,45 @@ function parseConsultantMode(value: string | undefined): ConsultantMode {
   return defaultConsultantSettings.mode;
 }
 
-function parseStringArray(raw: string | undefined): readonly string[] {
-  if (raw === undefined || raw.trim() === "") return [];
+function parseStrictJsonStringArray(
+  raw: string,
+  errorMessage: string,
+): readonly string[] {
+  let parsed: unknown;
   try {
-    const parsed: unknown = JSON.parse(raw);
-    if (
-      Array.isArray(parsed) &&
-      parsed.every((item) => typeof item === "string")
-    )
-      return parsed;
+    parsed = JSON.parse(raw);
   } catch {
-    return raw
-      .split(",")
-      .map((item) => item.trim())
-      .filter((item) => item.length > 0);
+    throw new Error(errorMessage);
   }
-  return [];
+  if (
+    !Array.isArray(parsed) ||
+    !parsed.every((item) => typeof item === "string")
+  )
+    throw new Error(errorMessage);
+  return parsed;
+}
+
+function parsePrivateTexts(raw: string | undefined): readonly string[] {
+  if (raw === undefined) return [];
+  return parseStrictJsonStringArray(
+    raw,
+    "invalid-private-texts: CLOVING_PRIVATE_TEXTS is not a JSON list of texts.",
+  );
 }
 
 function parseAllowlist(raw: string | undefined): readonly string[] {
-  return parseStringArray(raw)
+  if (raw === undefined || raw.trim() === "") return [];
+  const trimmed = raw.trim();
+  const entries = trimmed.startsWith("[")
+    ? parseStrictJsonStringArray(
+        trimmed,
+        "invalid-allowlist: CLOVING_ROUTING_ALLOWLISTED_PUBLIC_REPOS is not a valid JSON list of slugs.",
+      )
+    : trimmed
+        .split(",")
+        .map((item) => item.trim())
+        .filter((item) => item.length > 0);
+  return entries
     .map((entry) => normalizeRepoSlug(entry))
     .filter((entry): entry is string => entry !== undefined);
 }
@@ -148,6 +167,6 @@ export function resolveEffectiveRoutingConfig(input: {
         Math.min(CONSULTANT_LIMITS.maxTimeoutMs, rawTimeout),
       ),
     },
-    privateTexts: parseStringArray(env["CLOVING_PRIVATE_TEXTS"]),
+    privateTexts: parsePrivateTexts(env["CLOVING_PRIVATE_TEXTS"]),
   };
 }

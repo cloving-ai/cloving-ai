@@ -20,6 +20,23 @@ export function sha256Hex(text: string): string {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
+export function computeEntryContentSha256(entry: ConsultantPackEntry): string {
+  const canonicalPayload = {
+    code_snippets: entry.code_snippets,
+    do_not_assume: entry.do_not_assume,
+    guidance: entry.guidance,
+    id: entry.id,
+    keywords: entry.keywords,
+    retrieved_date: entry.retrieved_date,
+    source_url: entry.source_url,
+    stability: entry.stability,
+    topic: entry.topic,
+    uncertainty_notes: entry.uncertainty_notes,
+    version: entry.version,
+  };
+  return sha256Hex(canonicalizeConsultantJson(canonicalPayload));
+}
+
 export function computePackSha256(pack: ConsultantPack): string {
   const canonicalPayload = {
     domain: pack.domain,
@@ -107,7 +124,7 @@ function parseCodeSnippets(value: unknown): readonly ConsultantCodeSnippet[] {
 function parsePackEntry(value: unknown): ConsultantPackEntry {
   const fields = record(value);
   if (fields === undefined) throw new Error("invalid-consultant-pack: entry");
-  return {
+  const entry: ConsultantPackEntry = {
     id: requiredString(fields, "id"),
     topic: requiredString(fields, "topic"),
     version: requiredString(fields, "version"),
@@ -124,6 +141,9 @@ function parsePackEntry(value: unknown): ConsultantPackEntry {
     do_not_assume: stringList(fields["do_not_assume"], "do_not_assume"),
     content_sha256: requiredString(fields, "content_sha256"),
   };
+  if (computeEntryContentSha256(entry) !== entry.content_sha256)
+    throw new Error(`consultant-pack-entry-digest-mismatch: ${entry.id}`);
+  return entry;
 }
 
 function parsePack(value: unknown): ConsultantPack {
@@ -134,6 +154,13 @@ function parsePack(value: unknown): ConsultantPack {
   const rawEntries = fields["entries"];
   if (!Array.isArray(rawEntries))
     throw new Error("invalid-consultant-pack: entries");
+  const entries = rawEntries.map((entry) => parsePackEntry(entry));
+  const seenIds = new Set<string>();
+  for (const entry of entries) {
+    if (seenIds.has(entry.id))
+      throw new Error(`duplicate-consultant-pack-entry: ${entry.id}`);
+    seenIds.add(entry.id);
+  }
   const pack: ConsultantPack = {
     schema_version: requiredString(fields, "schema_version"),
     pack_id: requiredString(fields, "pack_id"),
@@ -144,7 +171,7 @@ function parsePack(value: unknown): ConsultantPack {
     retrieved_date: requiredString(fields, "retrieved_date"),
     source_policy: requiredString(fields, "source_policy"),
     pack_sha256: requiredString(fields, "pack_sha256"),
-    entries: rawEntries.map((entry) => parsePackEntry(entry)),
+    entries,
   };
   if (computePackSha256(pack) !== pack.pack_sha256)
     throw new Error(`consultant-pack-digest-mismatch: ${pack.pack_id}`);
@@ -194,19 +221,41 @@ export function loadConsultantManifest(
   };
 }
 
+function verifyManifestMatch(
+  item: ConsultantManifestEntry,
+  pack: ConsultantPack,
+): void {
+  if (pack.pack_sha256 !== item.pack_sha256)
+    throw new Error(`consultant-manifest-digest-mismatch: ${pack.pack_id}`);
+  if (pack.pack_id !== item.pack_id)
+    throw new Error(`consultant-manifest-pack-id-mismatch: ${item.pack_id}`);
+  if (pack.domain !== item.domain)
+    throw new Error(`consultant-manifest-domain-mismatch: ${item.pack_id}`);
+  if (pack.entries.length !== item.entry_count)
+    throw new Error(
+      `consultant-manifest-entry-count-mismatch: ${item.pack_id}`,
+    );
+}
+
 export function loadConsultantPacks(
   packsDirectory = defaultConsultantPacksDirectory(),
 ): ReadonlyMap<ConsultantDomain, ConsultantPack> {
   const manifest = loadConsultantManifest(packsDirectory);
   const map = new Map<ConsultantDomain, ConsultantPack>();
   for (const item of manifest.packs) {
-    const raw: unknown = JSON.parse(
-      readFileSync(join(packsDirectory, item.path), "utf8"),
-    );
+    if (map.has(item.domain))
+      throw new Error(`duplicate-consultant-manifest-domain: ${item.domain}`);
+    const rawBytes = readFileSync(join(packsDirectory, item.path));
+    if (rawBytes.byteLength !== item.bytes)
+      throw new Error(`consultant-manifest-bytes-mismatch: ${item.pack_id}`);
+    const raw: unknown = JSON.parse(rawBytes.toString("utf8"));
     const pack = parsePack(raw);
-    if (pack.pack_sha256 !== item.pack_sha256)
-      throw new Error(`consultant-manifest-digest-mismatch: ${pack.pack_id}`);
+    verifyManifestMatch(item, pack);
     map.set(pack.domain, pack);
+  }
+  for (const domain of SUPPORTED_CONSULTANT_DOMAINS) {
+    if (!map.has(domain))
+      throw new Error(`missing-consultant-pack-domain: ${domain}`);
   }
   return map;
 }

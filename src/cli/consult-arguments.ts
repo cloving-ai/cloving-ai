@@ -1,5 +1,8 @@
 import { parseArgs } from "node:util";
-import type { ActiveConsultantMode } from "../consultant/types.ts";
+import {
+  CONSULTANT_LIMITS,
+  type ActiveConsultantMode,
+} from "../consultant/types.ts";
 
 export type ConsultInvocation =
   | { readonly kind: "consult-help" }
@@ -77,6 +80,15 @@ function parsePacksSubcommand(
   return { kind: "consult-packs", json };
 }
 
+function inBounds(
+  value: number | null,
+  bounds: { readonly min: number; readonly max?: number },
+): boolean {
+  if (value === null) return true;
+  if (!Number.isInteger(value) || value < bounds.min) return false;
+  return bounds.max === undefined || value <= bounds.max;
+}
+
 function buildQuestionInvocation(
   question: string,
   values: ReturnType<
@@ -93,8 +105,8 @@ function buildQuestionInvocation(
   const maxSnippets = parsePositiveInteger(values["max-snippets"]);
   const timeoutMs = parsePositiveInteger(values["timeout-ms"]);
   if (
-    (maxSnippets !== null && !Number.isInteger(maxSnippets)) ||
-    (timeoutMs !== null && !Number.isInteger(timeoutMs))
+    !inBounds(maxSnippets, { min: 1, max: CONSULTANT_LIMITS.maxSnippetsCap }) ||
+    !inBounds(timeoutMs, { min: 1 })
   )
     return { kind: "usage-error", code: "invalid-option", json };
   return {
