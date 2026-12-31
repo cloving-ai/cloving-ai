@@ -8,6 +8,8 @@
 - [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md): trusted and untrusted
   boundaries, and how secrets are handled.
 - [SECURITY.md](SECURITY.md): how to report a vulnerability.
+- [docs/adr/0001-contract-first-verification.md](docs/adr/0001-contract-first-verification.md):
+  contract-first verification, and what counts as weakening a contract.
 
 ## Changelog
 
