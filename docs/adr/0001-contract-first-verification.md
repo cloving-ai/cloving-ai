@@ -18,9 +18,11 @@ Review contracts rather than agent code line by line.
 
 - **Executable contracts at boundaries.** Where data crosses a boundary, such
   as configuration files, external API responses, workflow options, and parsed
-  identifiers, state the expected shape and invariants as a schema (Zod or
-  Effect Schema). Validate input at the boundary and reject malformed data
-  with a clear error instead of letting it fail later.
+  identifiers, state the expected shape and invariants as a schema (for
+  example, JSON Schema, Zod, or Effect Schema). A boundary that already has a
+  JSON Schema contract, such as configuration, keeps it; no migration is
+  required. Validate input at the boundary and reject malformed data with a
+  clear error instead of letting it fail later.
 - **Property tests, not only examples.** Pair each contract with property-based
   tests (fast-check) that feed randomized and adversarial inputs. Do not rely
   only on example tests written alongside the implementation.
@@ -65,5 +67,6 @@ decision:
 - Deleting, skipping, or narrowing a property test, or reducing the number of
   runs it performs.
 - Raising or removing a resource budget.
-- Editing the list of paths the CI guard protects.
+- Removing paths from the list the CI guard protects, or narrowing that list.
+  Adding paths to the list strengthens the guard and is not a weakening.
 - Editing this ADR.
