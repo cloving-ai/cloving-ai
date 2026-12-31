@@ -127,6 +127,29 @@ await test("CLV-224 refused effects preserve the next queued scenario result", a
   assert.equal(bridge.spent, 1);
 });
 
+await test("CLV-224 fake effect limits admit usebeads effects and refuse over budget", async () => {
+  const ready = { ...completed, operationId: "beads-ready", result: "[]" };
+  using bridge = fakeStepBridge({
+    effectLimit: 1,
+    effects: { "usebeads ready": [ready] },
+  });
+  const request = {
+    scope: { phase: "feed", operation: "usebeads-ready", round: 1 },
+    capability: "usebeads",
+    method: "ready",
+    target: "issues",
+    payload: "{}",
+    units: 1,
+  };
+  assert.deepEqual(await protectedEffect(request), ready);
+  assert.equal(bridge.spent, 1);
+  assert.deepEqual(await protectedEffect(request), {
+    kind: "refused",
+    reason: "budget-exhausted",
+  });
+  assert.equal(bridge.spent, 1);
+});
+
 await test("CLV-224 fake bridges restore prior descriptors and refuse an active host", async () => {
   const key = Symbol.for("cloving.step-bridge/v1");
   Object.defineProperty(globalThis, key, {

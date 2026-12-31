@@ -298,7 +298,7 @@ function spend(
   const { budget, request } = effect;
   if (scenario.effectLimit === undefined) return undefined;
   const allowed = authorizeEffect(
-    { capabilities: ["claude", "github", "command", "handoff"] },
+    { capabilities: ["claude", "github", "command", "usebeads", "handoff"] },
     {
       budget: { limit: scenario.effectLimit, spent: budget.spent },
       request,
