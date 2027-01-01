@@ -28,8 +28,12 @@ await test("usebeads create scans payload text before dispatching", async () => 
       privateText: "/opt/private",
     },
     {
-      payload: { title: "Safe", description: "Token ghp_abcdefghijklmnop" },
+      payload: { title: "Safe", description: "Token ghp_…" },
       privateText: "ghp_",
+    },
+    {
+      payload: { title: "Safe", "internal-marker": "value" },
+      privateText: "internal-marker",
     },
   ];
   await withDocumentScene(noHttp, {
@@ -53,25 +57,45 @@ await test("usebeads create scans payload text before dispatching", async () => 
 });
 
 await test("usebeads create requires configured private texts", async () => {
+  const examples: readonly (readonly string[])[] = [[], ["", " "]];
+  for (const privateTexts of examples) {
+    await withDocumentScene(noHttp, {
+      privateTexts,
+      body: async (scene) => {
+        const outcome = await scene.deliver({
+          method: "create",
+          payload: { title: "Safe bead", type: "task" },
+        });
+        assert.deepEqual(outcome, {
+          kind: "failed",
+          reason: "private-texts-not-set",
+        });
+        assert.equal(scene.calls.length, 0);
+      },
+    });
+  }
+});
+
+await test("usebeads create rejects titles over 500 UTF-8 bytes", async () => {
+  const title = "é".repeat(251);
+  assert.ok(Buffer.byteLength(title, "utf8") > 500);
   await withDocumentScene(noHttp, {
-    privateTexts: [],
     body: async (scene) => {
       const outcome = await scene.deliver({
         method: "create",
-        payload: { title: "Safe bead", type: "task" },
+        payload: { title, type: "task" },
       });
       assert.deepEqual(outcome, {
         kind: "failed",
-        reason: "private-texts-not-set",
+        reason: "usebeads-invalid-input",
       });
       assert.equal(scene.calls.length, 0);
     },
   });
 });
 
-await test("usebeads create rejects titles over 500 UTF-8 bytes", async () => {
-  const title = "é".repeat(251);
-  assert.ok(Buffer.byteLength(title, "utf8") > 500);
+await test("usebeads create rejects a 501-byte ASCII title", async () => {
+  const title = "x".repeat(501);
   await withDocumentScene(noHttp, {
     body: async (scene) => {
       const outcome = await scene.deliver({

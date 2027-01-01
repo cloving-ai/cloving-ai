@@ -3,7 +3,9 @@ import { test } from "node:test";
 import {
   doctorExitCode,
   doctorFixes,
+  localOnlyWorkflows,
   type DoctorCheck,
+  type DoctorWorkflow,
 } from "../src/doctor-report.ts";
 import { nodeObservation } from "../src/cli/doctor-local.ts";
 
@@ -39,6 +41,20 @@ await test("CLV-207 the Node check matches the workflow admission range", () => 
   assert.match(
     doctorFixes("cloving")["node-version"],
     /nvm install 26 && nvm use 26$/,
+  );
+});
+
+await test("a workflow that declares the usebeads capability is not local-only", () => {
+  const workflow = (capabilities: readonly string[]): DoctorWorkflow => ({
+    scope: "project",
+    workflowId: "demo",
+    capabilities,
+  });
+  assert.equal(localOnlyWorkflows([workflow(["claude"])]), true);
+  assert.equal(localOnlyWorkflows([workflow(["usebeads"])]), false);
+  assert.equal(
+    localOnlyWorkflows([workflow(["claude"]), workflow(["usebeads"])]),
+    false,
   );
 });
 

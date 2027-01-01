@@ -165,6 +165,7 @@ export function localOnlyWorkflows(
     workflows.every(
       (workflow) =>
         !workflow.capabilities.includes("github") &&
+        !workflow.capabilities.includes("usebeads") &&
         !declaresQueue(workflow.queue) &&
         !hasTicketField(workflow.input),
     )

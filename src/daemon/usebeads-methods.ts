@@ -189,6 +189,7 @@ function collectText(value: unknown, parts: string[]): void {
   else if (Array.isArray(value)) {
     for (const item of value) collectText(item, parts);
   } else if (typeof value === "object" && value !== null) {
+    parts.push(...Object.keys(value));
     for (const item of Object.values(value)) collectText(item, parts);
   }
 }
