@@ -1,0 +1,12 @@
+{
+  "paths": [
+    ".github/workflows/oracle-guard.yml",
+    "docs/adr/0001-contract-first-verification.md",
+    "quality/oracle-guard.json",
+    "src/private-config.schema.json",
+    "src/project-config.schema.json",
+    "src/usebeads/response-contract.ts",
+    "test/usebeads-response-contract.property.test.ts",
+    "tools/oracle-guard.ts"
+  ]
+}
