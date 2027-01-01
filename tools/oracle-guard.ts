@@ -74,12 +74,36 @@ function lostMatches(
     .map((pattern) => `removed ${pattern.source}`);
 }
 
+function collectRequired(value: unknown, path: string): string[] {
+  if (Array.isArray(value))
+    return value.flatMap((item, index) =>
+      collectRequired(item, `${path}[${String(index)}]`),
+    );
+  if (!value || typeof value !== "object") return [];
+  return Object.entries(value).flatMap(([key, child]) => {
+    const nested = collectRequired(child, `${path}.${key}`);
+    if (key !== "required" || !Array.isArray(child)) return nested;
+    const names: unknown[] = child;
+    return [
+      ...names
+        .filter((name) => typeof name === "string")
+        .map((name) => `${path}.${name}`),
+      ...nested,
+    ];
+  });
+}
+
 function requiredFields(text: string): string[] {
   const found: string[] = [];
-  for (const match of text.matchAll(/"required"\s*:\s*\[([^\]]*)\]/g))
-    for (const name of (match[1] ?? "").matchAll(/"([^"]+)"/g))
-      found.push(name[1] ?? "");
-  return found;
+  try {
+    found.push(...collectRequired(JSON.parse(text), "$"));
+    return found;
+  } catch {
+    for (const match of text.matchAll(/"required"\s*:\s*\[([^\]]*)\]/g))
+      for (const name of (match[1] ?? "").matchAll(/"([^"]+)"/g))
+        found.push(name[1] ?? "");
+    return found;
+  }
 }
 
 function missingRequired(change: GuardedChange): string[] {
@@ -131,6 +155,39 @@ const constraintPatterns = [
   /"additionalProperties"\s*:\s*false/g,
 ];
 
+const lowerBounds: readonly (readonly [RegExp, string])[] = [
+  [/\.min\(\s*(-?\d+(?:\.\d+)?)/g, ".min"],
+  [/\.length\(\s*(\d+)/g, ".length"],
+  [/"(?:minimum|minLength|minItems)"\s*:\s*(-?\d+(?:\.\d+)?)/g, "minimum"],
+];
+const upperBounds: readonly (readonly [RegExp, string])[] = [
+  [/\.max\(\s*(-?\d+(?:\.\d+)?)/g, ".max"],
+  [/"(?:maximum|maxLength|maxItems)"\s*:\s*(-?\d+(?:\.\d+)?)/g, "maximum"],
+];
+
+function bounds(text: string, pattern: RegExp): number[] {
+  return [...text.matchAll(pattern)]
+    .map((match) => Number(match[1]))
+    .sort((a, b) => a - b);
+}
+
+function loosenedBounds(change: GuardedChange): string[] {
+  const findings: string[] = [];
+  for (const [pattern, name] of lowerBounds) {
+    const before = bounds(change.before, pattern);
+    const after = bounds(change.after, pattern);
+    if (before.some((value, index) => (after[index] ?? -Infinity) < value))
+      findings.push(`lowered ${name} bound`);
+  }
+  for (const [pattern, name] of upperBounds) {
+    const before = bounds(change.before, pattern).reverse();
+    const after = bounds(change.after, pattern).reverse();
+    if (before.some((value, index) => (after[index] ?? Infinity) > value))
+      findings.push(`raised ${name} bound`);
+  }
+  return findings;
+}
+
 function netRemoved(change: GuardedChange): string[] {
   const removed = lines(change.before).length - lines(change.after).length;
   return removed > 0 ? [`net-removed ${String(removed)} lines`] : [];
@@ -153,6 +210,12 @@ function propertyFindings(change: GuardedChange): string[] {
 function contentFindings(change: GuardedChange): string[] {
   if (/\.property\.test\.[cm]?[jt]s$/.test(change.path))
     return propertyFindings(change);
+  if (
+    (change.path.startsWith("tools/oracle-guard") ||
+      change.path.startsWith(".github/workflows/oracle-guard")) &&
+    change.before !== change.after
+  )
+    return ["changed the guard itself"];
   if (removedLines(change).length === 0) return [];
   if (change.path.startsWith("docs/adr/")) return ["removed or changed lines"];
   if (change.path === listPath) return [];
@@ -164,6 +227,7 @@ function contentFindings(change: GuardedChange): string[] {
   return [
     ...missingRequired(change),
     ...lostMatches(change, constraintPatterns),
+    ...loosenedBounds(change),
     ...netRemoved(change),
   ];
 }

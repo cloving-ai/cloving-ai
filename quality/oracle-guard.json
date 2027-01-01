@@ -6,6 +6,7 @@
     "src/private-config.schema.json",
     "src/project-config.schema.json",
     "src/usebeads/response-contract.ts",
+    "test/quality/oracle-guard.test.ts",
     "test/usebeads-response-contract.property.test.ts",
     "tools/oracle-guard.ts"
   ]

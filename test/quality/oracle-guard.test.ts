@@ -10,15 +10,19 @@ const adr = "docs/adr/0001-contract-first-verification.md";
 const contract = "src/usebeads/response-contract.ts";
 const property = "test/usebeads-response-contract.property.test.ts";
 const schema = "src/project-config.schema.json";
+const guard = "tools/oracle-guard.ts";
 const list = "quality/oracle-guard.json";
 
 const baseFiles: Readonly<Record<string, string>> = {
-  [list]: JSON.stringify({ paths: [adr, contract, property, schema, list] }),
+  [list]: JSON.stringify({
+    paths: [adr, contract, property, schema, guard, list],
+  }),
   [adr]: "# ADR\n\nEditing this ADR.\n",
   [contract]:
     "export const token = z.int().min(0);\nexport const name = z.string().regex(/x/);\n",
   [property]:
     "await fc.assert(\n  fc.property(fc.string(), () => true),\n  { numRuns: 200 },\n);\n",
+  [guard]: "process.exitCode = 0;\n",
   [schema]:
     '{ "required": ["version", "checks"], "properties": { "a": { "minLength": 1 } } }\n',
   "README.md": "hello\n",
@@ -27,9 +31,13 @@ const baseFiles: Readonly<Record<string, string>> = {
 type Change = (directory: string) => Promise<void>;
 
 function git(directory: string, args: readonly string[]): string {
-  return spawnSync("git", ["-C", directory, ...args], {
-    encoding: "utf8",
-  }).stdout.trim();
+  return spawnSync(
+    "git",
+    ["-c", "commit.gpgsign=false", "-C", directory, ...args],
+    {
+      encoding: "utf8",
+    },
+  ).stdout.trim();
 }
 
 async function scenario(
@@ -100,6 +108,13 @@ const passes: readonly (readonly [string, Change])[] = [
     edit({ path: property, change: (t) => t.replace("200", "500") }),
   ],
   [
+    "a tightened bound",
+    edit({
+      path: schema,
+      change: (t) => t.replace('"minLength": 1', '"minLength": 2'),
+    }),
+  ],
+  [
     "added guarded path",
     edit({ path: list, change: (t) => withPath(t, "README.md") }),
   ],
@@ -149,6 +164,17 @@ const failures: readonly (readonly [string, Change])[] = [
   [
     "a removed constraint",
     edit({ path: contract, change: (t) => t.replace(".min(0)", "") }),
+  ],
+  [
+    "a lowered bound",
+    edit({
+      path: schema,
+      change: (t) => t.replace('"minLength": 1', '"minLength": 0'),
+    }),
+  ],
+  [
+    "an added line in the guard script",
+    edit({ path: guard, change: (t) => "process.exit(0);\n" + t }),
   ],
   [
     "a removed required field",
