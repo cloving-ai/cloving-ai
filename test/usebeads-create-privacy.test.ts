@@ -40,6 +40,10 @@ await test("usebeads create scans payload text before dispatching", async () => 
       privateText: "20261231",
     },
     {
+      payload: { title: "Safe", labels: ["internal-marker"] },
+      privateText: "internal-marker",
+    },
+    {
       payload: { title: "Safe", description: "Token usb_pat1_…" },
       privateText: "usb_pat1_",
     },
@@ -65,7 +69,7 @@ await test("usebeads create scans payload text before dispatching", async () => 
 });
 
 await test("usebeads create requires configured private texts", async () => {
-  const examples: readonly (readonly string[])[] = [[], ["", " "]];
+  const examples: readonly (readonly string[] | null)[] = [[], ["", " "], null];
   for (const privateTexts of examples) {
     await withDocumentScene(noHttp, {
       privateTexts,

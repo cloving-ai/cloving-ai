@@ -41,7 +41,7 @@ export interface Scene {
 export interface SceneRequest {
   readonly body: (scene: Scene) => Promise<void>;
   readonly document?: (digest: string) => Promise<string | undefined>;
-  readonly privateTexts?: readonly string[];
+  readonly privateTexts?: readonly string[] | null;
 }
 type Action = "deliver" | "reconcile" | "retry" | "stop";
 export type Delivered = Awaited<ReturnType<EffectDelivery["deliver"]>>;
@@ -164,7 +164,9 @@ async function runScene(
     repository: directory,
     journal: join(directory, "journal"),
     worktrees: join(directory, "worktrees"),
-    privateTexts: request.privateTexts ?? ["private-text"],
+    ...(request.privateTexts === null
+      ? {}
+      : { privateTexts: request.privateTexts ?? ["private-text"] }),
     document: document ?? ((digest) => Promise.resolve(documents.get(digest))),
   });
   let sequence = 0;
