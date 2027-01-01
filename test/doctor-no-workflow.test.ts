@@ -234,6 +234,7 @@ await test("CLV-385 a UseBeads-only workflow keeps the private-texts and factory
         JSON.stringify({
           ...declaration,
           workflow: { ...workflow, capabilities: ["usebeads"] },
+          methods: { usebeads: ["create"] },
         }),
       );
     }
