@@ -183,6 +183,7 @@
     "ast-v8-to-istanbul": "1.1.1",
     "eslint": "10.17.0",
     "eslint-plugin-sonarjs": "4.2.3",
+    "fast-check": "5.0.1",
     "istanbul-lib-coverage": "3.2.2",
     "jscpd": "5.4.3",
     "prettier": "3.10.3",
@@ -195,7 +196,8 @@
     "solid-objects": "^1.2.3",
     "typescript": "6.0.3",
     "workflow": "5.10.1",
-    "yaml": "2.9.1"
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
   },
   "overrides": {
     "minimatch@^10.2.4": "11.0.10",
