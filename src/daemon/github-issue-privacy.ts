@@ -135,7 +135,9 @@ function privateText(
   const lowered = text.toLowerCase();
   return (
     options.texts.some((item) => lowered.includes(item.toLowerCase())) ||
-    /gh[pousr]_|github_pat_|sk-ant-|-----BEGIN/i.test(text) ||
+    /gh[pousr]_|github_pat_|usb_(?:ak1|pat1|oat1)_|sk-ant-|-----BEGIN/i.test(
+      text,
+    ) ||
     /[\w.!#$%&'*+/=?^{|}~-]+@[\w.-]+\.[a-z]{2,}/i.test(text) ||
     mentions(text) ||
     paths(text) ||

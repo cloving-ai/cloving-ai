@@ -212,6 +212,36 @@ await test("CLV-385 the stock factory develop keeps its results and required mar
     assert.equal(check(output, "queue-interval")["required"], true);
   }));
 
+await test("CLV-385 a UseBeads-only workflow keeps the private-texts and factory checks", () =>
+  withDoctor(async (scene) => {
+    for (const [name, text] of Object.entries(
+      operatorFiles("project", "beads"),
+    )) {
+      const file = join(scene.root, name.replace("repo/", "repository/"));
+      await mkdir(dirname(file), { recursive: true });
+      if (file.endsWith(".ts")) {
+        await writeFile(file, 'throw new Error("must not execute")');
+        continue;
+      }
+      const declaration: unknown = JSON.parse(text);
+      if (typeof declaration !== "object" || declaration === null)
+        throw new Error("invalid-fixture-declaration");
+      const workflow: unknown = Reflect.get(declaration, "workflow");
+      if (typeof workflow !== "object" || workflow === null)
+        throw new Error("invalid-fixture-declaration");
+      await writeFile(
+        file,
+        JSON.stringify({
+          ...declaration,
+          workflow: { ...workflow, capabilities: ["usebeads"] },
+        }),
+      );
+    }
+    const output = await scene.report(unset);
+    assert.equal(check(output, "private-texts")["result"], "fail");
+    assert.notEqual(check(output, "gh-login")["result"], "skip");
+  }));
+
 await test("CLV-385 a local copy beside a workflow with GitHub keeps the factory results", () =>
   withDoctor(async (scene) => {
     await installDevelop(scene, { local: true });

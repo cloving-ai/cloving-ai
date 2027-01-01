@@ -46,7 +46,6 @@ type Problem = errors.UseBeadsProblemError;
 class MissingClaimToken extends Error {}
 class Refused extends Error {}
 class Unconfigured extends Error {}
-const titleLimitBytes = 500;
 const stopped: Outcome = { kind: "stopped" };
 const missing: Outcome = { kind: "absent" };
 const reads = new Set(["ready", "get"]);
@@ -191,7 +190,8 @@ function collectText(value: unknown, parts: string[]): void {
   } else if (typeof value === "object" && value !== null) {
     parts.push(...Object.keys(value));
     for (const item of Object.values(value)) collectText(item, parts);
-  }
+  } else if (typeof value === "number" || typeof value === "boolean")
+    parts.push(String(value));
 }
 function checkCreate(config: Config, fields: Fields): void {
   const parts: string[] = [];
@@ -215,10 +215,7 @@ function checkCreate(config: Config, fields: Fields): void {
     throw error;
   }
   const title = fields["title"];
-  if (
-    typeof title === "string" &&
-    Buffer.byteLength(title, "utf8") > titleLimitBytes
-  )
+  if (typeof title === "string" && Buffer.byteLength(title, "utf8") > 500)
     throw new Refused("usebeads-invalid-input");
 }
 function claimLost(error: errors.UseBeadsConflictError): boolean {

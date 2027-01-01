@@ -35,9 +35,17 @@ await test("usebeads create scans payload text before dispatching", async () => 
       payload: { title: "Safe", "internal-marker": "value" },
       privateText: "internal-marker",
     },
+    {
+      payload: { title: "Safe", type: "task", metadata: { account: 20261231 } },
+      privateText: "20261231",
+    },
+    {
+      payload: { title: "Safe", description: "Token usb_pat1_…" },
+      privateText: "usb_pat1_",
+    },
   ];
   await withDocumentScene(noHttp, {
-    privateTexts: ["internal-marker"],
+    privateTexts: ["internal-marker", "20261231"],
     body: async (scene) => {
       for (const [index, item] of cases.entries()) {
         const outcome = await scene.deliver({
@@ -124,6 +132,21 @@ await test("usebeads create accepts a title at the 500-byte limit", async () => 
       assert.equal(rounded.worker, "usebeads");
       assert.equal(scene.calls.length, 1);
       assert.deepEqual(scene.calls[0]?.body, { title, type: "task" });
+    },
+  });
+});
+
+await test("usebeads create accepts foreign issue references without a GitHub repository identity", async () => {
+  const payload = {
+    title: "Safe",
+    type: "task",
+    description: "See other/repo#1",
+  };
+  await withDocumentScene(() => ({ body: { ok: true } }), {
+    body: async (scene) => {
+      const outcome = await scene.deliver({ method: "create", payload });
+      completedOutcome(outcome);
+      assert.deepEqual(scene.calls[0]?.body, payload);
     },
   });
 });

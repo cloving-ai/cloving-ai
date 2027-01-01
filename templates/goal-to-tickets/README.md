@@ -87,7 +87,9 @@ payload against `privateTexts` before posting. A UseBeads create without a
 nonblank `privateTexts` setting fails with `private-texts-not-set`, and text
 that contains a private string, private path, email, mention, unsafe link or
 secret fails with `private-path-in-change` without echoing it. A bead title
-over 500 UTF-8 bytes fails with `usebeads-invalid-input`. `private-texts` stays
+over 500 UTF-8 bytes fails with `usebeads-invalid-input`. The UseBeads preflight has no
+GitHub repository identity, so it skips the GitHub-only check for another repository's
+issues. `private-texts` stays
 in the `needs` of the selected options. In a UseBeads copy, also tell the
 research prompt in `goal-to-tickets/turn.ts` that a `Needs #<id>` line may name
 an existing bead.
