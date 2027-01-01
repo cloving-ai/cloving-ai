@@ -79,6 +79,7 @@ await test("usebeads create scans generated nested payload values", async () => 
         }),
         options,
       );
+      assert.equal(operations, 100);
       assert.equal(scene.calls.length, 0);
     },
   });
@@ -108,6 +109,7 @@ await test("usebeads create scans generated nested payload keys", async () => {
         }),
         options,
       );
+      assert.equal(operations, 100);
       assert.equal(scene.calls.length, 0);
     },
   });
@@ -138,6 +140,8 @@ await test("usebeads create accepts generated titles up to 500 UTF-8 bytes", asy
         }),
         options,
       );
+      assert.equal(operations, 100);
+      assert.equal(accepted, 100);
       assert.equal(scene.calls.length, accepted);
     },
   });
@@ -165,7 +169,20 @@ await test("usebeads create rejects generated titles over 500 UTF-8 bytes", asyn
         }),
         options,
       );
+      assert.equal(operations, 100);
       assert.equal(scene.calls.length, 0);
     },
   });
+});
+
+await test("usebeads create property runner awaits async predicates", async () => {
+  await assert.rejects(
+    fc.assert(
+      fc.property(fc.constant(1), async () => {
+        await Promise.resolve();
+        assert.fail("async-predicate-assertion-failed");
+      }),
+      options,
+    ),
+  );
 });
