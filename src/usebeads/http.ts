@@ -1,11 +1,19 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { record } from "../protocol.ts";
 import {
   problemError,
   UseBeadsNetworkError,
   UseBeadsProblemError,
   UseBeadsTimeoutError,
 } from "./errors.ts";
+import {
+  claimFromData,
+  fencingTokenFromData,
+  parseResponseBody,
+  type UseBeadsClaim,
+} from "./response-contract.ts";
+
+export type { UseBeadsClaim };
+export { fencingTokenFromData };
 
 export const defaultBaseUrl = "https://usebeads.com";
 export const defaultTimeoutMs = 10_000;
@@ -19,16 +27,6 @@ const trackerPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 export type UseBeadsQuery = Readonly<
   Record<string, string | number | boolean | undefined>
 >;
-
-export interface UseBeadsClaim {
-  readonly state: "live" | "none" | "unleased" | "expired";
-  readonly verifiedPrincipal: string | undefined;
-  readonly assignee: string | undefined;
-  readonly leaseExpiresAt: string | undefined;
-  readonly heartbeatAt: string | undefined;
-  readonly fencingToken: number | undefined;
-  readonly reclaimable: boolean | undefined;
-}
 
 export interface UseBeadsResult {
   readonly data: unknown;
@@ -154,68 +152,17 @@ export function querySuffix(input: QueryInput): string {
   return text === "" ? "" : `?${text}`;
 }
 
-function stringOrUndefined(value: unknown): string | undefined {
-  return typeof value === "string" ? value : undefined;
-}
-
-function parseClaim(value: unknown): UseBeadsClaim | undefined {
-  const fields = record(value);
-  if (fields === undefined) return undefined;
-  const state = fields["state"];
-  if (
-    state !== "live" &&
-    state !== "none" &&
-    state !== "unleased" &&
-    state !== "expired"
-  )
-    return undefined;
-  const fencingToken = fields["fencing_token"];
-  const reclaimable = fields["reclaimable"];
-  return {
-    state,
-    verifiedPrincipal: stringOrUndefined(fields["verified_principal"]),
-    assignee: stringOrUndefined(fields["assignee"]),
-    leaseExpiresAt: stringOrUndefined(fields["lease_expires_at"]),
-    heartbeatAt: stringOrUndefined(fields["heartbeat_at"]),
-    fencingToken:
-      typeof fencingToken === "number" && Number.isSafeInteger(fencingToken)
-        ? fencingToken
-        : undefined,
-    reclaimable: typeof reclaimable === "boolean" ? reclaimable : undefined,
-  };
-}
-
-function claimFromData(data: unknown): UseBeadsClaim | undefined {
-  const fields = record(data);
-  if (fields === undefined) return undefined;
-  const direct = parseClaim(fields["x_claim"]);
-  if (direct !== undefined) return direct;
-  const issue = record(fields["issue"]);
-  return issue === undefined ? undefined : parseClaim(issue["x_claim"]);
-}
-
-export function fencingTokenFromData(data: unknown): number | undefined {
-  const value = record(data)?.["x_fencing_token"];
-  if (typeof value === "number" && Number.isSafeInteger(value)) return value;
-  return claimFromData(data)?.fencingToken;
-}
-
 export function successResult(input: SuccessInput): UseBeadsResult {
-  let data: unknown;
-  if (input.text.trim() !== "") {
-    try {
-      data = JSON.parse(input.text);
-    } catch {
-      throw new UseBeadsProblemError({
-        status: input.response.status,
-        code: "invalid_response",
-        detail: "UseBeads response body is not valid JSON.",
-      });
-    }
-  }
+  const body = parseResponseBody(input.text);
+  if (body.kind === "invalid")
+    throw new UseBeadsProblemError({
+      status: input.response.status,
+      code: "invalid_response",
+      detail: "UseBeads response body is not valid JSON.",
+    });
   return {
-    data,
-    claim: claimFromData(data),
+    data: body.data,
+    claim: claimFromData(body.data),
     replayed:
       input.response.headers.get("idempotency-replayed")?.toLowerCase() ===
       "true",
