@@ -37,11 +37,11 @@ The daemon scans GitHub issue text and each UseBeads create payload against
 `privateTexts` setting fails with `private-texts-not-set`, and text that
 contains a private string, private path, email, mention, unsafe link or secret
 fails with `private-path-in-change` without echoing it. A bead title over 500
-UTF-8 bytes fails with `usebeads-invalid-input`. The UseBeads preflight has no GitHub repository identity,
-so it skips the GitHub-only check for another repository's issues. `private-texts` stays in the
-`needs` of the selected options. A replay of the same post reuses the effect's
-idempotency key so no duplicate bead is created. The handoff passes the bead ID
-as `ticket`.
+UTF-8 bytes fails with `usebeads-invalid-input`. The UseBeads preflight has no
+GitHub repository identity, so it skips the GitHub-only check for another
+repository's issues. `private-texts` stays in the `needs` of the selected
+options. A replay of the same post reuses the effect's idempotency key so no
+duplicate bead is created. The handoff passes the bead ID as `ticket`.
 
 Every GitHub issue post and UseBeads bead create requires `privateTexts`
 containing at least one nonblank item. Human approval does not bypass the
