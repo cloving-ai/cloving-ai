@@ -2,6 +2,7 @@
   "roles": {
     ".github/dependabot.yml": "metadata",
     ".github/workflows/ci.yml": "metadata",
+    ".github/workflows/oracle-guard.yml": "metadata",
     "eslint.config.mjs": "configuration",
     "node:assert/strict": "stdlib",
     "node:child_process": "process",
@@ -1859,6 +1860,7 @@
     "test/quality/module-policy-order.test.ts": "test",
     "test/quality/network-globals.test.ts": "test",
     "test/quality/npm-inputs.test.ts": "test",
+    "test/quality/oracle-guard.test.ts": "test",
     "test/quality/parameter-count.test.ts": "test",
     "test/quality/product-step-exports.test.ts": "test",
     "test/quality/production-inventory.test.ts": "test",
@@ -2587,6 +2589,7 @@
     "tools/daemon-stop.ts": "build",
     "tools/doctor-adoption.ts": "candidate-adapter",
     "tools/local-preset.ts": "candidate-adapter",
+    "tools/oracle-guard.ts": "build",
     "tools/project-configuration.ts": "candidate-adapter",
     "tools/quality-pending.ts": "build",
     "tools/record-ci-test-durations.ts": "build",
