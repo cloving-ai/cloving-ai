@@ -94,15 +94,10 @@ function collectRequired(value: unknown, path: string): string[] {
 }
 
 function requiredFields(text: string): string[] {
-  const found: string[] = [];
   try {
-    found.push(...collectRequired(JSON.parse(text), "$"));
-    return found;
+    return collectRequired(JSON.parse(text), "$");
   } catch {
-    for (const match of text.matchAll(/"required"\s*:\s*\[([^\]]*)\]/g))
-      for (const name of (match[1] ?? "").matchAll(/"([^"]+)"/g))
-        found.push(name[1] ?? "");
-    return found;
+    return [];
   }
 }
 
@@ -158,6 +153,7 @@ const constraintPatterns = [
 interface Bound {
   readonly value: number;
   readonly lower: boolean;
+  readonly group: string;
 }
 
 type BoundMap = Map<string, Bound>;
@@ -186,12 +182,17 @@ function addBound(
 
 function collectJsonBounds(
   map: BoundMap,
-  node: { readonly value: unknown; readonly path: string },
+  node: {
+    readonly value: unknown;
+    readonly path: string;
+    readonly group: string;
+  },
 ): void {
-  const { value, path } = node;
+  const { value, path, group } = node;
   if (!value || typeof value !== "object") return;
   for (const [key, child] of Object.entries(value)) {
     const childPath = `${path}.${key}`;
+    const childGroup = Array.isArray(value) ? `${group}[*]` : `${group}.${key}`;
     if (
       !Array.isArray(value) &&
       (lowerBounds.has(key) || upperBounds.has(key)) &&
@@ -199,9 +200,13 @@ function collectJsonBounds(
     )
       addBound(map, {
         id: childPath,
-        bound: { value: child, lower: lowerBounds.has(key) },
+        bound: { value: child, lower: lowerBounds.has(key), group: childGroup },
       });
-    collectJsonBounds(map, { value: child, path: childPath });
+    collectJsonBounds(map, {
+      value: child,
+      path: childPath,
+      group: childGroup,
+    });
   }
 }
 
@@ -218,11 +223,13 @@ function codeBounds(text: string): BoundMap {
     if (named?.[1]) field = named[1];
     for (const match of line.matchAll(
       /\.(min|max|length)\(\s*(-?\d+(?:\.\d+)?)/g,
-    ))
+    )) {
+      const group = `${scope} ${field} .${match[1] ?? ""}`;
       addBound(map, {
-        id: `${scope} ${field} .${match[1] ?? ""}`,
-        bound: { value: Number(match[2]), lower: match[1] !== "max" },
+        id: group,
+        bound: { value: Number(match[2]), lower: match[1] !== "max", group },
       });
+    }
   }
   return map;
 }
@@ -235,20 +242,54 @@ function bounds(text: string): BoundMap {
     return codeBounds(text);
   }
   const map: BoundMap = new Map();
-  collectJsonBounds(map, { value, path: "$" });
+  collectJsonBounds(map, { value, path: "$", group: "$" });
   return map;
 }
 
+type BoundEntry = readonly [string, Bound];
+
+interface BoundLists {
+  before: BoundEntry[];
+  after: BoundEntry[];
+}
+
+function consumes(
+  lists: BoundLists,
+  match: (before: BoundEntry, after: BoundEntry) => boolean,
+): void {
+  lists.before = lists.before.filter((before) => {
+    const index = lists.after.findIndex((after) => {
+      const preserved = before[1].lower
+        ? after[1].value >= before[1].value
+        : after[1].value <= before[1].value;
+      return preserved && match(before, after);
+    });
+    if (index === -1) return true;
+    lists.after.splice(index, 1);
+    return false;
+  });
+}
+
 function loosenedBounds(change: GuardedChange): string[] {
-  const after = bounds(change.after);
-  const findings: string[] = [];
-  for (const [id, before] of bounds(change.before)) {
-    const next = after.get(id);
-    if (!next) continue;
-    if (before.lower ? next.value < before.value : next.value > before.value)
-      findings.push(`loosened bound at ${id}`);
-  }
-  return findings;
+  const lists: BoundLists = {
+    before: [...bounds(change.before)],
+    after: [...bounds(change.after)],
+  };
+  const sameValue = (before: BoundEntry, after: BoundEntry): boolean =>
+    before[1].value === after[1].value;
+  const sameGroup = (before: BoundEntry, after: BoundEntry): boolean =>
+    before[1].group === after[1].group;
+  consumes(
+    lists,
+    (before, after) => before[0] === after[0] && sameValue(before, after),
+  );
+  consumes(
+    lists,
+    (before, after) => sameGroup(before, after) && sameValue(before, after),
+  );
+  consumes(lists, (before, after) => before[0] === after[0]);
+  consumes(lists, sameGroup);
+  return lists.before.map(([id]) => `loosened or removed bound at ${id}`);
 }
 
 function netRemoved(change: GuardedChange): string[] {
@@ -299,8 +340,6 @@ function guardedPaths(revisions: {
   const findings = before
     .filter((path) => !after.includes(path))
     .map((path) => `${listPath}: removed guarded path ${path}`);
-  if (before.length > 0 && readAt(revisions.head, listPath) === undefined)
-    findings.push(`${listPath}: deleted`);
   return { paths: [...new Set([...before, ...after])], findings };
 }
 

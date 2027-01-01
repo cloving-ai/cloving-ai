@@ -24,7 +24,7 @@ const baseFiles: Readonly<Record<string, string>> = {
     "await fc.assert(\n  fc.property(fc.string(), () => true),\n  { numRuns: 200 },\n);\n",
   [guard]: "process.exitCode = 0;\n",
   [schema]:
-    '{ "required": ["version", "checks"], "properties": { "a": { "minLength": 1 } } }\n',
+    '{ "required": ["version", "checks"], "properties": { "a": { "minLength": 1 }, "port": { "anyOf": [{ "maximum": 65535 }, { "type": "string" }] } }}\n',
   "README.md": "hello\n",
 };
 
@@ -133,6 +133,17 @@ const passes: readonly (readonly [string, Change])[] = [
     }),
   ],
   [
+    "reordered schema alternatives",
+    edit({
+      path: schema,
+      change: (t) =>
+        t.replace(
+          '[{ "maximum": 65535 }, { "type": "string" }]',
+          '[{ "type": "string" }, { "maximum": 65535 }]',
+        ),
+    }),
+  ],
+  [
     "added guarded path",
     edit({ path: list, change: (t) => withPath(t, "README.md") }),
   ],
@@ -197,6 +208,17 @@ const failures: readonly (readonly [string, Change])[] = [
       change: (t) =>
         t.replace("z.int().min(0)", "z.int().min(-5)") +
         "export const other = z.int().min(10);\n",
+    }),
+  ],
+  [
+    "a raised bound in reordered schema alternatives",
+    edit({
+      path: schema,
+      change: (t) =>
+        t.replace(
+          '[{ "maximum": 65535 }, { "type": "string" }]',
+          '[{ "type": "string" }, { "maximum": 65536 }]',
+        ),
     }),
   ],
   [
