@@ -48,6 +48,15 @@ const defaults: Readonly<Record<string, SettingValue>> = {
   "retention.action": "archive",
   "turns.commitSignatures": "keep",
   "turns.environment": [],
+  "routing.mode": "off",
+  "routing.allowlistedPublicRepos": [],
+  "routing.maxEscalationsPerTask": 1,
+  "routing.maxEscalationCostUsd": 0.5,
+  "consultant.mode": "off",
+  "consultant.baseUrl": "http://127.0.0.1:8000/v1",
+  "consultant.modelId": "Qwen4-35B-A3B-oQ4e-mtp",
+  "consultant.maxConcurrentRequests": 2,
+  "consultant.timeoutMs": 15_000,
 };
 
 const secretFields: ReadonlySet<string> = new Set(["usebeads.token"]);
