@@ -235,6 +235,8 @@ function useBeadsOf(
   return useBeadsWorker({
     repository: settings.repository,
     journal: join(settings.directory, "usebeads"),
+    worktrees: join(settings.directory, "worktrees"),
+    privateTexts: settings.privateTexts,
     document,
   });
 }

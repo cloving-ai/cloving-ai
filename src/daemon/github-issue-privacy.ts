@@ -1,6 +1,5 @@
 import { homedir } from "node:os";
 import { decodeHTMLStrict } from "entities/decode";
-import type { MethodSettings } from "./github-operation.ts";
 
 function entity(value: string): string {
   const encoded = `&${value};`;
@@ -120,9 +119,18 @@ function foreignIssues(text: string, repository: string): boolean {
   );
 }
 
+type PrivacySettings = {
+  readonly repository: string;
+  readonly worktrees: string;
+  readonly privateTexts?: readonly string[] | undefined;
+};
+
 function privateText(
   text: string,
-  options: { readonly texts: readonly string[]; readonly repository: string },
+  options: {
+    readonly texts: readonly string[];
+    readonly repository: string | undefined;
+  },
 ): boolean {
   const lowered = text.toLowerCase();
   return (
@@ -132,13 +140,14 @@ function privateText(
     mentions(text) ||
     paths(text) ||
     unsafeLinks(text) ||
-    foreignIssues(text, options.repository)
+    (options.repository !== undefined &&
+      foreignIssues(text, options.repository))
   );
 }
 
 export function issuePrivacy(
   text: string,
-  options: { readonly settings: MethodSettings; readonly repository: string },
+  options: { readonly settings: PrivacySettings; readonly repository?: string },
 ): void {
   const { settings, repository } = options;
   const operatorTexts = operatorPrivateTexts(settings);
@@ -157,7 +166,7 @@ export function issuePrivacy(
 }
 
 export function operatorPrivateTexts(
-  settings: MethodSettings,
+  settings: PrivacySettings,
 ): readonly string[] {
   const texts =
     settings.privateTexts?.filter((item) => item.trim() !== "") ?? [];
