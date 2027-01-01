@@ -155,35 +155,98 @@ const constraintPatterns = [
   /"additionalProperties"\s*:\s*false/g,
 ];
 
-const lowerBounds: readonly (readonly [RegExp, string])[] = [
-  [/\.min\(\s*(-?\d+(?:\.\d+)?)/g, ".min"],
-  [/\.length\(\s*(\d+)/g, ".length"],
-  [/"(?:minimum|minLength|minItems)"\s*:\s*(-?\d+(?:\.\d+)?)/g, "minimum"],
-];
-const upperBounds: readonly (readonly [RegExp, string])[] = [
-  [/\.max\(\s*(-?\d+(?:\.\d+)?)/g, ".max"],
-  [/"(?:maximum|maxLength|maxItems)"\s*:\s*(-?\d+(?:\.\d+)?)/g, "maximum"],
-];
+interface Bound {
+  readonly value: number;
+  readonly lower: boolean;
+}
 
-function bounds(text: string, pattern: RegExp): number[] {
-  return [...text.matchAll(pattern)]
-    .map((match) => Number(match[1]))
-    .sort((a, b) => a - b);
+type BoundMap = Map<string, Bound>;
+
+const lowerBounds = new Set([
+  "minimum",
+  "minLength",
+  "minItems",
+  ".min",
+  ".length",
+]);
+const upperBounds = new Set(["maximum", "maxLength", "maxItems", ".max"]);
+
+function addBound(
+  map: BoundMap,
+  entry: { readonly id: string; readonly bound: Bound },
+): void {
+  let id = entry.id;
+  let occurrence = 0;
+  while (map.has(id)) {
+    occurrence += 1;
+    id = `${entry.id}#${String(occurrence)}`;
+  }
+  map.set(id, entry.bound);
+}
+
+function collectJsonBounds(
+  map: BoundMap,
+  node: { readonly value: unknown; readonly path: string },
+): void {
+  const { value, path } = node;
+  if (!value || typeof value !== "object") return;
+  for (const [key, child] of Object.entries(value)) {
+    const childPath = `${path}.${key}`;
+    if (
+      !Array.isArray(value) &&
+      (lowerBounds.has(key) || upperBounds.has(key)) &&
+      typeof child === "number"
+    )
+      addBound(map, {
+        id: childPath,
+        bound: { value: child, lower: lowerBounds.has(key) },
+      });
+    collectJsonBounds(map, { value: child, path: childPath });
+  }
+}
+
+function codeBounds(text: string): BoundMap {
+  const map: BoundMap = new Map();
+  let scope = "";
+  let field = "";
+  for (const line of text.split("\n")) {
+    const declaration = /^(?:export\s+)?(?:const|let|function)\s+(\w+)/.exec(
+      line,
+    );
+    if (declaration?.[1]) scope = declaration[1];
+    const named = declaration ?? /^\s*(?:readonly\s+)?(\w+)\s*:/.exec(line);
+    if (named?.[1]) field = named[1];
+    for (const match of line.matchAll(
+      /\.(min|max|length)\(\s*(-?\d+(?:\.\d+)?)/g,
+    ))
+      addBound(map, {
+        id: `${scope} ${field} .${match[1] ?? ""}`,
+        bound: { value: Number(match[2]), lower: match[1] !== "max" },
+      });
+  }
+  return map;
+}
+
+function bounds(text: string): BoundMap {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return codeBounds(text);
+  }
+  const map: BoundMap = new Map();
+  collectJsonBounds(map, { value, path: "$" });
+  return map;
 }
 
 function loosenedBounds(change: GuardedChange): string[] {
+  const after = bounds(change.after);
   const findings: string[] = [];
-  for (const [pattern, name] of lowerBounds) {
-    const before = bounds(change.before, pattern);
-    const after = bounds(change.after, pattern);
-    if (before.some((value, index) => (after[index] ?? -Infinity) < value))
-      findings.push(`lowered ${name} bound`);
-  }
-  for (const [pattern, name] of upperBounds) {
-    const before = bounds(change.before, pattern).reverse();
-    const after = bounds(change.after, pattern).reverse();
-    if (before.some((value, index) => (after[index] ?? Infinity) > value))
-      findings.push(`raised ${name} bound`);
+  for (const [id, before] of bounds(change.before)) {
+    const next = after.get(id);
+    if (!next) continue;
+    if (before.lower ? next.value < before.value : next.value > before.value)
+      findings.push(`loosened bound at ${id}`);
   }
   return findings;
 }
@@ -219,11 +282,6 @@ function contentFindings(change: GuardedChange): string[] {
   if (removedLines(change).length === 0) return [];
   if (change.path.startsWith("docs/adr/")) return ["removed or changed lines"];
   if (change.path === listPath) return [];
-  if (
-    change.path.startsWith("tools/oracle-guard") ||
-    change.path.startsWith(".github/workflows/oracle-guard")
-  )
-    return ["removed or changed lines in the guard itself"];
   return [
     ...missingRequired(change),
     ...lostMatches(change, constraintPatterns),

@@ -115,6 +115,24 @@ const passes: readonly (readonly [string, Change])[] = [
     }),
   ],
   [
+    "a new bound below existing bounds",
+    edit({
+      path: schema,
+      change: (t) =>
+        t.replace(
+          '"a": { "minLength": 1 }',
+          '"a": { "minLength": 1 }, "b": { "minLength": 0 }',
+        ),
+    }),
+  ],
+  [
+    "a new contract bound below existing bounds",
+    edit({
+      path: contract,
+      change: (t) => t + "export const other = z.int().min(-5);\n",
+    }),
+  ],
+  [
     "added guarded path",
     edit({ path: list, change: (t) => withPath(t, "README.md") }),
   ],
@@ -170,6 +188,15 @@ const failures: readonly (readonly [string, Change])[] = [
     edit({
       path: schema,
       change: (t) => t.replace('"minLength": 1', '"minLength": 0'),
+    }),
+  ],
+  [
+    "a lowered contract bound alongside a new bound",
+    edit({
+      path: contract,
+      change: (t) =>
+        t.replace("z.int().min(0)", "z.int().min(-5)") +
+        "export const other = z.int().min(10);\n",
     }),
   ],
   [
