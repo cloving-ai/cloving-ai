@@ -2366,6 +2366,8 @@
     "test/unresumable-turns.test.ts": "test",
     "test/usebeads-client-fixture.ts": "test",
     "test/usebeads-client.test.ts": "test",
+    "test/usebeads-create-privacy.property.test.ts": "test",
+    "test/usebeads-create-privacy.test.ts": "test",
     "test/usebeads-methods-fixture.ts": "test",
     "test/usebeads-methods-lifecycle.test.ts": "test",
     "test/usebeads-methods-outcomes.test.ts": "test",

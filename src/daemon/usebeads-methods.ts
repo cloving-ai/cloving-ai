@@ -6,6 +6,7 @@ import { record } from "../protocol.ts";
 import * as errors from "../usebeads/errors.ts";
 import * as http from "../usebeads/http.ts";
 import { resolveUseBeadsSettings as load } from "../usebeads/settings.ts";
+import { issuePrivacy } from "./github-issue-privacy.ts";
 import * as journal from "./operation-journal.ts";
 import {
   type BodyMaker,
@@ -25,6 +26,8 @@ type ProtectedIntent = Intents.ProtectedIntent;
 type Config = {
   readonly repository: string;
   readonly journal: string;
+  readonly worktrees: string;
+  readonly privateTexts?: readonly string[] | undefined;
   readonly document: (digest: string) => Promise<string | undefined>;
 };
 type Fields = Readonly<Record<string, unknown>>;
@@ -41,6 +44,7 @@ type Request = { intent: ProtectedIntent; signal: AbortSignal };
 type Failure = { error: unknown; signal: AbortSignal; timeout: AbortSignal };
 type Problem = errors.UseBeadsProblemError;
 class MissingClaimToken extends Error {}
+class Refused extends Error {}
 class Unconfigured extends Error {}
 const stopped: Outcome = { kind: "stopped" };
 const missing: Outcome = { kind: "absent" };
@@ -176,7 +180,43 @@ async function fieldsOf(config: Config, intent: ProtectedIntent) {
   }
   const fields = record(value);
   if (fields === undefined) throw new InvalidPayload();
+  if (intent.method === "create") checkCreate(config, fields);
   return fields;
+}
+function collectText(value: unknown, parts: string[]): void {
+  if (typeof value === "string") parts.push(value);
+  else if (Array.isArray(value)) {
+    for (const item of value) collectText(item, parts);
+  } else if (typeof value === "object" && value !== null) {
+    parts.push(...Object.keys(value));
+    for (const item of Object.values(value)) collectText(item, parts);
+  } else if (typeof value === "number" || typeof value === "boolean")
+    parts.push(String(value));
+}
+function checkCreate(config: Config, fields: Fields): void {
+  const parts: string[] = [];
+  collectText(fields, parts);
+  try {
+    issuePrivacy(parts.join("\n"), {
+      settings: {
+        repository: config.repository,
+        worktrees: config.worktrees,
+        privateTexts: config.privateTexts,
+      },
+    });
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      ["private-path-in-change", "private-texts-not-set"].includes(
+        error.message,
+      )
+    )
+      throw new Refused(error.message);
+    throw error;
+  }
+  const title = fields["title"];
+  if (typeof title === "string" && Buffer.byteLength(title, "utf8") > 500)
+    throw new Refused("usebeads-invalid-input");
 }
 function claimLost(error: errors.UseBeadsConflictError): boolean {
   const markers = [error.code, error.reason];
@@ -204,6 +244,7 @@ function problemOutcome(error: Problem, result: string): Outcome {
 function failureOf(error: unknown): Outcome {
   if (error instanceof Unconfigured) return failed("usebeads-unconfigured");
   if (error instanceof InvalidPayload) return failed("invalid-payload");
+  if (error instanceof Refused) return failed(error.message);
   if (error instanceof MissingClaimToken)
     return failed("usebeads-claim-token-missing");
   if (error instanceof errors.UseBeadsTimeoutError)
