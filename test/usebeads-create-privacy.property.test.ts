@@ -14,6 +14,9 @@ const noHttp = () => {
 type Layer =
   | { readonly kind: "array" }
   | { readonly kind: "object"; readonly key: string };
+type Scalar = string | number | boolean;
+type WrappedValue =
+  Scalar | readonly WrappedValue[] | { readonly [key: string]: WrappedValue };
 
 const layer = fc.oneof(
   fc.constant<Layer>({ kind: "array" }),
@@ -39,8 +42,11 @@ const rejectedTargets = fc.oneof(
   fc.integer({ min: 501, max: 520 }),
 );
 
-function wrap(value: unknown, layers: readonly Layer[]): unknown {
-  let wrapped = value;
+function wrap(
+  value: { readonly [key: string]: Scalar },
+  layers: readonly Layer[],
+): WrappedValue {
+  let wrapped: WrappedValue = value;
   for (const current of [...layers].reverse())
     wrapped = current.kind === "array" ? [wrapped] : { [current.key]: wrapped };
   return wrapped;
@@ -64,7 +70,7 @@ await test("usebeads create scans generated nested payload values", async () => 
             payload: {
               title: "Safe",
               type: "task",
-              metadata: { inner: wrap(marker.value, layers) },
+              metadata: { inner: wrap({ value: marker.value }, layers) },
             },
             operationId: `nested-value-${String(operations)}`,
           });
