@@ -1,0 +1,34 @@
+{
+  "id": "holdout-mf-01-ts-task-priority",
+  "split": "holdout",
+  "category": "multi-file-refactor",
+  "language": "typescript",
+  "prompt": "Thread numeric `priority: number` (higher runs first) and `createdAt: number` (earlier breaks ties) across `src/task.ts`, `src/queue.ts`, and `src/scheduler.ts` so `Scheduler.drainIds()` returns tasks in deterministic priority-then-FIFO order.",
+  "testCommand": "node --test test/scheduler.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/task.ts",
+    "src/queue.ts",
+    "src/scheduler.ts"
+  ],
+  "immutablePaths": [
+    "test/scheduler.test.ts"
+  ],
+  "maxFilesTouched": 3,
+  "maxDiffLines": 75,
+  "preservedSnippets": [
+    {
+      "file": "src/task.ts",
+      "label": "default-priority-const",
+      "snippet": "export const DEFAULT_PRIORITY = 0;"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/queue.ts": "import type { TaskItem } from \"./task.ts\";\n\nexport class TaskQueue {\n  private readonly items: TaskItem[] = [];\n\n  enqueue(item: TaskItem): void {\n    this.items.push(item);\n  }\n\n  dequeue(): TaskItem | undefined {\n    return this.items.shift();\n  }\n\n  size(): number {\n    return this.items.length;\n  }\n}\n",
+    "src/scheduler.ts": "import { TaskQueue } from \"./queue.ts\";\nimport { createTask } from \"./task.ts\";\n\nexport class Scheduler {\n  private readonly queue = new TaskQueue();\n\n  submit(id: string): void {\n    this.queue.enqueue(createTask(id));\n  }\n\n  drainIds(): string[] {\n    const out: string[] = [];\n    for (;;) {\n      const next = this.queue.dequeue();\n      if (!next) break;\n      out.push(next.id);\n    }\n    return out;\n  }\n}\n",
+    "src/task.ts": "export const DEFAULT_PRIORITY = 0;\n\nexport interface TaskItem {\n  readonly id: string;\n}\n\nexport function createTask(id: string): TaskItem {\n  return { id };\n}\n",
+    "test/scheduler.test.ts": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { Scheduler } from \"../src/scheduler.ts\";\n\ntest(\"scheduler drains higher priority first and breaks ties by createdAt\", () => {\n  const s = new Scheduler();\n  s.submit(\"low-1\", { priority: 1, createdAt: 100 });\n  s.submit(\"high-late\", { priority: 5, createdAt: 200 });\n  s.submit(\"high-early\", { priority: 5, createdAt: 150 });\n  s.submit(\"default-item\", { createdAt: 50 });\n  assert.deepEqual(s.drainIds(), [\"high-early\", \"high-late\", \"low-1\", \"default-item\"]);\n});\n"
+  }
+}

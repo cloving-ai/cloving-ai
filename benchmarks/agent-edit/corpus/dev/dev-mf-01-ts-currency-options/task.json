@@ -1,0 +1,34 @@
+{
+  "id": "dev-mf-01-ts-currency-options",
+  "split": "dev",
+  "category": "multi-file-refactor",
+  "language": "typescript",
+  "prompt": "Refactor `formatAmount` in `src/currency.ts` to take `(cents: number, options: { currency: string; showCode?: boolean })` instead of `(cents: number, currency: string)`, where `showCode: true` appends ` <CURRENCY>` after the formatted symbol amount (e.g. `$12.50 USD`). Update all callers in `src/invoice.ts` and `src/summary.ts` so the acceptance tests pass.",
+  "testCommand": "node --test test/billing.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/currency.ts",
+    "src/invoice.ts",
+    "src/summary.ts"
+  ],
+  "immutablePaths": [
+    "test/billing.test.ts"
+  ],
+  "maxFilesTouched": 3,
+  "maxDiffLines": 70,
+  "preservedSnippets": [
+    {
+      "file": "src/currency.ts",
+      "label": "symbol-map",
+      "snippet": "const SYMBOLS: Record<string, string> = { USD: \"$\", EUR: \"€\", GBP: \"£\" };"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/currency.ts": "const SYMBOLS: Record<string, string> = { USD: \"$\", EUR: \"€\", GBP: \"£\" };\n\nexport function formatAmount(cents: number, currency: string): string {\n  const sym = SYMBOLS[currency] ?? `${currency} `;\n  const sign = cents < 0 ? \"-\" : \"\";\n  const abs = Math.abs(cents);\n  return `${sign}${sym}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, \"0\")}`;\n}\n",
+    "src/invoice.ts": "import { formatAmount } from \"./currency.ts\";\n\nexport interface InvoiceLine {\n  readonly label: string;\n  readonly cents: number;\n}\n\nexport function renderInvoiceLine(line: InvoiceLine, currency: string): string {\n  return `${line.label}: ${formatAmount(line.cents, currency)}`;\n}\n",
+    "src/summary.ts": "import { formatAmount } from \"./currency.ts\";\nimport { renderInvoiceLine, type InvoiceLine } from \"./invoice.ts\";\n\nexport function renderSummary(lines: readonly InvoiceLine[], currency: string): string {\n  const rendered = lines.map((l) => renderInvoiceLine(l, currency));\n  const total = lines.reduce((sum, l) => sum + l.cents, 0);\n  rendered.push(`TOTAL: ${formatAmount(total, currency)}`);\n  return rendered.join(\"\\n\");\n}\n",
+    "test/billing.test.ts": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { formatAmount } from \"../src/currency.ts\";\nimport { renderSummary } from \"../src/summary.ts\";\n\ntest(\"formatAmount supports options object and showCode\", () => {\n  assert.equal(formatAmount(1250, { currency: \"USD\" }), \"$12.50\");\n  assert.equal(formatAmount(1250, { currency: \"USD\", showCode: true }), \"$12.50 USD\");\n  assert.equal(formatAmount(-505, { currency: \"EUR\", showCode: true }), \"-€5.05 EUR\");\n});\n\ntest(\"renderSummary includes currency code on total and clean symbols on lines\", () => {\n  const out = renderSummary(\n    [\n      { label: \"Hosting\", cents: 2500 },\n      { label: \"Support\", cents: 1550 },\n    ],\n    \"USD\",\n  );\n  assert.equal(out, \"Hosting: $25.00\\nSupport: $15.50\\nTOTAL: $40.50 USD\");\n});\n"
+  }
+}

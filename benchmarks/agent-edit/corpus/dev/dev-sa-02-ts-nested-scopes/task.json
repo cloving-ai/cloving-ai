@@ -1,0 +1,30 @@
+{
+  "id": "dev-sa-02-ts-nested-scopes",
+  "split": "dev",
+  "category": "stale-ambiguous",
+  "language": "typescript",
+  "prompt": "In `src/stages.ts`, `createPipeline` defines an outer `const transform = (x: number): number => x + 1;` and its nested `createFallbackStage` ALSO defines an identical inner `const transform = (x: number): number => x + 1;`. Update ONLY the inner fallback stage's `transform` to return `x * 2`, leaving the outer primary `transform` untouched.",
+  "testCommand": "node --test test/stages.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/stages.ts"
+  ],
+  "immutablePaths": [
+    "test/stages.test.ts"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 25,
+  "preservedSnippets": [
+    {
+      "file": "src/stages.ts",
+      "label": "outer-transform-preserved",
+      "snippet": "export function createPipeline() {\n  const transform = (x: number): number => x + 1;\n  const runPrimary = (values: readonly number[]): number[] => values.map(transform);"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/stages.ts": "export function createPipeline() {\n  const transform = (x: number): number => x + 1;\n  const runPrimary = (values: readonly number[]): number[] => values.map(transform);\n\n  function createFallbackStage() {\n    const transform = (x: number): number => x + 1;\n    return (values: readonly number[]): number[] => values.map(transform);\n  }\n\n  return {\n    runPrimary,\n    runFallback: createFallbackStage(),\n  };\n}\n",
+    "test/stages.test.ts": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { createPipeline } from \"../src/stages.ts\";\n\ntest(\"primary increments by 1 while nested fallback doubles\", () => {\n  const pipe = createPipeline();\n  assert.deepEqual(pipe.runPrimary([1, 2, 3]), [2, 3, 4]);\n  assert.deepEqual(pipe.runFallback([1, 2, 3]), [2, 4, 6]);\n});\n"
+  }
+}

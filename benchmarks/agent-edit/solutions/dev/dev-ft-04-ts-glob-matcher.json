@@ -1,0 +1,7 @@
+{
+  "id": "dev-ft-04-ts-glob-matcher",
+  "split": "dev",
+  "solutionFiles": {
+    "src/glob.ts": "const REGEX_META = /[.+^$()|[\\]{}\\\\]/;\n\nexport function globToRegExp(pattern: string): RegExp {\n  let out = \"^\";\n  for (let i = 0; i < pattern.length; i++) {\n    const ch = pattern[i]!;\n    if (ch === \"*\") {\n      if (pattern[i + 1] === \"*\") {\n        if (pattern[i + 2] === \"/\") {\n          out += \"(?:.*/)?\";\n          i += 2;\n        } else {\n          out += \".*\";\n          i += 1;\n        }\n      } else {\n        out += \"[^/]*\";\n      }\n    } else if (ch === \"?\") {\n      out += \"[^/]\";\n    } else if (REGEX_META.test(ch)) {\n      out += `\\\\${ch}`;\n    } else {\n      out += ch;\n    }\n  }\n  out += \"$\";\n  return new RegExp(out);\n}\n\nexport function matchGlob(pattern: string, path: string): boolean {\n  return globToRegExp(pattern).test(path);\n}\n"
+  }
+}

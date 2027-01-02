@@ -1,0 +1,35 @@
+{
+  "id": "dev-mf-06-py-metrics-tags",
+  "split": "dev",
+  "category": "multi-file-refactor",
+  "language": "python",
+  "prompt": "Add optional `tags: dict[str, str] | None = None` support across `metrics/counter.py`, `metrics/registry.py`, and `metrics/exporter.py` so counters are keyed by `(name, sorted_tags_tuple)` and exported in Prometheus-like sorted label format `name{k1=\"v1\",k2=\"v2\"} value` (or `name value` when untagged).",
+  "testCommand": "python3 -B -m unittest discover -s tests -p \"test_*.py\"",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "metrics/counter.py",
+    "metrics/registry.py",
+    "metrics/exporter.py"
+  ],
+  "immutablePaths": [
+    "tests/test_metrics.py"
+  ],
+  "maxFilesTouched": 3,
+  "maxDiffLines": 80,
+  "preservedSnippets": [
+    {
+      "file": "metrics/counter.py",
+      "label": "inc-negative-guard",
+      "snippet": "if amount < 0:\n            raise ValueError(\"counter increment must be non-negative\")"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "metrics/__init__.py": "",
+    "metrics/counter.py": "class Counter:\n    def __init__(self, name: str) -> None:\n        self.name = name\n        self.value = 0\n\n    def inc(self, amount: int = 1) -> None:\n        if amount < 0:\n            raise ValueError(\"counter increment must be non-negative\")\n        self.value += amount\n",
+    "metrics/exporter.py": "from metrics.registry import Registry\n\n\ndef export_text(registry: Registry) -> str:\n    lines = [f\"{c.name} {c.value}\" for c in registry.all_counters()]\n    return \"\\n\".join(lines)\n",
+    "metrics/registry.py": "from metrics.counter import Counter\n\n\nclass Registry:\n    def __init__(self) -> None:\n        self._counters: dict[str, Counter] = {}\n\n    def counter(self, name: str) -> Counter:\n        if name not in self._counters:\n            self._counters[name] = Counter(name)\n        return self._counters[name]\n\n    def all_counters(self) -> list[Counter]:\n        return [self._counters[k] for k in sorted(self._counters)]\n",
+    "tests/test_metrics.py": "import unittest\nfrom metrics.registry import Registry\nfrom metrics.exporter import export_text\n\n\nclass MetricsTagTests(unittest.TestCase):\n    def test_tagged_and_untagged_export(self):\n        reg = Registry()\n        reg.counter(\"requests\", {\"method\": \"GET\", \"status\": \"200\"}).inc(3)\n        reg.counter(\"requests\", {\"status\": \"200\", \"method\": \"GET\"}).inc(2)\n        reg.counter(\"requests\", {\"method\": \"POST\", \"status\": \"201\"}).inc(1)\n        reg.counter(\"uptime\").inc(10)\n\n        self.assertEqual(\n            export_text(reg),\n            'requests{method=\"GET\",status=\"200\"} 5\\n'\n            'requests{method=\"POST\",status=\"201\"} 1\\n'\n            \"uptime 10\",\n        )\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+  }
+}

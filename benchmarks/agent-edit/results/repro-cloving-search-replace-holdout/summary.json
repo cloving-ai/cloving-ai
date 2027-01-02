@@ -1,0 +1,112 @@
+{
+  "arm": "cloving-search-replace",
+  "byCategory": {
+    "failing-tests": {
+      "high": 1,
+      "k": 3,
+      "low": 0.438503,
+      "n": 3,
+      "rate": 1
+    },
+    "multi-file-refactor": {
+      "high": 1,
+      "k": 3,
+      "low": 0.438503,
+      "n": 3,
+      "rate": 1
+    },
+    "stale-ambiguous": {
+      "high": 1,
+      "k": 3,
+      "low": 0.438503,
+      "n": 3,
+      "rate": 1
+    },
+    "targeted-edit": {
+      "high": 1,
+      "k": 3,
+      "low": 0.438503,
+      "n": 3,
+      "rate": 1
+    }
+  },
+  "byLanguage": {
+    "python": {
+      "high": 1,
+      "k": 4,
+      "low": 0.510109,
+      "n": 4,
+      "rate": 1
+    },
+    "ruby": {
+      "high": 1,
+      "k": 4,
+      "low": 0.510109,
+      "n": 4,
+      "rate": 1
+    },
+    "typescript": {
+      "high": 1,
+      "k": 4,
+      "low": 0.510109,
+      "n": 4,
+      "rate": 1
+    }
+  },
+  "costUsd": {
+    "amortizedComputePerVerified": 0.010409,
+    "apiCostPerVerified": 0,
+    "totalAmortizedComputeUsd": 0.124913,
+    "totalApiCostUsd": 0
+  },
+  "edits": {
+    "ambiguousEditErrors": 0,
+    "apiRetries": 10,
+    "editApplyRate": 1,
+    "editAttempts": 20,
+    "editFailures": 0,
+    "editSuccesses": 20,
+    "invalidEdits": 0,
+    "meanRetries": 0.8333,
+    "retries": 10
+  },
+  "failureTaxonomy": {},
+  "gates": {
+    "scopeOk": 12,
+    "structuralOk": 12,
+    "syntaxOk": 12,
+    "testIntegrityOk": 12,
+    "testsOk": 12
+  },
+  "latencyMs": {
+    "mean": 74948,
+    "median": 54104,
+    "p95": 252729,
+    "total": 899372
+  },
+  "modelId": "Qwen4-35B-A3B-oQ4e-mtp",
+  "split": "holdout",
+  "taskCount": 12,
+  "tokens": {
+    "cacheCreationTokens": 0,
+    "cachedInputTokens": 78512,
+    "inputTokens": 17243,
+    "meanTotalTokens": 8582,
+    "outputTokens": 7226,
+    "reasoningTokens": 629,
+    "totalTokens": 102981
+  },
+  "turns": {
+    "mean": 5.0833,
+    "testRuns": 13,
+    "total": 61
+  },
+  "verifiedPass": 12,
+  "verifiedPassWilson95": {
+    "high": 1,
+    "k": 12,
+    "low": 0.757506,
+    "n": 12,
+    "rate": 1
+  }
+}

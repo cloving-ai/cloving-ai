@@ -1,0 +1,354 @@
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import {
+  fallbackSandboxState,
+  probeDarwinSandbox,
+  spawnInProcessGroup,
+} from "./sandbox-exec.ts";
+import {
+  buildSeatbeltProfile,
+  resolveRuntimeExecutable,
+} from "./sandbox-profile.ts";
+import type {
+  DirectoryIdentity,
+  IsolatedCommandResult,
+  SandboxState,
+} from "./types.ts";
+import { assertDirectoryIdentity } from "./workspace-bundle.ts";
+
+export const SEATBELT_DENY_NETWORK_PROFILE =
+  "(version 1)(allow default)(deny network*)";
+
+export const STRIPPED_ENV_PREFIXES: readonly string[] = [
+  "AWS_",
+  "GITHUB_",
+  "GH_",
+  "ANTHROPIC_",
+  "OPENAI_",
+  "USEBEADS_",
+  "CLAUDE_",
+  "GEMINI_",
+  "GOOGLE_",
+  "AZURE_",
+  "HF_",
+  "HUGGINGFACE_",
+  "OMLX_",
+  "OP_",
+  "ONEPASSWORD_",
+  "SLACK_",
+  "TRELLO_",
+  "ASANA_",
+  "HONEYBADGER_",
+  "FASTMAIL_",
+  "NEWRELIC_",
+  "CLOUDFLARE_",
+  "CF_",
+  "VERCEL_",
+  "STRIPE_",
+  "NPM_",
+  "NODE_AUTH_",
+  "SSH_",
+  "GPG_",
+  "DOCKER_",
+  "KUBE",
+];
+
+const SENSITIVE_NAME_PATTERN =
+  /(?:TOKEN|SECRET|KEY|PASSWORD|PASSWD|CREDENTIAL|AUTH|COOKIE|BEARER)/i;
+
+const SAFE_ENV_ALLOWLIST = new Set([
+  "PATH",
+  "LANG",
+  "LC_ALL",
+  "LC_CTYPE",
+  "TERM",
+  "TZ",
+  "SHELL",
+  "SYSTEMROOT",
+  "COMSPEC",
+]);
+
+const SAFE_EXTRA_ENV_ALLOWLIST = new Set([
+  "BENCH_MODE",
+  "LANG",
+  "LC_ALL",
+  "LC_CTYPE",
+  "TZ",
+  "NO_COLOR",
+  "CI",
+]);
+
+const FORBIDDEN_SHELL_CHARS = /[;&|`$<>()\n\r]/;
+
+export function isSensitiveEnvName(name: string): boolean {
+  if (name.length === 0) return true;
+  const upper = name.toUpperCase();
+  for (const prefix of STRIPPED_ENV_PREFIXES) {
+    if (upper.startsWith(prefix)) return true;
+  }
+  return SENSITIVE_NAME_PATTERN.test(upper);
+}
+
+export interface SanitizedEnvOptions {
+  readonly extraEnv?: Readonly<Record<string, string>>;
+  readonly baseEnv?: Readonly<Record<string, string | undefined>>;
+}
+
+function applyExtraEnv(
+  env: Record<string, string>,
+  extraEnv: Readonly<Record<string, string>>,
+): void {
+  for (const [key, value] of Object.entries(extraEnv)) {
+    if (!SAFE_EXTRA_ENV_ALLOWLIST.has(key) || isSensitiveEnvName(key)) {
+      throw new Error(`forbidden-extra-env:${key}`);
+    }
+    env[key] = value;
+  }
+}
+
+export function buildSanitizedEnv(
+  isolatedHomeDir: string,
+  options: SanitizedEnvOptions = {},
+): Record<string, string> {
+  const baseEnv = options.baseEnv ?? process.env;
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(baseEnv)) {
+    if (
+      typeof value === "string" &&
+      SAFE_ENV_ALLOWLIST.has(key) &&
+      !isSensitiveEnvName(key)
+    ) {
+      env[key] = value;
+    }
+  }
+  const tmpDir = join(isolatedHomeDir, "tmp");
+  Object.assign(env, {
+    HOME: isolatedHomeDir,
+    USER: "bench",
+    LOGNAME: "bench",
+    TMPDIR: tmpDir,
+    TEMP: tmpDir,
+    TMP: tmpDir,
+    XDG_CONFIG_HOME: join(isolatedHomeDir, ".config"),
+    XDG_CACHE_HOME: join(isolatedHomeDir, ".cache"),
+    XDG_DATA_HOME: join(isolatedHomeDir, ".local", "share"),
+    PYTHONDONTWRITEBYTECODE: "1",
+    PYTHONNOUSERSITE: "1",
+    NODE_NO_WARNINGS: "1",
+    NO_COLOR: "1",
+    CI: "1",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_TERMINAL_PROMPT: "0",
+  });
+  if (options.extraEnv) applyExtraEnv(env, options.extraEnv);
+  return env;
+}
+
+let cachedNetworkSandbox: SandboxState | null = null;
+
+export async function detectNetworkSandbox(
+  options: { readonly forceRefresh?: boolean } = {},
+): Promise<SandboxState> {
+  if (cachedNetworkSandbox && !options.forceRefresh) {
+    return cachedNetworkSandbox;
+  }
+  if (process.platform === "darwin") {
+    cachedNetworkSandbox = await probeDarwinSandbox();
+    return cachedNetworkSandbox;
+  }
+  cachedNetworkSandbox = fallbackSandboxState(
+    `no native deny-network sandbox configured for platform ${process.platform}`,
+  );
+  return cachedNetworkSandbox;
+}
+
+interface TokenizeState {
+  tokens: string[];
+  current: string;
+  quote: string | null;
+}
+
+function pushToken(state: TokenizeState): void {
+  if (state.current.length > 0) state.tokens.push(state.current);
+  state.current = "";
+}
+
+function advanceQuotedChar(state: TokenizeState, ch: string): void {
+  if (ch === state.quote) {
+    state.quote = null;
+    return;
+  }
+  state.current += ch;
+}
+
+function advanceTokenChar(state: TokenizeState, ch: string): void {
+  if (state.quote !== null) {
+    advanceQuotedChar(state, ch);
+    return;
+  }
+  if (ch === '"' || ch === "'") {
+    state.quote = ch;
+    return;
+  }
+  if (/\s/.test(ch)) {
+    pushToken(state);
+    return;
+  }
+  state.current += ch;
+}
+
+export function parseCommandArgv(command: string): {
+  readonly file: string;
+  readonly args: readonly string[];
+} {
+  if (FORBIDDEN_SHELL_CHARS.test(command)) {
+    throw new Error(`unsafe-shell-metacharacter-in-command:${command}`);
+  }
+  const state: TokenizeState = { tokens: [], current: "", quote: null };
+  for (const ch of command) advanceTokenChar(state, ch);
+  if (state.quote !== null)
+    throw new Error(`unterminated-quote-in-command:${command}`);
+  if (state.current.length > 0) state.tokens.push(state.current);
+  const first = state.tokens[0];
+  if (!first) throw new Error("empty-command");
+  const file = first === "node" ? process.execPath : first;
+  return { file, args: state.tokens.slice(1) };
+}
+
+export interface IsolatedCommandOptions {
+  readonly file: string;
+  readonly args?: readonly string[];
+  readonly cwd: string;
+  readonly timeoutMs?: number;
+  readonly maxBuffer?: number;
+  readonly isolatedHomeDir?: string | null;
+  readonly workDirIdentity?: DirectoryIdentity | null;
+  readonly isolatedHomeIdentity?: DirectoryIdentity | null;
+  readonly networkSandbox?: SandboxState | null;
+  readonly benchRoot?: string;
+  readonly extraEnv?: Readonly<Record<string, string>>;
+  readonly stdinText?: string;
+  readonly signal?: AbortSignal | undefined;
+}
+
+async function prepareHomeDirs(isolatedHomeDir: string): Promise<void> {
+  await mkdir(join(isolatedHomeDir, "tmp"), { recursive: true });
+  await mkdir(join(isolatedHomeDir, ".config"), { recursive: true });
+  await mkdir(join(isolatedHomeDir, ".cache"), { recursive: true });
+  await mkdir(join(isolatedHomeDir, ".local", "share"), { recursive: true });
+}
+
+async function resolveExecTarget(
+  sandbox: SandboxState,
+  target: {
+    readonly file: string;
+    readonly args: readonly string[];
+    readonly cwd: string;
+    readonly isolatedHomeDir: string;
+    readonly benchRoot?: string;
+  },
+): Promise<{
+  readonly execBin: string;
+  readonly execArgs: string[];
+  readonly networkBlocked: boolean;
+}> {
+  const resolvedBin = await resolveRuntimeExecutable(target.file);
+  if (
+    sandbox.enforced &&
+    sandbox.mode === "macos-seatbelt-isolated" &&
+    sandbox.binary !== null
+  ) {
+    const profile = await buildSeatbeltProfile({
+      cwd: target.cwd,
+      isolatedHomeDir: target.isolatedHomeDir,
+      ...(target.benchRoot === undefined
+        ? {}
+        : { benchRoot: target.benchRoot }),
+    });
+    return {
+      execBin: sandbox.binary,
+      execArgs: ["-p", profile, resolvedBin, ...target.args],
+      networkBlocked: true,
+    };
+  }
+  return {
+    execBin: resolvedBin,
+    execArgs: [...target.args],
+    networkBlocked: false,
+  };
+}
+
+async function verifyCommandRoots(
+  options: IsolatedCommandOptions,
+): Promise<void> {
+  if (options.workDirIdentity) {
+    await assertDirectoryIdentity(options.cwd, options.workDirIdentity);
+  }
+  if (options.isolatedHomeIdentity && options.isolatedHomeDir) {
+    await assertDirectoryIdentity(
+      options.isolatedHomeDir,
+      options.isolatedHomeIdentity,
+    );
+  }
+}
+
+export async function runIsolatedCommand(
+  options: IsolatedCommandOptions,
+): Promise<IsolatedCommandResult> {
+  const homeDir = options.isolatedHomeDir ?? "/tmp/cloving-bench-fallback-home";
+  await verifyCommandRoots(options);
+  await prepareHomeDirs(homeDir);
+  const sandbox = options.networkSandbox ?? (await detectNetworkSandbox());
+  const env = buildSanitizedEnv(
+    homeDir,
+    options.extraEnv ? { extraEnv: options.extraEnv } : {},
+  );
+  const execTarget = await resolveExecTarget(sandbox, {
+    file: options.file,
+    args: options.args ?? [],
+    cwd: options.cwd,
+    isolatedHomeDir: homeDir,
+    ...(options.benchRoot === undefined
+      ? {}
+      : { benchRoot: options.benchRoot }),
+  });
+  const started = performance.now();
+  const res = await spawnInProcessGroup({
+    file: execTarget.execBin,
+    args: execTarget.execArgs,
+    cwd: options.cwd,
+    env,
+    timeoutMs: options.timeoutMs ?? 15_000,
+    maxBuffer: options.maxBuffer ?? 2 * 1024 * 1024,
+    ...(options.stdinText === undefined
+      ? {}
+      : { stdinText: options.stdinText }),
+    ...(options.signal === undefined ? {} : { signal: options.signal }),
+  });
+  return {
+    ok: res.ok,
+    exitCode: res.exitCode,
+    timedOut: res.timedOut,
+    networkBlocked: execTarget.networkBlocked,
+    sandboxMode: sandbox.mode,
+    durationMs: Math.round(performance.now() - started),
+    stdout: res.stdout,
+    stderr: res.stderr,
+  };
+}
+
+export interface IsolatedParsedCommandOptions extends Omit<
+  IsolatedCommandOptions,
+  "file" | "args"
+> {
+  readonly command: string;
+}
+
+export async function runIsolatedParsedCommand(
+  options: IsolatedParsedCommandOptions,
+): Promise<IsolatedCommandResult> {
+  const { command, ...rest } = options;
+  const { file, args } = parseCommandArgv(command);
+  return runIsolatedCommand({ ...rest, file, args });
+}

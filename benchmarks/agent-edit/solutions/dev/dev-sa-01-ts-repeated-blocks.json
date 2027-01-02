@@ -1,0 +1,7 @@
+{
+  "id": "dev-sa-01-ts-repeated-blocks",
+  "split": "dev",
+  "solutionFiles": {
+    "src/pricing.ts": "export class StandardPricing {\n  private readonly unitRate = 100;\n\n  calculateFee(units: number): number {\n    if (units <= 0) return 0;\n    const subtotal = units * this.unitRate;\n    return subtotal;\n  }\n}\n\nexport class EnterprisePricing {\n  private readonly unitRate = 100;\n\n  calculateFee(units: number): number {\n    if (units <= 0) return 0;\n    const subtotal = units * this.unitRate;\n    return units > 100 ? Math.round(subtotal * 0.85) : subtotal;\n  }\n}\n\nexport class TrialPricing {\n  private readonly unitRate = 50;\n\n  calculateFee(units: number): number {\n    if (units <= 0) return 0;\n    const subtotal = units * this.unitRate;\n    return subtotal;\n  }\n}\n"
+  }
+}

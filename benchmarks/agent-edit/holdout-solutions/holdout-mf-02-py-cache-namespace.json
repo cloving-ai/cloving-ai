@@ -1,0 +1,9 @@
+{
+  "id": "holdout-mf-02-py-cache-namespace",
+  "split": "holdout",
+  "solutionFiles": {
+    "cache/keying.py": "NAMESPACE_SEP = \":\"\n\n\ndef make_key(namespace: str, key: str) -> str:\n    ns = namespace.strip()\n    if not ns:\n        raise ValueError(\"namespace must not be blank\")\n    return f\"{ns}{NAMESPACE_SEP}{key}\"\n\n\ndef namespace_prefix(namespace: str) -> str:\n    ns = namespace.strip()\n    if not ns:\n        raise ValueError(\"namespace must not be blank\")\n    return f\"{ns}{NAMESPACE_SEP}\"\n",
+    "cache/service.py": "from cache.keying import make_key, namespace_prefix\nfrom cache.store import MemoryStore\n\n\nclass CacheService:\n    def __init__(self, store: MemoryStore) -> None:\n        self._store = store\n\n    def set(self, namespace: str, key: str, value: str) -> None:\n        self._store.put(make_key(namespace, key), value)\n\n    def get(self, namespace: str, key: str) -> str | None:\n        return self._store.get(make_key(namespace, key))\n\n    def clear_namespace(self, namespace: str) -> int:\n        return self._store.delete_prefix(namespace_prefix(namespace))\n",
+    "cache/store.py": "class MemoryStore:\n    def __init__(self) -> None:\n        self._data: dict[str, str] = {}\n\n    def put(self, key: str, value: str) -> None:\n        self._data[key] = value\n\n    def get(self, key: str) -> str | None:\n        return self._data.get(key)\n\n    def delete_prefix(self, prefix: str) -> int:\n        keys = [k for k in self._data if k.startswith(prefix)]\n        for k in keys:\n            del self._data[k]\n        return len(keys)\n"
+  }
+}

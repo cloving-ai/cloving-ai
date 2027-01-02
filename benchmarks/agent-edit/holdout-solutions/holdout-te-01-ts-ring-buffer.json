@@ -1,0 +1,7 @@
+{
+  "id": "holdout-te-01-ts-ring-buffer",
+  "split": "holdout",
+  "solutionFiles": {
+    "src/ring.ts": "export class RingBuffer<T> {\n  private readonly capacity: number;\n  private readonly items: (T | undefined)[];\n  private head = 0;\n  private count = 0;\n\n  constructor(capacity: number) {\n    if (!Number.isInteger(capacity) || capacity <= 0) {\n      throw new RangeError(\"capacity must be > 0\");\n    }\n    this.capacity = capacity;\n    this.items = new Array<T | undefined>(capacity);\n  }\n\n  push(value: T): void {\n    const tail = (this.head + this.count) % this.capacity;\n    this.items[tail] = value;\n    if (this.count === this.capacity) {\n      this.head = (this.head + 1) % this.capacity;\n    } else {\n      this.count += 1;\n    }\n  }\n\n  peek(): T | undefined {\n    return this.count === 0 ? undefined : this.items[this.head];\n  }\n\n  size(): number {\n    return this.count;\n  }\n\n  drain(limit = this.count): T[] {\n    const take = Math.max(0, Math.min(limit, this.count));\n    const out: T[] = [];\n    for (let i = 0; i < take; i++) {\n      const idx = (this.head + i) % this.capacity;\n      out.push(this.items[idx] as T);\n      this.items[idx] = undefined;\n    }\n    this.head = (this.head + take) % this.capacity;\n    this.count -= take;\n    return out;\n  }\n}\n"
+  }
+}

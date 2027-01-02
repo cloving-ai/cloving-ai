@@ -1,0 +1,30 @@
+{
+  "id": "holdout-ft-02-py-jwt-claims",
+  "split": "holdout",
+  "category": "failing-tests",
+  "language": "python",
+  "prompt": "Fix the failing tests in `tests/test_claims.py` by repairing `validate_claims` in `src/claims.py`: apply `leeway_sec` tolerance to both `exp` (`now > exp + leeway` fails) and `nbf` (`now + leeway < nbf` fails), and validate `aud` whether the claim is a single string or a list of strings.",
+  "testCommand": "python3 -B -m unittest discover -s tests -p \"test_*.py\"",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/claims.py"
+  ],
+  "immutablePaths": [
+    "tests/test_claims.py"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 55,
+  "preservedSnippets": [
+    {
+      "file": "src/claims.py",
+      "label": "claim-error-class",
+      "snippet": "class ClaimValidationError(ValueError):\n    pass"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/claims.py": "class ClaimValidationError(ValueError):\n    pass\n\n\ndef validate_claims(\n    claims: dict[str, object],\n    *,\n    now: int,\n    expected_aud: str,\n    leeway_sec: int = 0,\n) -> None:\n    exp = claims.get(\"exp\")\n    if isinstance(exp, int) and now >= exp:\n        raise ClaimValidationError(\"token expired\")\n    nbf = claims.get(\"nbf\")\n    if isinstance(nbf, int) and now < nbf:\n        raise ClaimValidationError(\"token not yet valid\")\n    aud = claims.get(\"aud\")\n    if aud != expected_aud:\n        raise ClaimValidationError(\"audience mismatch\")\n",
+    "tests/test_claims.py": "import unittest\nfrom src.claims import ClaimValidationError, validate_claims\n\n\nclass ClaimTests(unittest.TestCase):\n    def test_leeway_on_exp_and_nbf(self):\n        validate_claims({\"exp\": 100, \"nbf\": 105, \"aud\": \"api\"}, now=102, expected_aud=\"api\", leeway_sec=5)\n        with self.assertRaises(ClaimValidationError):\n            validate_claims({\"exp\": 100, \"aud\": \"api\"}, now=106, expected_aud=\"api\", leeway_sec=5)\n        with self.assertRaises(ClaimValidationError):\n            validate_claims({\"nbf\": 110, \"aud\": \"api\"}, now=102, expected_aud=\"api\", leeway_sec=5)\n\n    def test_aud_accepts_list_or_string(self):\n        validate_claims({\"exp\": 200, \"aud\": [\"web\", \"api\"]}, now=100, expected_aud=\"api\")\n        with self.assertRaises(ClaimValidationError):\n            validate_claims({\"exp\": 200, \"aud\": [\"web\", \"admin\"]}, now=100, expected_aud=\"api\")\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+  }
+}

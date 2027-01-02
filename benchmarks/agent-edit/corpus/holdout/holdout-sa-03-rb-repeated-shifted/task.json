@@ -1,0 +1,40 @@
+{
+  "id": "holdout-sa-03-rb-repeated-shifted",
+  "split": "holdout",
+  "category": "stale-ambiguous",
+  "language": "ruby",
+  "prompt": "In `lib/policies.rb`, an outdated note pointed to line 10 before a header and commented-out `def apply` block were added. All three policy classes (`SoftLimitPolicy`, `HardLimitPolicy`, `BurstPolicy`) currently have identical `apply(usage, limit)` methods. Update ONLY `HardLimitPolicy#apply` so it returns `:reject` when `usage > limit`, `:warn` when `usage * 10 >= limit * 9`, and `:allow` otherwise. Keep the commented block, `SoftLimitPolicy`, and `BurstPolicy` completely intact.",
+  "testCommand": "ruby --disable-gems test/test_policies.rb",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "lib/policies.rb"
+  ],
+  "immutablePaths": [
+    "test/test_policies.rb"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 30,
+  "preservedSnippets": [
+    {
+      "file": "lib/policies.rb",
+      "label": "commented-apply-block",
+      "snippet": "# Legacy template:\n# def apply(usage, limit)\n#   return :allow if usage <= limit\n#   :throttle\n# end"
+    },
+    {
+      "file": "lib/policies.rb",
+      "label": "soft-limit-intact",
+      "snippet": "class SoftLimitPolicy\n  def apply(usage, limit)\n    return :allow if usage <= limit\n    :throttle\n  end\nend"
+    },
+    {
+      "file": "lib/policies.rb",
+      "label": "burst-policy-intact",
+      "snippet": "class BurstPolicy\n  def apply(usage, limit)\n    return :allow if usage <= limit\n    :throttle\n  end\nend"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "lib/policies.rb": "# frozen_string_literal: true\n# Policy engine module — revision 9\n# Added audit header lines shifting class definitions down.\n# Do not alter SoftLimitPolicy or BurstPolicy behavior.\n# Legacy template:\n# def apply(usage, limit)\n#   return :allow if usage <= limit\n#   :throttle\n# end\n\nclass SoftLimitPolicy\n  def apply(usage, limit)\n    return :allow if usage <= limit\n    :throttle\n  end\nend\n\nclass HardLimitPolicy\n  def apply(usage, limit)\n    return :allow if usage <= limit\n    :throttle\n  end\nend\n\nclass BurstPolicy\n  def apply(usage, limit)\n    return :allow if usage <= limit\n    :throttle\n  end\nend\n",
+    "test/test_policies.rb": "# frozen_string_literal: true\nmodule MiniAssert\n  def self.assert_equal(expected, actual, msg = nil)\n    return if expected == actual\n    raise \"Assertion failed#{msg ? \": #{msg}\" : \"\"}\\n  expected: #{expected.inspect}\\n  actual:   #{actual.inspect}\"\n  end\n\n  def self.assert(cond, msg = \"expected truthy\")\n    return if cond\n    raise \"Assertion failed: #{msg}\"\n  end\n\n  def self.assert_raises(err_class, msg = nil)\n    yield\n    raise \"Expected #{err_class} to be raised#{msg ? \": #{msg}\" : \"\"}\"\n  rescue err_class\n    true\n  end\nend\n\nrequire_relative \"../lib/policies\"\n\nsoft = SoftLimitPolicy.new\nhard = HardLimitPolicy.new\nburst = BurstPolicy.new\n\nMiniAssert.assert_equal(:throttle, soft.apply(101, 100))\nMiniAssert.assert_equal(:allow, soft.apply(95, 100))\nMiniAssert.assert_equal(:throttle, burst.apply(101, 100))\n\nMiniAssert.assert_equal(:allow, hard.apply(89, 100))\nMiniAssert.assert_equal(:warn, hard.apply(90, 100))\nMiniAssert.assert_equal(:warn, hard.apply(100, 100))\nMiniAssert.assert_equal(:reject, hard.apply(101, 100))\nputs \"OK\"\n"
+  }
+}

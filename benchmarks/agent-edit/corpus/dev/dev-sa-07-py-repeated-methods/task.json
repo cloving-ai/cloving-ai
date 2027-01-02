@@ -1,0 +1,35 @@
+{
+  "id": "dev-sa-07-py-repeated-methods",
+  "split": "dev",
+  "category": "stale-ambiguous",
+  "language": "python",
+  "prompt": "In `src/clients.py`, an old design doc noted `RetryHttpClient.build_headers` at line 18, but new header constants and sibling classes shifted it lower in the file. All three classes (`DirectHttpClient`, `CachedHttpClient`, `RetryHttpClient`) currently have identical `build_headers` methods. Update ONLY `RetryHttpClient.build_headers(self, token, idempotency_key=None)` to include `X-Idempotency-Key` when `idempotency_key` is provided. Leave `DirectHttpClient` and `CachedHttpClient` untouched.",
+  "testCommand": "python3 -B -m unittest discover -s tests -p \"test_*.py\"",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/clients.py"
+  ],
+  "immutablePaths": [
+    "tests/test_clients.py"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 30,
+  "preservedSnippets": [
+    {
+      "file": "src/clients.py",
+      "label": "direct-client-intact",
+      "snippet": "class DirectHttpClient:\n    def build_headers(self, token: str) -> dict[str, str]:\n        return {\n            \"Authorization\": f\"Bearer {token}\",\n            \"User-Agent\": DEFAULT_AGENT,\n        }"
+    },
+    {
+      "file": "src/clients.py",
+      "label": "cached-client-intact",
+      "snippet": "class CachedHttpClient:\n    def build_headers(self, token: str) -> dict[str, str]:\n        return {\n            \"Authorization\": f\"Bearer {token}\",\n            \"User-Agent\": DEFAULT_AGENT,\n        }"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/clients.py": "DEFAULT_AGENT = \"synthetic-client/1.0\"\nDEFAULT_TIMEOUT = 15\nMAX_REDIRECTS = 3\nSUPPORTED_VERSIONS = (\"1.1\", \"2.0\")\n# Note: client classes below share a common base header layout.\n# Historical revisions inserted configuration constants above this line.\n# Do not change Authorization or User-Agent header names.\n\n\nclass DirectHttpClient:\n    def build_headers(self, token: str) -> dict[str, str]:\n        return {\n            \"Authorization\": f\"Bearer {token}\",\n            \"User-Agent\": DEFAULT_AGENT,\n        }\n\n\nclass CachedHttpClient:\n    def build_headers(self, token: str) -> dict[str, str]:\n        return {\n            \"Authorization\": f\"Bearer {token}\",\n            \"User-Agent\": DEFAULT_AGENT,\n        }\n\n\nclass RetryHttpClient:\n    def build_headers(self, token: str) -> dict[str, str]:\n        return {\n            \"Authorization\": f\"Bearer {token}\",\n            \"User-Agent\": DEFAULT_AGENT,\n        }\n",
+    "tests/test_clients.py": "import unittest\nfrom src.clients import CachedHttpClient, DirectHttpClient, RetryHttpClient\n\n\nclass HttpClientHeaderTests(unittest.TestCase):\n    def test_only_retry_client_accepts_idempotency_key(self):\n        retry = RetryHttpClient()\n        self.assertEqual(\n            retry.build_headers(\"tok\", idempotency_key=\"req-42\"),\n            {\n                \"Authorization\": \"Bearer tok\",\n                \"User-Agent\": \"synthetic-client/1.0\",\n                \"X-Idempotency-Key\": \"req-42\",\n            },\n        )\n        self.assertEqual(\n            retry.build_headers(\"tok\"),\n            {\n                \"Authorization\": \"Bearer tok\",\n                \"User-Agent\": \"synthetic-client/1.0\",\n            },\n        )\n        self.assertEqual(\n            DirectHttpClient().build_headers(\"tok\"),\n            {\"Authorization\": \"Bearer tok\", \"User-Agent\": \"synthetic-client/1.0\"},\n        )\n        self.assertEqual(\n            CachedHttpClient().build_headers(\"tok\"),\n            {\"Authorization\": \"Bearer tok\", \"User-Agent\": \"synthetic-client/1.0\"},\n        )\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+  }
+}

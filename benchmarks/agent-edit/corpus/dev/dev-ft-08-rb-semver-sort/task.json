@@ -1,0 +1,30 @@
+{
+  "id": "dev-ft-08-rb-semver-sort",
+  "split": "dev",
+  "category": "failing-tests",
+  "language": "ruby",
+  "prompt": "Fix the failing tests in `test/test_semver.rb` by repairing `Semver.compare` in `lib/semver.rb` so prerelease versions sort strictly below normal releases, numeric prerelease identifiers compare numerically (`alpha.2 < alpha.10`) and sort below alphanumeric identifiers, and shorter prerelease lists sort before longer ones when prefixes match.",
+  "testCommand": "ruby --disable-gems test/test_semver.rb",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "lib/semver.rb"
+  ],
+  "immutablePaths": [
+    "test/test_semver.rb"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 60,
+  "preservedSnippets": [
+    {
+      "file": "lib/semver.rb",
+      "label": "sort-method",
+      "snippet": "def self.sort(versions)\n    versions.sort { |a, b| compare(a, b) }\n  end"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "lib/semver.rb": "module Semver\n  def self.parse(raw)\n    core, pre = raw.split(\"-\", 2)\n    nums = core.split(\".\").map(&:to_i)\n    [nums, pre ? pre.split(\".\") : []]\n  end\n\n  def self.compare(a, b)\n    a_core, a_pre = parse(a)\n    b_core, b_pre = parse(b)\n    cmp = a_core <=> b_core\n    return cmp unless cmp == 0\n    a_pre <=> b_pre\n  end\n\n  def self.sort(versions)\n    versions.sort { |a, b| compare(a, b) }\n  end\nend\n",
+    "test/test_semver.rb": "module MiniAssert\n  def self.assert_equal(expected, actual, msg = nil)\n    return if expected == actual\n    raise \"Assertion failed#{msg ? \": #{msg}\" : \"\"}\\n  expected: #{expected.inspect}\\n  actual:   #{actual.inspect}\"\n  end\n\n  def self.assert(cond, msg = \"expected truthy\")\n    return if cond\n    raise \"Assertion failed: #{msg}\"\n  end\n\n  def self.assert_raises(err_class, msg = nil)\n    yield\n    raise \"Expected #{err_class} to be raised#{msg ? \": #{msg}\" : \"\"}\"\n  rescue err_class\n    true\n  end\nend\n\nrequire_relative \"../lib/semver\"\n\ninput = [\n  \"1.0.0\",\n  \"1.0.0-beta\",\n  \"1.0.0-alpha.10\",\n  \"1.0.0-alpha.2\",\n  \"1.0.0-alpha.beta\",\n  \"1.0.0-alpha\",\n  \"1.0.0-alpha.1\",\n]\nexpected = [\n  \"1.0.0-alpha\",\n  \"1.0.0-alpha.1\",\n  \"1.0.0-alpha.2\",\n  \"1.0.0-alpha.10\",\n  \"1.0.0-alpha.beta\",\n  \"1.0.0-beta\",\n  \"1.0.0\",\n]\nMiniAssert.assert_equal(expected, Semver.sort(input))\nputs \"OK\"\n"
+  }
+}

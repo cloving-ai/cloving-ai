@@ -1,0 +1,7 @@
+{
+  "id": "dev-ft-01-ts-topo-sort",
+  "split": "dev",
+  "solutionFiles": {
+    "src/topo.ts": "export type DirectedEdge = readonly [from: string, to: string];\n\nexport function topoSort(nodes: readonly string[], edges: readonly DirectedEdge[]): string[] {\n  const inDegree = new Map<string, number>();\n  const adj = new Map<string, string[]>();\n  for (const n of nodes) {\n    inDegree.set(n, 0);\n    adj.set(n, []);\n  }\n  for (const [from, to] of edges) {\n    if (!adj.has(from)) {\n      adj.set(from, []);\n      inDegree.set(from, 0);\n    }\n    if (!adj.has(to)) {\n      adj.set(to, []);\n      inDegree.set(to, 0);\n    }\n    adj.get(from)!.push(to);\n    inDegree.set(to, (inDegree.get(to) ?? 0) + 1);\n  }\n  const ready: string[] = [];\n  for (const [n, deg] of inDegree) {\n    if (deg === 0) ready.push(n);\n  }\n  ready.sort();\n  const out: string[] = [];\n  while (ready.length > 0) {\n    const cur = ready.shift()!;\n    out.push(cur);\n    for (const next of adj.get(cur) ?? []) {\n      const nextDeg = (inDegree.get(next) ?? 0) - 1;\n      inDegree.set(next, nextDeg);\n      if (nextDeg === 0) {\n        ready.push(next);\n        ready.sort();\n      }\n    }\n  }\n  if (out.length !== inDegree.size) {\n    throw new Error(\"Cycle detected\");\n  }\n  return out;\n}\n"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "id": "holdout-mf-01-ts-task-priority",
+  "split": "holdout",
+  "solutionFiles": {
+    "src/queue.ts": "import type { TaskItem } from \"./task.ts\";\n\nexport class TaskQueue {\n  private readonly items: TaskItem[] = [];\n\n  enqueue(item: TaskItem): void {\n    this.items.push(item);\n    this.items.sort((a, b) => {\n      if (b.priority !== a.priority) return b.priority - a.priority;\n      return a.createdAt - b.createdAt;\n    });\n  }\n\n  dequeue(): TaskItem | undefined {\n    return this.items.shift();\n  }\n\n  size(): number {\n    return this.items.length;\n  }\n}\n",
+    "src/scheduler.ts": "import { TaskQueue } from \"./queue.ts\";\nimport { createTask, type TaskOptions } from \"./task.ts\";\n\nexport class Scheduler {\n  private readonly queue = new TaskQueue();\n\n  submit(id: string, options: TaskOptions = {}): void {\n    this.queue.enqueue(createTask(id, options));\n  }\n\n  drainIds(): string[] {\n    const out: string[] = [];\n    for (;;) {\n      const next = this.queue.dequeue();\n      if (!next) break;\n      out.push(next.id);\n    }\n    return out;\n  }\n}\n",
+    "src/task.ts": "export const DEFAULT_PRIORITY = 0;\n\nexport interface TaskItem {\n  readonly id: string;\n  readonly priority: number;\n  readonly createdAt: number;\n}\n\nexport interface TaskOptions {\n  readonly priority?: number;\n  readonly createdAt?: number;\n}\n\nexport function createTask(id: string, options: TaskOptions = {}): TaskItem {\n  return {\n    id,\n    priority: options.priority ?? DEFAULT_PRIORITY,\n    createdAt: options.createdAt ?? 0,\n  };\n}\n"
+  }
+}

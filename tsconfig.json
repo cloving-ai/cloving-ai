@@ -33,6 +33,8 @@
     "outDir": "dist"
   },
   "include": [
+    "benchmarks/**/*.ts",
+    "benchmarks/**/*.mjs",
     "src/**/*.ts",
     "tools/**/*.ts",
     "quality/**/*.ts",

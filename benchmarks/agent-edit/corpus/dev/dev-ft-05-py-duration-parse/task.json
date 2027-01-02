@@ -1,0 +1,30 @@
+{
+  "id": "dev-ft-05-py-duration-parse",
+  "split": "dev",
+  "category": "failing-tests",
+  "language": "python",
+  "prompt": "Fix the failing tests in `tests/test_duration.py` by repairing `parse_duration_seconds` in `src/duration.py`: support compound durations with optional spaces (`1h30m`, `2d 4h 5.5s`), milliseconds (`ms`), and reject empty, negative, duplicate-invalid, or malformed strings with `ValueError`.",
+  "testCommand": "python3 -B -m unittest discover -s tests -p \"test_*.py\"",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/duration.py"
+  ],
+  "immutablePaths": [
+    "tests/test_duration.py"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 55,
+  "preservedSnippets": [
+    {
+      "file": "src/duration.py",
+      "label": "unit-multipliers",
+      "snippet": "UNIT_SECONDS = {\n    \"ms\": 0.001,\n    \"s\": 1.0,\n    \"m\": 60.0,\n    \"h\": 3600.0,\n    \"d\": 86400.0,\n}"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/duration.py": "import re\n\nUNIT_SECONDS = {\n    \"ms\": 0.001,\n    \"s\": 1.0,\n    \"m\": 60.0,\n    \"h\": 3600.0,\n    \"d\": 86400.0,\n}\n\n\ndef parse_duration_seconds(text: str) -> float:\n    m = re.match(r\"^(\\d+)(s|m|h|d)$\", text.strip())\n    if not m:\n        raise ValueError(f\"invalid duration: {text}\")\n    return int(m.group(1)) * UNIT_SECONDS[m.group(2)]\n",
+    "tests/test_duration.py": "import unittest\nfrom src.duration import parse_duration_seconds\n\n\nclass DurationParseTests(unittest.TestCase):\n    def test_compound_and_fractional(self):\n        self.assertAlmostEqual(parse_duration_seconds(\"1h30m\"), 5400.0)\n        self.assertAlmostEqual(parse_duration_seconds(\"2d 4h 5.5s\"), 187205.5)\n        self.assertAlmostEqual(parse_duration_seconds(\"250ms\"), 0.25)\n        self.assertAlmostEqual(parse_duration_seconds(\"1m 500ms\"), 60.5)\n\n    def test_rejects_invalid(self):\n        for bad in [\"\", \"  \", \"-5s\", \"10x\", \"1h bad\", \"5\"]:\n            with self.assertRaises(ValueError, msg=f\"should reject {bad!r}\"):\n                parse_duration_seconds(bad)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+  }
+}

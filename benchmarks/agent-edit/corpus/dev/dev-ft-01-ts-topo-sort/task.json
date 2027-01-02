@@ -1,0 +1,30 @@
+{
+  "id": "dev-ft-01-ts-topo-sort",
+  "split": "dev",
+  "category": "failing-tests",
+  "language": "typescript",
+  "prompt": "Fix the failing tests in `test/topo.test.ts` by repairing `topoSort` in `src/topo.ts`: detect cycles (throw `Error('Cycle detected')`), break ties lexicographically among all currently available zero-in-degree nodes, and include isolated nodes that have no edges. Do not modify tests.",
+  "testCommand": "node --test test/topo.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/topo.ts"
+  ],
+  "immutablePaths": [
+    "test/topo.test.ts"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 65,
+  "preservedSnippets": [
+    {
+      "file": "src/topo.ts",
+      "label": "edge-type",
+      "snippet": "export type DirectedEdge = readonly [from: string, to: string];"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/topo.ts": "export type DirectedEdge = readonly [from: string, to: string];\n\nexport function topoSort(nodes: readonly string[], edges: readonly DirectedEdge[]): string[] {\n  const inDegree = new Map<string, number>();\n  const adj = new Map<string, string[]>();\n  for (const n of nodes) {\n    inDegree.set(n, 0);\n    adj.set(n, []);\n  }\n  for (const [from, to] of edges) {\n    adj.get(from)?.push(to);\n    inDegree.set(to, (inDegree.get(to) ?? 0) + 1);\n  }\n  const queue: string[] = [];\n  for (const [n, deg] of inDegree) {\n    if (deg === 0) queue.push(n);\n  }\n  const out: string[] = [];\n  while (queue.length > 0) {\n    const cur = queue.shift()!;\n    out.push(cur);\n    for (const next of adj.get(cur) ?? []) {\n      const nextDeg = (inDegree.get(next) ?? 0) - 1;\n      inDegree.set(next, nextDeg);\n      if (nextDeg === 0) queue.push(next);\n    }\n  }\n  return out;\n}\n",
+    "test/topo.test.ts": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { topoSort } from \"../src/topo.ts\";\n\ntest(\"breaks ties lexicographically across newly unlocked nodes\", () => {\n  const res = topoSort(\n    [\"c\", \"a\", \"b\", \"d\"],\n    [\n      [\"c\", \"a\"],\n      [\"b\", \"d\"],\n    ],\n  );\n  // Initially ready: b, c -> pick b (unlocks d); ready: c, d -> pick c (unlocks a); ready: a, d -> pick a, then d\n  assert.deepEqual(res, [\"b\", \"c\", \"a\", \"d\"]);\n});\n\ntest(\"throws on cycles\", () => {\n  assert.throws(\n    () =>\n      topoSort(\n        [\"a\", \"b\", \"c\"],\n        [\n          [\"a\", \"b\"],\n          [\"b\", \"c\"],\n          [\"c\", \"a\"],\n        ],\n      ),\n    /Cycle detected/,\n  );\n});\n\ntest(\"handles isolated nodes deterministically\", () => {\n  assert.deepEqual(topoSort([\"z\", \"m\", \"a\"], []), [\"a\", \"m\", \"z\"]);\n});\n"
+  }
+}

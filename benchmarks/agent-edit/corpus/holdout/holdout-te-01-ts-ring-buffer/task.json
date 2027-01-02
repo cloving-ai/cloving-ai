@@ -1,0 +1,30 @@
+{
+  "id": "holdout-te-01-ts-ring-buffer",
+  "split": "holdout",
+  "category": "targeted-edit",
+  "language": "typescript",
+  "prompt": "Fix `RingBuffer.drain(limit?)` in `src/ring.ts` so draining up to `limit` items returns them in FIFO order, advances `head` with wrap-around modulo capacity, decrements `count`, and handles `limit === 0` or `limit > count` cleanly. Preserve `push` and `peek`.",
+  "testCommand": "node --test test/ring.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/ring.ts"
+  ],
+  "immutablePaths": [
+    "test/ring.test.ts"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 55,
+  "preservedSnippets": [
+    {
+      "file": "src/ring.ts",
+      "label": "capacity-check",
+      "snippet": "if (!Number.isInteger(capacity) || capacity <= 0) {\n      throw new RangeError(\"capacity must be > 0\");\n    }"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/ring.ts": "export class RingBuffer<T> {\n  private readonly capacity: number;\n  private readonly items: (T | undefined)[];\n  private head = 0;\n  private count = 0;\n\n  constructor(capacity: number) {\n    if (!Number.isInteger(capacity) || capacity <= 0) {\n      throw new RangeError(\"capacity must be > 0\");\n    }\n    this.capacity = capacity;\n    this.items = new Array<T | undefined>(capacity);\n  }\n\n  push(value: T): void {\n    const tail = (this.head + this.count) % this.capacity;\n    this.items[tail] = value;\n    if (this.count === this.capacity) {\n      this.head = (this.head + 1) % this.capacity;\n    } else {\n      this.count += 1;\n    }\n  }\n\n  peek(): T | undefined {\n    return this.count === 0 ? undefined : this.items[this.head];\n  }\n\n  size(): number {\n    return this.count;\n  }\n\n  drain(limit = this.count): T[] {\n    const out: T[] = [];\n    for (let i = 0; i < limit; i++) {\n      out.push(this.items[this.head + i] as T);\n    }\n    this.count = 0;\n    return out;\n  }\n}\n",
+    "test/ring.test.ts": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { RingBuffer } from \"../src/ring.ts\";\n\ntest(\"drain wraps around after overwrite and respects limit\", () => {\n  const rb = new RingBuffer<number>(3);\n  rb.push(1);\n  rb.push(2);\n  rb.push(3);\n  rb.push(4); // overwrites 1; buffer is [4, 2, 3] with head=1 -> logical [2, 3, 4]\n  assert.deepEqual(rb.drain(2), [2, 3]);\n  assert.equal(rb.size(), 1);\n  assert.equal(rb.peek(), 4);\n  rb.push(5);\n  rb.push(6);\n  assert.deepEqual(rb.drain(0), []);\n  assert.equal(rb.size(), 3);\n  assert.deepEqual(rb.drain(10), [4, 5, 6]);\n  assert.equal(rb.size(), 0);\n  assert.equal(rb.peek(), undefined);\n});\n"
+  }
+}

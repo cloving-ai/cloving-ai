@@ -1,0 +1,9 @@
+{
+  "id": "dev-mf-08-rb-router-prefix",
+  "split": "dev",
+  "solutionFiles": {
+    "lib/app.rb": "require_relative \"router\"\n\nclass App\n  def initialize(router)\n    @router = router\n    @middlewares = []\n  end\n\n  def use(middleware)\n    @middlewares << middleware\n  end\n\n  def call(req)\n    route = @router.resolve(req[:method], req[:path])\n    return { status: 404, body: \"not found\" } unless route\n    chain = @middlewares.reverse.reduce(->(r) { route.handler.call(r) }) do |nxt, mw|\n      ->(r) { mw.call(r, nxt) }\n    end\n    chain.call(req)\n  end\nend\n",
+    "lib/route.rb": "Route = Struct.new(:method, :path, :handler, keyword_init: true) do\n  def self.join_path(prefix, path)\n    clean_prefix = prefix.to_s.sub(%r{/+$}, \"\")\n    clean_path = path.to_s.start_with?(\"/\") ? path.to_s : \"/#{path}\"\n    joined = \"#{clean_prefix}#{clean_path}\"\n    joined.empty? ? \"/\" : joined\n  end\n\n  def matches?(req_method, req_path)\n    method == req_method && path == req_path\n  end\nend\n",
+    "lib/router.rb": "require_relative \"route\"\n\nclass Router\n  def initialize(prefix: \"\")\n    @prefix = prefix\n    @routes = []\n  end\n\n  def add(method, path, &handler)\n    full_path = Route.join_path(@prefix, path)\n    @routes << Route.new(method: method, path: full_path, handler: handler)\n  end\n\n  def resolve(method, path)\n    @routes.find { |r| r.matches?(method, path) }\n  end\nend\n"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "id": "dev-ft-03-ts-query-parser",
+  "split": "dev",
+  "solutionFiles": {
+    "src/query.ts": "export type QueryValue = string | string[];\n\nfunction decodePart(s: string): string {\n  return decodeURIComponent(s.replaceAll(\"+\", \" \"));\n}\n\nexport function parseQuery(raw: string): Record<string, QueryValue> {\n  const out: Record<string, QueryValue> = {};\n  const trimmed = raw.startsWith(\"?\") ? raw.slice(1) : raw;\n  if (!trimmed) return out;\n  for (const part of trimmed.split(\"&\")) {\n    if (!part) continue;\n    const eqIdx = part.indexOf(\"=\");\n    const rawKey = eqIdx < 0 ? part : part.slice(0, eqIdx);\n    const rawVal = eqIdx < 0 ? \"\" : part.slice(eqIdx + 1);\n    if (!rawKey) continue;\n    const key = decodePart(rawKey);\n    const val = decodePart(rawVal);\n    const existing = out[key];\n    if (existing === undefined) {\n      out[key] = val;\n    } else if (Array.isArray(existing)) {\n      existing.push(val);\n    } else {\n      out[key] = [existing, val];\n    }\n  }\n  return out;\n}\n"
+  }
+}

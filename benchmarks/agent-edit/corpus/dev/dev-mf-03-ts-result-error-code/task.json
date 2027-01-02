@@ -1,0 +1,34 @@
+{
+  "id": "dev-mf-03-ts-result-error-code",
+  "split": "dev",
+  "category": "multi-file-refactor",
+  "language": "typescript",
+  "prompt": "Refactor error results across `src/errors.ts`, `src/validator.ts`, and `src/pipeline.ts` so failed results include a structured `code: ErrorCode` (`'EMPTY_INPUT' | 'INVALID_EMAIL' | 'UNDERAGE'`) alongside `message`, and `runSignupPipeline` propagates the typed error code unchanged.",
+  "testCommand": "node --test test/pipeline.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/errors.ts",
+    "src/validator.ts",
+    "src/pipeline.ts"
+  ],
+  "immutablePaths": [
+    "test/pipeline.test.ts"
+  ],
+  "maxFilesTouched": 3,
+  "maxDiffLines": 80,
+  "preservedSnippets": [
+    {
+      "file": "src/errors.ts",
+      "label": "ok-helper",
+      "snippet": "export function ok<T>(value: T): Result<T> {\n  return { ok: true, value };\n}"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/errors.ts": "export type Result<T> =\n  | { readonly ok: true; readonly value: T }\n  | { readonly ok: false; readonly message: string };\n\nexport function ok<T>(value: T): Result<T> {\n  return { ok: true, value };\n}\n\nexport function fail(message: string): Result<never> {\n  return { ok: false, message };\n}\n",
+    "src/pipeline.ts": "import { fail, ok, type Result } from \"./errors.ts\";\nimport { validateSignup, type SignupInput } from \"./validator.ts\";\n\nexport interface Account {\n  readonly email: string;\n  readonly tier: \"standard\";\n}\n\nexport function runSignupPipeline(input: SignupInput): Result<Account> {\n  const checked = validateSignup(input);\n  if (!checked.ok) return fail(checked.message);\n  return ok({ email: checked.value.email, tier: \"standard\" });\n}\n",
+    "src/validator.ts": "import { fail, ok, type Result } from \"./errors.ts\";\n\nexport interface SignupInput {\n  readonly email: string;\n  readonly age: number;\n}\n\nexport function validateSignup(input: SignupInput): Result<SignupInput> {\n  if (!input.email.trim()) return fail(\"email is empty\");\n  if (!input.email.includes(\"@\")) return fail(\"email is invalid\");\n  if (input.age < 18) return fail(\"must be 18 or older\");\n  return ok({ email: input.email.trim().toLowerCase(), age: input.age });\n}\n",
+    "test/pipeline.test.ts": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { runSignupPipeline } from \"../src/pipeline.ts\";\n\ntest(\"propagates typed ErrorCode for each failure case\", () => {\n  const empty = runSignupPipeline({ email: \"  \", age: 25 });\n  assert.equal(empty.ok, false);\n  if (!empty.ok) assert.equal(empty.code, \"EMPTY_INPUT\");\n\n  const badEmail = runSignupPipeline({ email: \"alice.example.com\", age: 25 });\n  assert.equal(badEmail.ok, false);\n  if (!badEmail.ok) assert.equal(badEmail.code, \"INVALID_EMAIL\");\n\n  const minor = runSignupPipeline({ email: \"alice@example.com\", age: 16 });\n  assert.equal(minor.ok, false);\n  if (!minor.ok) assert.equal(minor.code, \"UNDERAGE\");\n\n  const good = runSignupPipeline({ email: \" Alice@Example.com \", age: 21 });\n  assert.deepEqual(good, { ok: true, value: { email: \"alice@example.com\", tier: \"standard\" } });\n});\n"
+  }
+}
