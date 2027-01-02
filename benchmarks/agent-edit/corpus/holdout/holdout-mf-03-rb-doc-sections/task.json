@@ -1,0 +1,34 @@
+{
+  "id": "holdout-mf-03-rb-doc-sections",
+  "split": "holdout",
+  "category": "multi-file-refactor",
+  "language": "ruby",
+  "prompt": "Add deterministic heading `slug` generation (with `-2`, `-3` deduplication on duplicate headings) and a Markdown table-of-contents builder across `lib/heading.rb`, `lib/document.rb`, and `lib/renderer.rb`.",
+  "testCommand": "ruby --disable-gems test/test_doc.rb",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "lib/heading.rb",
+    "lib/document.rb",
+    "lib/renderer.rb"
+  ],
+  "immutablePaths": [
+    "test/test_doc.rb"
+  ],
+  "maxFilesTouched": 3,
+  "maxDiffLines": 80,
+  "preservedSnippets": [
+    {
+      "file": "lib/heading.rb",
+      "label": "heading-attr",
+      "snippet": "attr_reader :level, :title"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "lib/document.rb": "require_relative \"heading\"\n\nclass Document\n  attr_reader :headings\n\n  def initialize\n    @headings = []\n  end\n\n  def add_heading(level, title)\n    @headings << Heading.new(level: level, title: title)\n  end\nend\n",
+    "lib/heading.rb": "class Heading\n  attr_reader :level, :title\n\n  def initialize(level:, title:)\n    @level = level\n    @title = title\n  end\nend\n",
+    "lib/renderer.rb": "require_relative \"document\"\n\nmodule Renderer\n  def self.toc(doc)\n    doc.headings.map { |h| \"- #{h.title}\" }.join(\"\\n\")\n  end\nend\n",
+    "test/test_doc.rb": "module MiniAssert\n  def self.assert_equal(expected, actual, msg = nil)\n    return if expected == actual\n    raise \"Assertion failed#{msg ? \": #{msg}\" : \"\"}\\n  expected: #{expected.inspect}\\n  actual:   #{actual.inspect}\"\n  end\n\n  def self.assert(cond, msg = \"expected truthy\")\n    return if cond\n    raise \"Assertion failed: #{msg}\"\n  end\n\n  def self.assert_raises(err_class, msg = nil)\n    yield\n    raise \"Expected #{err_class} to be raised#{msg ? \": #{msg}\" : \"\"}\"\n  rescue err_class\n    true\n  end\nend\n\nrequire_relative \"../lib/renderer\"\n\ndoc = Document.new\ndoc.add_heading(1, \"Getting Started\")\ndoc.add_heading(2, \"Install Guide\")\ndoc.add_heading(2, \"Install Guide\")\n\nexpected = [\n  \"- [Getting Started](#getting-started)\",\n  \"  - [Install Guide](#install-guide)\",\n  \"  - [Install Guide](#install-guide-2)\",\n].join(\"\\n\")\nMiniAssert.assert_equal(expected, Renderer.toc(doc))\nputs \"OK\"\n"
+  }
+}

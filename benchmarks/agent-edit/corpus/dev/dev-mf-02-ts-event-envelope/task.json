@@ -1,0 +1,34 @@
+{
+  "id": "dev-mf-02-ts-event-envelope",
+  "split": "dev",
+  "category": "multi-file-refactor",
+  "language": "typescript",
+  "prompt": "Thread a required `correlationId: string` through `createEnvelope` in `src/envelope.ts`, `Dispatcher.publish` in `src/dispatcher.ts`, and `AuditLog.record` / `formatAuditEntry` in `src/audit.ts` so every dispatched event carries its `correlationId` into audit logs. Reject empty `correlationId` in `createEnvelope`.",
+  "testCommand": "node --test test/events.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/envelope.ts",
+    "src/dispatcher.ts",
+    "src/audit.ts"
+  ],
+  "immutablePaths": [
+    "test/events.test.ts"
+  ],
+  "maxFilesTouched": 3,
+  "maxDiffLines": 75,
+  "preservedSnippets": [
+    {
+      "file": "src/envelope.ts",
+      "label": "version-const",
+      "snippet": "export const ENVELOPE_VERSION = 1;"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/audit.ts": "import type { EventEnvelope } from \"./envelope.ts\";\n\nexport interface AuditRecord {\n  readonly topic: string;\n  readonly summary: string;\n}\n\nexport class AuditLog {\n  readonly entries: AuditRecord[] = [];\n\n  record<T>(envelope: EventEnvelope<T>): void {\n    this.entries.push({\n      topic: envelope.topic,\n      summary: `${envelope.topic}:${JSON.stringify(envelope.payload)}`,\n    });\n  }\n}\n",
+    "src/dispatcher.ts": "import { createEnvelope, type EventEnvelope } from \"./envelope.ts\";\nimport { AuditLog } from \"./audit.ts\";\n\nexport class Dispatcher {\n  private readonly handlers = new Map<string, Array<(e: EventEnvelope<unknown>) => void>>();\n  private readonly audit: AuditLog;\n\n  constructor(audit: AuditLog) {\n    this.audit = audit;\n  }\n\n  on(topic: string, fn: (e: EventEnvelope<unknown>) => void): void {\n    const list = this.handlers.get(topic) ?? [];\n    list.push(fn);\n    this.handlers.set(topic, list);\n  }\n\n  publish<T>(topic: string, payload: T): EventEnvelope<T> {\n    const env = createEnvelope(topic, payload);\n    this.audit.record(env);\n    for (const fn of this.handlers.get(topic) ?? []) {\n      fn(env);\n    }\n    return env;\n  }\n}\n",
+    "src/envelope.ts": "export const ENVELOPE_VERSION = 1;\n\nexport interface EventEnvelope<T> {\n  readonly version: number;\n  readonly topic: string;\n  readonly payload: T;\n}\n\nexport function createEnvelope<T>(topic: string, payload: T): EventEnvelope<T> {\n  if (!topic.trim()) throw new Error(\"topic required\");\n  return { version: ENVELOPE_VERSION, topic, payload };\n}\n",
+    "test/events.test.ts": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { AuditLog } from \"../src/audit.ts\";\nimport { Dispatcher } from \"../src/dispatcher.ts\";\nimport { createEnvelope } from \"../src/envelope.ts\";\n\ntest(\"propagates correlationId through envelope, dispatcher, and audit log\", () => {\n  const audit = new AuditLog();\n  const disp = new Dispatcher(audit);\n  const seen: string[] = [];\n  disp.on(\"order.created\", (e) => seen.push(e.correlationId));\n\n  const env = disp.publish(\"order.created\", { id: 42 }, \"corr-99\");\n  assert.equal(env.correlationId, \"corr-99\");\n  assert.deepEqual(seen, [\"corr-99\"]);\n  assert.equal(audit.entries.length, 1);\n  assert.equal(audit.entries[0]?.correlationId, \"corr-99\");\n  assert.equal(audit.entries[0]?.summary, '[corr-99] order.created:{\"id\":42}');\n});\n\ntest(\"rejects blank correlationId\", () => {\n  assert.throws(() => createEnvelope(\"ping\", {}, \"   \"));\n});\n"
+  }
+}

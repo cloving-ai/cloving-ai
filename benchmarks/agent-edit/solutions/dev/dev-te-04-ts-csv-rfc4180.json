@@ -1,0 +1,7 @@
+{
+  "id": "dev-te-04-ts-csv-rfc4180",
+  "split": "dev",
+  "solutionFiles": {
+    "src/csv.ts": "export function formatCsvLine(fields: readonly string[]): string {\n  return fields\n    .map((f) => (/[\",\\r\\n]/.test(f) ? `\"${f.replaceAll('\"', '\"\"')}\"` : f))\n    .join(\",\");\n}\n\nexport function parseCsvLine(line: string): string[] {\n  const result: string[] = [];\n  let current = \"\";\n  let inQuotes = false;\n\n  for (let i = 0; i < line.length; i++) {\n    const ch = line[i];\n    if (inQuotes) {\n      if (ch === '\"') {\n        if (line[i + 1] === '\"') {\n          current += '\"';\n          i += 1;\n        } else {\n          inQuotes = false;\n        }\n      } else {\n        current += ch;\n      }\n    } else if (ch === '\"' && current.length === 0) {\n      inQuotes = true;\n    } else if (ch === \",\") {\n      result.push(current);\n      current = \"\";\n    } else {\n      current += ch;\n    }\n  }\n  if (inQuotes) {\n    throw new Error(\"Unclosed quoted field in CSV line\");\n  }\n  result.push(current);\n  return result;\n}\n"
+  }
+}

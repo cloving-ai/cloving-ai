@@ -1,0 +1,34 @@
+{
+  "id": "dev-mf-07-rb-order-discounts",
+  "split": "dev",
+  "category": "multi-file-refactor",
+  "language": "ruby",
+  "prompt": "Refactor order pricing across `lib/discount_rule.rb`, `lib/line_item.rb`, and `lib/order_total.rb` so `DiscountRule` supports an optional `max_discount_cents` cap, `LineItem#discounted_cents(rule)` applies it safely (never below 0), and `OrderTotal.calculate(items, rule:)` returns `{ subtotal:, discount:, total: }`.",
+  "testCommand": "ruby --disable-gems test/test_order.rb",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "lib/discount_rule.rb",
+    "lib/line_item.rb",
+    "lib/order_total.rb"
+  ],
+  "immutablePaths": [
+    "test/test_order.rb"
+  ],
+  "maxFilesTouched": 3,
+  "maxDiffLines": 75,
+  "preservedSnippets": [
+    {
+      "file": "lib/line_item.rb",
+      "label": "subtotal-method",
+      "snippet": "def subtotal_cents\n    @unit_cents * @quantity\n  end"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "lib/discount_rule.rb": "class DiscountRule\n  attr_reader :percent\n\n  def initialize(percent:)\n    @percent = percent\n  end\n\n  def discount_for(amount_cents)\n    (amount_cents * @percent) / 100\n  end\nend\n",
+    "lib/line_item.rb": "class LineItem\n  attr_reader :sku, :unit_cents, :quantity\n\n  def initialize(sku:, unit_cents:, quantity:)\n    @sku = sku\n    @unit_cents = unit_cents\n    @quantity = quantity\n  end\n\n  def subtotal_cents\n    @unit_cents * @quantity\n  end\nend\n",
+    "lib/order_total.rb": "require_relative \"discount_rule\"\nrequire_relative \"line_item\"\n\nmodule OrderTotal\n  def self.calculate(items, rule: nil)\n    subtotal = items.sum(&:subtotal_cents)\n    discount = rule ? rule.discount_for(subtotal) : 0\n    { subtotal: subtotal, discount: discount, total: subtotal - discount }\n  end\nend\n",
+    "test/test_order.rb": "module MiniAssert\n  def self.assert_equal(expected, actual, msg = nil)\n    return if expected == actual\n    raise \"Assertion failed#{msg ? \": #{msg}\" : \"\"}\\n  expected: #{expected.inspect}\\n  actual:   #{actual.inspect}\"\n  end\n\n  def self.assert(cond, msg = \"expected truthy\")\n    return if cond\n    raise \"Assertion failed: #{msg}\"\n  end\n\n  def self.assert_raises(err_class, msg = nil)\n    yield\n    raise \"Expected #{err_class} to be raised#{msg ? \": #{msg}\" : \"\"}\"\n  rescue err_class\n    true\n  end\nend\n\nrequire_relative \"../lib/order_total\"\n\nrule = DiscountRule.new(percent: 20, max_discount_cents: 500)\na = LineItem.new(sku: \"A\", unit_cents: 1000, quantity: 2) # 2000 -> 20% = 400\nb = LineItem.new(sku: \"B\", unit_cents: 3000, quantity: 2) # 6000 -> 20% = 1200 capped at 500\n\nMiniAssert.assert_equal(1600, a.discounted_cents(rule))\nMiniAssert.assert_equal(5500, b.discounted_cents(rule))\n\nres = OrderTotal.calculate([a, b], rule: rule)\nMiniAssert.assert_equal({ subtotal: 8000, discount: 900, total: 7100 }, res)\nputs \"OK\"\n"
+  }
+}

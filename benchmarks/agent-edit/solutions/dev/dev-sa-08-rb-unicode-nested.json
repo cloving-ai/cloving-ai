@@ -1,0 +1,7 @@
+{
+  "id": "dev-sa-08-rb-unicode-nested",
+  "split": "dev",
+  "solutionFiles": {
+    "lib/catalog_format.rb": "# frozen_string_literal: true\n\nmodule Catalog\n  module Display\n    class Formatter\n      def format(label, amount)\n        \"• #{label} — €#{amount}\"\n      end\n    end\n  end\n\n  module Export\n    class Formatter\n      def format(label, amount, code: \"EUR\")\n        \"• #{label} — €#{amount} [#{code}]\"\n      end\n    end\n  end\nend\n"
+  }
+}

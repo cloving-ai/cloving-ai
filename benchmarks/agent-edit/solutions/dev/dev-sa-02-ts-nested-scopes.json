@@ -1,0 +1,7 @@
+{
+  "id": "dev-sa-02-ts-nested-scopes",
+  "split": "dev",
+  "solutionFiles": {
+    "src/stages.ts": "export function createPipeline() {\n  const transform = (x: number): number => x + 1;\n  const runPrimary = (values: readonly number[]): number[] => values.map(transform);\n\n  function createFallbackStage() {\n    const transform = (x: number): number => x * 2;\n    return (values: readonly number[]): number[] => values.map(transform);\n  }\n\n  return {\n    runPrimary,\n    runFallback: createFallbackStage(),\n  };\n}\n"
+  }
+}

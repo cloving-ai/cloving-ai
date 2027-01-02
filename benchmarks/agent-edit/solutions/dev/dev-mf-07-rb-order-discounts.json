@@ -1,0 +1,9 @@
+{
+  "id": "dev-mf-07-rb-order-discounts",
+  "split": "dev",
+  "solutionFiles": {
+    "lib/discount_rule.rb": "class DiscountRule\n  attr_reader :percent, :max_discount_cents\n\n  def initialize(percent:, max_discount_cents: nil)\n    @percent = percent\n    @max_discount_cents = max_discount_cents\n  end\n\n  def discount_for(amount_cents)\n    raw = (amount_cents * @percent) / 100\n    capped = @max_discount_cents ? [raw, @max_discount_cents].min : raw\n    [capped, amount_cents].min\n  end\nend\n",
+    "lib/line_item.rb": "class LineItem\n  attr_reader :sku, :unit_cents, :quantity\n\n  def initialize(sku:, unit_cents:, quantity:)\n    @sku = sku\n    @unit_cents = unit_cents\n    @quantity = quantity\n  end\n\n  def subtotal_cents\n    @unit_cents * @quantity\n  end\n\n  def discounted_cents(rule = nil)\n    return subtotal_cents unless rule\n    [subtotal_cents - rule.discount_for(subtotal_cents), 0].max\n  end\nend\n",
+    "lib/order_total.rb": "require_relative \"discount_rule\"\nrequire_relative \"line_item\"\n\nmodule OrderTotal\n  def self.calculate(items, rule: nil)\n    subtotal = items.sum(&:subtotal_cents)\n    total = items.sum { |item| item.discounted_cents(rule) }\n    discount = subtotal - total\n    { subtotal: subtotal, discount: discount, total: total }\n  end\nend\n"
+  }
+}

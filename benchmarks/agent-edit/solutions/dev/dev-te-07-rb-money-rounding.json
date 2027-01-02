@@ -1,0 +1,7 @@
+{
+  "id": "dev-te-07-rb-money-rounding",
+  "split": "dev",
+  "solutionFiles": {
+    "lib/money.rb": "class Money\n  attr_reader :cents, :currency\n\n  def initialize(cents, currency = \"USD\")\n    @cents = Integer(cents)\n    @currency = currency\n  end\n\n  def self.round_half_even(value)\n    value.round(half: :even)\n  end\n\n  def allocate(weights)\n    raise ArgumentError, \"weights cannot be empty\" if weights.empty?\n    total_weight = weights.sum\n    raise ArgumentError, \"weights sum must be positive\" if total_weight <= 0\n    shares = weights.map { |w| (@cents * w) / total_weight }\n    remainder = @cents - shares.sum\n    idx = 0\n    while remainder > 0\n      shares[idx] += 1\n      remainder -= 1\n      idx = (idx + 1) % shares.length\n    end\n    shares.map { |c| Money.new(c, @currency) }\n  end\n\n  def format\n    sign = @cents < 0 ? \"-\" : \"\"\n    abs = @cents.abs\n    \"#{sign}#{@currency} #{abs / 100}.#{Kernel.format('%02d', abs % 100)}\"\n  end\nend\n"
+  }
+}

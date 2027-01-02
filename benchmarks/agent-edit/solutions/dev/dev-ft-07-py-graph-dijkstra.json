@@ -1,0 +1,7 @@
+{
+  "id": "dev-ft-07-py-graph-dijkstra",
+  "split": "dev",
+  "solutionFiles": {
+    "src/shortest_path.py": "import heapq\n\n\ndef shortest_path(\n    graph: dict[str, list[tuple[str, int]]],\n    start: str,\n    goal: str,\n) -> tuple[int, list[str]] | None:\n    for edges in graph.values():\n        for _, weight in edges:\n            if weight < 0:\n                raise ValueError(\"negative edge weight not allowed\")\n    dist: dict[str, int] = {start: 0}\n    prev: dict[str, str] = {}\n    heap: list[tuple[int, str]] = [(0, start)]\n    while heap:\n        cost, node = heapq.heappop(heap)\n        if cost > dist.get(node, 10**18):\n            continue\n        if node == goal:\n            break\n        for nxt, weight in graph.get(node, []):\n            new_cost = cost + weight\n            if new_cost < dist.get(nxt, 10**18):\n                dist[nxt] = new_cost\n                prev[nxt] = node\n                heapq.heappush(heap, (new_cost, nxt))\n    if goal not in dist:\n        return None\n    path = [goal]\n    cur = goal\n    while cur in prev:\n        cur = prev[cur]\n        path.append(cur)\n    path.reverse()\n    return (dist[goal], path)\n"
+  }
+}

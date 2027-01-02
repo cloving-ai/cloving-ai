@@ -1,0 +1,35 @@
+{
+  "id": "dev-mf-05-py-ledger-rename",
+  "split": "dev",
+  "category": "multi-file-refactor",
+  "language": "python",
+  "prompt": "Refactor the ledger package across `ledger/models.py`, `ledger/posting.py`, and `ledger/report.py`: rename `BookEntry` to `LedgerEntry` and its `net_amount` property to `signed_amount`, updating all imports and call sites. Do not touch `tests/test_ledger.py`.",
+  "testCommand": "python3 -B -m unittest discover -s tests -p \"test_*.py\"",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "ledger/models.py",
+    "ledger/posting.py",
+    "ledger/report.py"
+  ],
+  "immutablePaths": [
+    "tests/test_ledger.py"
+  ],
+  "maxFilesTouched": 3,
+  "maxDiffLines": 70,
+  "preservedSnippets": [
+    {
+      "file": "ledger/models.py",
+      "label": "credit-debit-check",
+      "snippet": "if self.direction not in (\"debit\", \"credit\"):"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "ledger/__init__.py": "",
+    "ledger/models.py": "from dataclasses import dataclass\n\n\n@dataclass(frozen=True)\nclass BookEntry:\n    account: str\n    cents: int\n    direction: str\n\n    def __post_init__(self) -> None:\n        if self.direction not in (\"debit\", \"credit\"):\n            raise ValueError(f\"invalid direction: {self.direction}\")\n        if self.cents < 0:\n            raise ValueError(\"cents must be non-negative\")\n\n    @property\n    def net_amount(self) -> int:\n        return self.cents if self.direction == \"debit\" else -self.cents\n",
+    "ledger/posting.py": "from ledger.models import BookEntry\n\n\ndef post_pair(debit_account: str, credit_account: str, cents: int) -> list[BookEntry]:\n    return [\n        BookEntry(account=debit_account, cents=cents, direction=\"debit\"),\n        BookEntry(account=credit_account, cents=cents, direction=\"credit\"),\n    ]\n",
+    "ledger/report.py": "from ledger.models import BookEntry\n\n\ndef trial_balance(entries: list[BookEntry]) -> dict[str, int]:\n    totals: dict[str, int] = {}\n    for entry in entries:\n        totals[entry.account] = totals.get(entry.account, 0) + entry.net_amount\n    return totals\n",
+    "tests/test_ledger.py": "import unittest\nfrom ledger.models import LedgerEntry\nfrom ledger.posting import post_pair\nfrom ledger.report import trial_balance\n\n\nclass LedgerRefactorTests(unittest.TestCase):\n    def test_renamed_entry_and_signed_amount(self):\n        entry = LedgerEntry(account=\"cash\", cents=500, direction=\"debit\")\n        self.assertEqual(entry.signed_amount, 500)\n        credit = LedgerEntry(account=\"revenue\", cents=500, direction=\"credit\")\n        self.assertEqual(credit.signed_amount, -500)\n\n    def test_posting_and_trial_balance(self):\n        entries = post_pair(\"cash\", \"revenue\", 1200)\n        self.assertTrue(all(isinstance(e, LedgerEntry) for e in entries))\n        self.assertEqual(trial_balance(entries), {\"cash\": 1200, \"revenue\": -1200})\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+  }
+}

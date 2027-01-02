@@ -1,0 +1,7 @@
+{
+  "id": "dev-te-08-rb-slug-normalizer",
+  "split": "dev",
+  "solutionFiles": {
+    "lib/slug.rb": "module Slug\n  DEFAULT_SEP = \"-\".freeze\n\n  def self.normalize(text, max_length: nil)\n    slug = text.to_s.downcase.gsub(/[^a-z0-9]+/, DEFAULT_SEP).gsub(/\\A-+|-+\\z/, \"\")\n    if max_length\n      slug = slug[0, max_length].to_s.sub(/-+\\z/, \"\")\n    end\n    slug\n  end\nend\n"
+  }
+}

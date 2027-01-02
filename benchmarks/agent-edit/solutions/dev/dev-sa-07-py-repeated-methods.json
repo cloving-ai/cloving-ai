@@ -1,0 +1,7 @@
+{
+  "id": "dev-sa-07-py-repeated-methods",
+  "split": "dev",
+  "solutionFiles": {
+    "src/clients.py": "DEFAULT_AGENT = \"synthetic-client/1.0\"\nDEFAULT_TIMEOUT = 15\nMAX_REDIRECTS = 3\nSUPPORTED_VERSIONS = (\"1.1\", \"2.0\")\n# Note: client classes below share a common base header layout.\n# Historical revisions inserted configuration constants above this line.\n# Do not change Authorization or User-Agent header names.\n\n\nclass DirectHttpClient:\n    def build_headers(self, token: str) -> dict[str, str]:\n        return {\n            \"Authorization\": f\"Bearer {token}\",\n            \"User-Agent\": DEFAULT_AGENT,\n        }\n\n\nclass CachedHttpClient:\n    def build_headers(self, token: str) -> dict[str, str]:\n        return {\n            \"Authorization\": f\"Bearer {token}\",\n            \"User-Agent\": DEFAULT_AGENT,\n        }\n\n\nclass RetryHttpClient:\n    def build_headers(self, token: str, idempotency_key: str | None = None) -> dict[str, str]:\n        headers = {\n            \"Authorization\": f\"Bearer {token}\",\n            \"User-Agent\": DEFAULT_AGENT,\n        }\n        if idempotency_key is not None:\n            headers[\"X-Idempotency-Key\"] = idempotency_key\n        return headers\n"
+  }
+}

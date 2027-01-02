@@ -1,0 +1,7 @@
+{
+  "id": "holdout-sa-01-ts-overloads-comments",
+  "split": "holdout",
+  "solutionFiles": {
+    "src/codec.ts": "// CODEC HEADER REV 7 — shifted line numbers below\n// Wire format: lowercase hexadecimal by default.\n// UTF-8 encoding is mandatory for string inputs.\n// Keep encodeLegacy stable for backward compatibility.\n// Legacy reference (do not remove):\n// export function encode(input: string): string {\n//   return Buffer.from(input, \"utf8\").toString(\"hex\");\n// }\n\nexport function encodeLegacy(input: string): string {\n  return Buffer.from(input, \"utf8\").toString(\"hex\");\n}\n\nexport function encode(input: string, uppercase?: boolean): string;\nexport function encode(input: number[]): string;\nexport function encode(input: string | number[], uppercase = false): string {\n  if (typeof input === \"string\") {\n    const hex = Buffer.from(input, \"utf8\").toString(\"hex\");\n    return uppercase ? hex.toUpperCase() : hex;\n  }\n  return Buffer.from(input).toString(\"hex\");\n}\n"
+  }
+}

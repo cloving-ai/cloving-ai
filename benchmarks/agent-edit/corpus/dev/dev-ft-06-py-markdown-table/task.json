@@ -1,0 +1,30 @@
+{
+  "id": "dev-ft-06-py-markdown-table",
+  "split": "dev",
+  "category": "failing-tests",
+  "language": "python",
+  "prompt": "Fix the failing tests in `tests/test_md_table.py` by repairing `parse_markdown_table` in `src/md_table.py`: handle escaped pipes `\\|` inside cells (unescaped to `|`), strip outer pipes cleanly, pad short rows with `\"\"` to header width, and trim extra cells beyond header width.",
+  "testCommand": "python3 -B -m unittest discover -s tests -p \"test_*.py\"",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/md_table.py"
+  ],
+  "immutablePaths": [
+    "tests/test_md_table.py"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 60,
+  "preservedSnippets": [
+    {
+      "file": "src/md_table.py",
+      "label": "separator-check",
+      "snippet": "def is_separator_row(cells: list[str]) -> bool:"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/md_table.py": "def is_separator_row(cells: list[str]) -> bool:\n    return bool(cells) and all(set(c.strip()) <= set(\"-:\") and \"-\" in c for c in cells)\n\n\ndef split_row(line: str) -> list[str]:\n    stripped = line.strip().strip(\"|\")\n    return [cell.strip() for cell in stripped.split(\"|\")]\n\n\ndef parse_markdown_table(text: str) -> list[dict[str, str]]:\n    lines = [ln for ln in text.strip().splitlines() if ln.strip()]\n    if len(lines) < 2:\n        return []\n    headers = split_row(lines[0])\n    if not is_separator_row(split_row(lines[1])):\n        raise ValueError(\"missing separator row\")\n    rows: list[dict[str, str]] = []\n    for ln in lines[2:]:\n        cells = split_row(ln)\n        rows.append(dict(zip(headers, cells)))\n    return rows\n",
+    "tests/test_md_table.py": "import unittest\nfrom src.md_table import parse_markdown_table\n\n\nclass MarkdownTableTests(unittest.TestCase):\n    def test_escaped_pipe_and_ragged_rows(self):\n        md = r\"\"\"\n| Name | Pattern | Notes |\n| --- | :---: | ---: |\n| or-op | a \\| b | logical |\n| short | only-two |\n| wide | x | y | ignored |\n\"\"\"\n        self.assertEqual(\n            parse_markdown_table(md),\n            [\n                {\"Name\": \"or-op\", \"Pattern\": \"a | b\", \"Notes\": \"logical\"},\n                {\"Name\": \"short\", \"Pattern\": \"only-two\", \"Notes\": \"\"},\n                {\"Name\": \"wide\", \"Pattern\": \"x\", \"Notes\": \"y\"},\n            ],\n        )\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+  }
+}

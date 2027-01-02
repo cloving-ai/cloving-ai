@@ -1,0 +1,30 @@
+{
+  "id": "dev-sa-03-ts-overloads",
+  "split": "dev",
+  "category": "stale-ambiguous",
+  "language": "typescript",
+  "prompt": "In `src/record.ts`, `parseRecord` has TypeScript function overloads for `string` and `Uint8Array`. Update ONLY the `string` overload (plus the union overload and implementation signature) to accept an optional `strict?: boolean` parameter: when `strict` is `true`, throw `Error('Unknown key: <key>')` if any key is not in `ALLOWED_KEYS` (`id`, `name`, `role`). Keep `formatRecord` and its overloads completely unchanged.",
+  "testCommand": "node --test test/record.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/record.ts"
+  ],
+  "immutablePaths": [
+    "test/record.test.ts"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 45,
+  "preservedSnippets": [
+    {
+      "file": "src/record.ts",
+      "label": "formatRecord-overloads-intact",
+      "snippet": "export function formatRecord(rec: Record<string, string>, asBytes: true): Uint8Array;\nexport function formatRecord(rec: Record<string, string>, asBytes?: false): string;"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/record.ts": "const ALLOWED_KEYS = new Set([\"id\", \"name\", \"role\"]);\n\nexport function formatRecord(rec: Record<string, string>, asBytes: true): Uint8Array;\nexport function formatRecord(rec: Record<string, string>, asBytes?: false): string;\nexport function formatRecord(\n  rec: Record<string, string>,\n  asBytes = false,\n): string | Uint8Array {\n  const text = Object.entries(rec)\n    .map(([k, v]) => `${k}=${v}`)\n    .join(\";\");\n  return asBytes ? new TextEncoder().encode(text) : text;\n}\n\nexport function parseRecord(input: string): Record<string, string>;\nexport function parseRecord(input: Uint8Array): Record<string, string>;\nexport function parseRecord(input: string | Uint8Array): Record<string, string> {\n  const text = typeof input === \"string\" ? input : new TextDecoder().decode(input);\n  const out: Record<string, string> = {};\n  for (const part of text.split(\";\")) {\n    if (!part) continue;\n    const [k, v = \"\"] = part.split(\"=\");\n    if (!k) continue;\n    out[k] = v;\n  }\n  return out;\n}\n",
+    "test/record.test.ts": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { formatRecord, parseRecord } from \"../src/record.ts\";\n\ntest(\"parseRecord strict mode rejects unknown keys for strings while non-strict and bytes allow them\", () => {\n  assert.deepEqual(parseRecord(\"id=1;name=Ada;extra=ok\"), { id: \"1\", name: \"Ada\", extra: \"ok\" });\n  assert.deepEqual(parseRecord(\"id=1;name=Ada;role=eng\", true), { id: \"1\", name: \"Ada\", role: \"eng\" });\n  assert.throws(() => parseRecord(\"id=1;unknown=bad\", true), /Unknown key: unknown/);\n\n  const rawBytes = new TextEncoder().encode(\"id=2;extra=yes\");\n  assert.deepEqual(parseRecord(rawBytes), { id: \"2\", extra: \"yes\" });\n  assert.equal(formatRecord({ id: \"1\" }), \"id=1\");\n});\n"
+  }
+}

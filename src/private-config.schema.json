@@ -531,6 +531,71 @@
         }
       },
       "additionalProperties": false
+    },
+    "routing": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "off",
+            "direct-local",
+            "direct-frontier",
+            "bounded-escalation"
+          ]
+        },
+        "allowlistedPublicRepos": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+          }
+        },
+        "maxEscalationsPerTask": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "maxEscalationCostUsd": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 0.5
+        }
+      },
+      "additionalProperties": false
+    },
+    "consultant": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "off",
+            "snippets_only",
+            "targeted_excerpts",
+            "full_prefix_pack"
+          ]
+        },
+        "baseUrl": {
+          "type": "string",
+          "pattern": "^https?://(?:127\\.0\\.0\\.1|localhost|\\[::1\\])(?::(?:0|[1-9]\\d{0,3}|[1-5]\\d{4}|6(?:[0-4]\\d{3}|5(?:[0-4]\\d{2}|5(?:[0-2]\\d|3[0-5])))))?(?:/\\S*)?$"
+        },
+        "modelId": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "maxConcurrentRequests": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 60000
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false,

@@ -1,0 +1,7 @@
+{
+  "id": "dev-te-02-ts-semver-range",
+  "split": "dev",
+  "solutionFiles": {
+    "src/semver.ts": "export interface Semver {\n  readonly major: number;\n  readonly minor: number;\n  readonly patch: number;\n}\n\nexport function parseSemver(raw: string): Semver {\n  const match = /^(\\d+)\\.(\\d+)\\.(\\d+)$/.exec(raw.trim());\n  if (!match) throw new Error(`Invalid semver: ${raw}`);\n  return {\n    major: Number(match[1]),\n    minor: Number(match[2]),\n    patch: Number(match[3]),\n  };\n}\n\nexport function compareSemver(a: Semver, b: Semver): number {\n  if (a.major !== b.major) return a.major - b.major;\n  if (a.minor !== b.minor) return a.minor - b.minor;\n  return a.patch - b.patch;\n}\n\nexport function satisfiesCaret(versionRaw: string, rangeRaw: string): boolean {\n  if (!rangeRaw.startsWith(\"^\")) {\n    throw new Error(`Expected caret range: ${rangeRaw}`);\n  }\n  const version = parseSemver(versionRaw);\n  const base = parseSemver(rangeRaw.slice(1));\n  if (compareSemver(version, base) < 0) return false;\n  let upper: Semver;\n  if (base.major > 0) {\n    upper = { major: base.major + 1, minor: 0, patch: 0 };\n  } else if (base.minor > 0) {\n    upper = { major: 0, minor: base.minor + 1, patch: 0 };\n  } else {\n    upper = { major: 0, minor: 0, patch: base.patch + 1 };\n  }\n  return compareSemver(version, upper) < 0;\n}\n"
+  }
+}

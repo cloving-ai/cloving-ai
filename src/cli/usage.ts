@@ -1,5 +1,6 @@
 import { startUsage } from "./usage-start.ts";
 import { queueUsage } from "./usage-queue.ts";
+export { consultUsage, routingUsage } from "./usage-routing.ts";
 
 const binding =
   "--expected-revision <n> --generation <n> --subject-digest <digest>";
@@ -280,6 +281,8 @@ Commands:
   reload     Check and compile the workflow files again.
   restart    Restart the service at the next gap or at once.
   phone      Show, list, remove and reset the connected phones.
+  consult    Query the read-only domain-gated local specialist consultant.
+  routing    Inspect and evaluate opt-in bounded-escalation routing policy.
   config     Read and change repository settings.
   start      Start the service for a repository.
 

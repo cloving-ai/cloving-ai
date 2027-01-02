@@ -1,0 +1,7 @@
+{
+  "id": "holdout-ft-03-rb-csv-aggregator",
+  "split": "holdout",
+  "solutionFiles": {
+    "lib/aggregator.rb": "module CsvAggregator\n  def self.sum_by_region_and_tier(csv_text)\n    totals = Hash.new(0)\n    lines = csv_text.lines.map(&:strip).reject(&:empty?)\n    return totals if lines.length <= 1\n    lines[1..].each do |line|\n      region, tier, amount = line.split(\",\").map(&:strip)\n      next if region.nil? || tier.nil? || amount.nil?\n      totals[[region, tier]] += Integer(amount, 10)\n    end\n    totals\n  end\nend\n"
+  }
+}

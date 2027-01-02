@@ -10,7 +10,9 @@ import { doctorCommand } from "./doctor.ts";
 import { randomUUID } from "node:crypto";
 import packageMetadata from "#package" with { type: "json" };
 import { parseInvocation, type Invocation } from "./arguments.ts";
+import { consultCommand } from "./consult-command.ts";
 import { phoneCommand } from "./phone-command.ts";
+import { routingCommand } from "./routing-command.ts";
 import { runtimeCommand, type CommandEnvironment } from "./commands.ts";
 import { workspaceCommand } from "./workspace-status.ts";
 import type { RuntimeInvocation } from "./runtime-invocation.ts";
@@ -23,7 +25,9 @@ import { clientCommand, runtimeDirectory } from "./runtime-directory.ts";
 import {
   commandUsage,
   configUsage,
+  consultUsage,
   phoneUsage,
+  routingUsage,
   usage,
   validateUsage,
 } from "./usage.ts";
@@ -35,6 +39,8 @@ const helpTexts = {
   version: `${packageMetadata.version}\n`,
   "validate-help": validateUsage,
   "phone-help": phoneUsage,
+  "consult-help": consultUsage,
+  "routing-help": routingUsage,
   "init-help": String(commandUsage["init"]),
   "init-prompt-help": String(commandUsage["init-prompt"]),
   "doctor-help": String(commandUsage["doctor"]),
@@ -52,51 +58,105 @@ function helpInvocation(
   return Object.hasOwn(helpTexts, invocation.kind);
 }
 
+type MainContext = {
+  readonly watchPr?: WatchPrSettings;
+  readonly doctorProbe?: ProbeRunner;
+  readonly startHarness?: (
+    request: HarnessStartRequest,
+  ) => Promise<number | null>;
+  readonly applyLocal?: (repository: string) => Promise<number>;
+  readonly environment?: Readonly<NodeJS.ProcessEnv>;
+  readonly repository: string | undefined;
+  readonly workspace?: WorkspaceRecord | undefined;
+};
+
+type DirectInvocation = Extract<
+  Invocation,
+  {
+    readonly kind:
+      | "config"
+      | "phone"
+      | "consult"
+      | "consult-packs"
+      | "routing-status"
+      | "routing-check"
+      | "routing-tripwires"
+      | "mcp";
+  }
+>;
+
+function isDirect(invocation: Invocation): invocation is DirectInvocation {
+  return [
+    "config",
+    "phone",
+    "consult",
+    "consult-packs",
+    "routing-status",
+    "routing-check",
+    "routing-tripwires",
+    "mcp",
+  ].includes(invocation.kind);
+}
+
+async function dispatchDirect(
+  invocation: DirectInvocation,
+  context: MainContext & { readonly environment: Readonly<NodeJS.ProcessEnv> },
+): Promise<number> {
+  const { repository, environment } = context;
+  if (invocation.kind === "config")
+    return await configCommand(invocation, repository);
+  if (invocation.kind === "phone")
+    return await phoneCommand(invocation, {
+      runtimeDirectory: runtimeDirectory(process.env, repository),
+      terminal,
+    });
+  if (invocation.kind === "consult" || invocation.kind === "consult-packs")
+    return await consultCommand(invocation, {
+      environment,
+      repository,
+      terminal,
+    });
+  if (
+    invocation.kind === "routing-status" ||
+    invocation.kind === "routing-check" ||
+    invocation.kind === "routing-tripwires"
+  )
+    return await routingCommand(invocation, {
+      environment,
+      repository,
+      terminal,
+    });
+  return await mcpCommand(invocation, context);
+}
+
 export async function main(
   argumentsList: readonly string[],
-  context: {
-    readonly watchPr?: WatchPrSettings;
-    readonly doctorProbe?: ProbeRunner;
-    readonly startHarness?: (
-      request: HarnessStartRequest,
-    ) => Promise<number | null>;
-    readonly applyLocal?: (repository: string) => Promise<number>;
-    readonly environment?: Readonly<NodeJS.ProcessEnv>;
-    readonly repository: string | undefined;
-    readonly workspace?: WorkspaceRecord | undefined;
-  } = { repository: undefined },
+  context: MainContext = { repository: undefined },
 ): Promise<void> {
-  const { repository, environment = process.env } = context;
+  const { environment = process.env } = context;
   const invocation = parseInvocation(argumentsList);
   if (helpInvocation(invocation)) {
     process.stdout.write(helpTexts[invocation.kind]);
     return;
   }
-
   if (invocation.kind === "usage-error") {
     presentUsageError(invocation);
-  } else if (invocation.kind === "validate") {
-    await validationCommand(invocation);
-  } else if (isInspection(invocation)) {
-    process.exitCode = await inspectionCommand(invocation, {
-      ...context,
-      environment,
-    });
-  } else if (invocation.kind === "config") {
-    process.exitCode = await configCommand(invocation, repository);
-  } else if (invocation.kind === "phone") {
-    process.exitCode = await phoneCommand(invocation, {
-      runtimeDirectory: runtimeDirectory(process.env, repository),
-      terminal,
-    });
-  } else if (invocation.kind === "mcp") {
-    process.exitCode = await mcpCommand(invocation, context);
-  } else {
-    process.exitCode = await serviceCommand(invocation, {
-      ...context,
-      environment,
-    });
+    return;
   }
+  if (invocation.kind === "validate") {
+    await validationCommand(invocation);
+    return;
+  }
+  const fullContext = { ...context, environment };
+  if (isInspection(invocation)) {
+    process.exitCode = await inspectionCommand(invocation, fullContext);
+    return;
+  }
+  if (isDirect(invocation)) {
+    process.exitCode = await dispatchDirect(invocation, fullContext);
+    return;
+  }
+  process.exitCode = await serviceCommand(invocation, fullContext);
 }
 
 function mcpCommand(

@@ -1,0 +1,9 @@
+{
+  "id": "dev-mf-06-py-metrics-tags",
+  "split": "dev",
+  "solutionFiles": {
+    "metrics/counter.py": "class Counter:\n    def __init__(self, name: str, tags: dict[str, str] | None = None) -> None:\n        self.name = name\n        self.tags: tuple[tuple[str, str], ...] = tuple(sorted((tags or {}).items()))\n        self.value = 0\n\n    def inc(self, amount: int = 1) -> None:\n        if amount < 0:\n            raise ValueError(\"counter increment must be non-negative\")\n        self.value += amount\n",
+    "metrics/exporter.py": "from metrics.registry import Registry\n\n\ndef export_text(registry: Registry) -> str:\n    lines: list[str] = []\n    for c in registry.all_counters():\n        if c.tags:\n            tag_str = \",\".join(f'{k}=\"{v}\"' for k, v in c.tags)\n            lines.append(f\"{c.name}{{{tag_str}}} {c.value}\")\n        else:\n            lines.append(f\"{c.name} {c.value}\")\n    return \"\\n\".join(lines)\n",
+    "metrics/registry.py": "from metrics.counter import Counter\n\n\nclass Registry:\n    def __init__(self) -> None:\n        self._counters: dict[tuple[str, tuple[tuple[str, str], ...]], Counter] = {}\n\n    def counter(self, name: str, tags: dict[str, str] | None = None) -> Counter:\n        key = (name, tuple(sorted((tags or {}).items())))\n        if key not in self._counters:\n            self._counters[key] = Counter(name, tags)\n        return self._counters[key]\n\n    def all_counters(self) -> list[Counter]:\n        return [self._counters[k] for k in sorted(self._counters)]\n"
+  }
+}

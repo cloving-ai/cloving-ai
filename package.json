@@ -107,6 +107,7 @@
   "files": [
     "dist/src",
     "dist/tools",
+    "consultant-packs",
     "templates",
     "themes",
     "assets/watch-fonts/barlow-latin-400-normal.woff2",

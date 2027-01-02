@@ -1,0 +1,7 @@
+{
+  "id": "holdout-sa-03-rb-repeated-shifted",
+  "split": "holdout",
+  "solutionFiles": {
+    "lib/policies.rb": "# frozen_string_literal: true\n# Policy engine module — revision 9\n# Added audit header lines shifting class definitions down.\n# Do not alter SoftLimitPolicy or BurstPolicy behavior.\n# Legacy template:\n# def apply(usage, limit)\n#   return :allow if usage <= limit\n#   :throttle\n# end\n\nclass SoftLimitPolicy\n  def apply(usage, limit)\n    return :allow if usage <= limit\n    :throttle\n  end\nend\n\nclass HardLimitPolicy\n  def apply(usage, limit)\n    return :reject if usage > limit\n    return :warn if usage * 10 >= limit * 9\n    :allow\n  end\nend\n\nclass BurstPolicy\n  def apply(usage, limit)\n    return :allow if usage <= limit\n    :throttle\n  end\nend\n"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "id": "dev-te-08-rb-slug-normalizer",
+  "split": "dev",
+  "category": "targeted-edit",
+  "language": "ruby",
+  "prompt": "Update `Slug.normalize(text, max_length: nil)` in `lib/slug.rb` to lowercase ASCII, replace runs of non-alphanumeric characters with a single hyphen, strip leading/trailing hyphens, and when `max_length` is given, truncate to `max_length` and trim any trailing hyphen left after truncation. Keep `Slug::DEFAULT_SEP`.",
+  "testCommand": "ruby --disable-gems test/test_slug.rb",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "lib/slug.rb"
+  ],
+  "immutablePaths": [
+    "test/test_slug.rb"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 40,
+  "preservedSnippets": [
+    {
+      "file": "lib/slug.rb",
+      "label": "default-sep",
+      "snippet": "DEFAULT_SEP = \"-\".freeze"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "lib/slug.rb": "module Slug\n  DEFAULT_SEP = \"-\".freeze\n\n  def self.normalize(text, max_length: nil)\n    slug = text.to_s.downcase.gsub(/[^a-z0-9]/, DEFAULT_SEP)\n    max_length ? slug[0, max_length] : slug\n  end\nend\n",
+    "test/test_slug.rb": "module MiniAssert\n  def self.assert_equal(expected, actual, msg = nil)\n    return if expected == actual\n    raise \"Assertion failed#{msg ? \": #{msg}\" : \"\"}\\n  expected: #{expected.inspect}\\n  actual:   #{actual.inspect}\"\n  end\n\n  def self.assert(cond, msg = \"expected truthy\")\n    return if cond\n    raise \"Assertion failed: #{msg}\"\n  end\n\n  def self.assert_raises(err_class, msg = nil)\n    yield\n    raise \"Expected #{err_class} to be raised#{msg ? \": #{msg}\" : \"\"}\"\n  rescue err_class\n    true\n  end\nend\n\nrequire_relative \"../lib/slug\"\n\nMiniAssert.assert_equal(\"hello-world\", Slug.normalize(\"  Hello,   World!! \"))\nMiniAssert.assert_equal(\"v2-0-release\", Slug.normalize(\"v2.0__Release\"))\nMiniAssert.assert_equal(\"alpha-beta\", Slug.normalize(\"alpha-beta-gamma\", max_length: 11))\nMiniAssert.assert_equal(\"alpha\", Slug.normalize(\"alpha-beta\", max_length: 6))\nMiniAssert.assert_equal(\"\", Slug.normalize(\"!!!\"))\nputs \"OK\"\n"
+  }
+}

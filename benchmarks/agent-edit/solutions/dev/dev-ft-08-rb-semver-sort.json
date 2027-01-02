@@ -1,0 +1,7 @@
+{
+  "id": "dev-ft-08-rb-semver-sort",
+  "split": "dev",
+  "solutionFiles": {
+    "lib/semver.rb": "module Semver\n  def self.parse(raw)\n    core, pre = raw.split(\"-\", 2)\n    nums = core.split(\".\").map(&:to_i)\n    [nums, pre ? pre.split(\".\") : []]\n  end\n\n  def self.compare_ident(x, y)\n    x_num = /\\A\\d+\\z/.match?(x)\n    y_num = /\\A\\d+\\z/.match?(y)\n    return x.to_i <=> y.to_i if x_num && y_num\n    return -1 if x_num\n    return 1 if y_num\n    x <=> y\n  end\n\n  def self.compare(a, b)\n    a_core, a_pre = parse(a)\n    b_core, b_pre = parse(b)\n    cmp = a_core <=> b_core\n    return cmp unless cmp == 0\n    return 0 if a_pre.empty? && b_pre.empty?\n    return 1 if a_pre.empty?\n    return -1 if b_pre.empty?\n    max_len = [a_pre.length, b_pre.length].max\n    max_len.times do |i|\n      return -1 if i >= a_pre.length\n      return 1 if i >= b_pre.length\n      id_cmp = compare_ident(a_pre[i], b_pre[i])\n      return id_cmp unless id_cmp == 0\n    end\n    0\n  end\n\n  def self.sort(versions)\n    versions.sort { |a, b| compare(a, b) }\n  end\nend\n"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "id": "dev-ft-03-ts-query-parser",
+  "split": "dev",
+  "category": "failing-tests",
+  "language": "typescript",
+  "prompt": "Fix the failing tests in `test/query.test.ts` by fixing `parseQuery` in `src/query.ts`: strip optional leading `?`, decode `+` as space before percent-decoding, handle keys without `=` as `\"\"`, skip empty segments, and collect repeated keys into a string array (single occurrence stays a string).",
+  "testCommand": "node --test test/query.test.ts",
+  "testTimeoutMs": 15000,
+  "allowedPaths": [
+    "src/query.ts"
+  ],
+  "immutablePaths": [
+    "test/query.test.ts"
+  ],
+  "maxFilesTouched": 1,
+  "maxDiffLines": 55,
+  "preservedSnippets": [
+    {
+      "file": "src/query.ts",
+      "label": "query-type",
+      "snippet": "export type QueryValue = string | string[];"
+    }
+  ],
+  "requiredPatterns": [],
+  "forbiddenPatterns": [],
+  "workspaceFiles": {
+    "src/query.ts": "export type QueryValue = string | string[];\n\nexport function parseQuery(raw: string): Record<string, QueryValue> {\n  const out: Record<string, QueryValue> = {};\n  if (!raw) return out;\n  for (const part of raw.split(\"&\")) {\n    const [k, v] = part.split(\"=\");\n    if (!k) continue;\n    out[decodeURIComponent(k)] = decodeURIComponent(v ?? \"\");\n  }\n  return out;\n}\n",
+    "test/query.test.ts": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport { parseQuery } from \"../src/query.ts\";\n\ntest(\"parses leading question mark, plus spaces, empty flags, and repeated keys\", () => {\n  assert.deepEqual(\n    parseQuery(\"?q=hello+world&tag=ts&tag=node&flag&&eq=a=b\"),\n    {\n      q: \"hello world\",\n      tag: [\"ts\", \"node\"],\n      flag: \"\",\n      eq: \"a=b\",\n    },\n  );\n  assert.deepEqual(parseQuery(\"?\"), {});\n  assert.deepEqual(parseQuery(\"a=1&a=2&a=3\"), { a: [\"1\", \"2\", \"3\"] });\n});\n"
+  }
+}
